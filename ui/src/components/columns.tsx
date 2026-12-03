@@ -1,0 +1,142 @@
+import { productQueries, unitQueries } from '@erxes/core-contract/client';
+import { type Icon, IconArrowUpRight, IconEdit } from '@tabler/icons-react';
+import {
+  BranchesInline,
+  Combobox,
+  Command,
+  Popover,
+  ProductsInline,
+  RecordTable,
+  type RecordTableColumnDef,
+  RecordTableInlineCell,
+  useFormat,
+  useOpenRecord,
+} from 'erxes-ui';
+import { type ComponentType, type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+export const head = (icon: Icon, label: string) => () => (
+  <RecordTable.InlineHead icon={icon} label={label} />
+);
+
+export interface RowAction {
+  value: string;
+  icon: Icon;
+  label: string;
+  onSelect: () => void;
+  destructive?: boolean;
+}
+
+export const RowMenu = ({ actions }: { actions: (RowAction | false)[] }) => {
+  const [open, setOpen] = useState(false);
+  const shown = actions.filter((action): action is RowAction => action !== false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Popover.Trigger render={<RecordTable.MoreButton className="h-full w-full" />} />
+      <Combobox.Content>
+        <Command shouldFilter={false}>
+          <Command.List>
+            {shown.map(({ value, icon: ActionIcon, label, onSelect, destructive }) => (
+              <Command.Item
+                key={value}
+                value={value}
+                variant={destructive ? 'destructive' : 'default'}
+                onSelect={() => {
+                  setOpen(false);
+                  onSelect();
+                }}
+              >
+                <ActionIcon />
+                {label}
+              </Command.Item>
+            ))}
+          </Command.List>
+        </Command>
+      </Combobox.Content>
+    </Popover>
+  );
+};
+
+export const useEditAction = (canEdit: boolean, onSelect: () => void): RowAction => {
+  const { t } = useTranslation('retail');
+
+  return canEdit
+    ? { value: 'edit', icon: IconEdit, label: t('edit', 'Edit'), onSelect }
+    : { value: 'open', icon: IconArrowUpRight, label: t('open', 'Open'), onSelect };
+};
+
+export const moreColumn = <T extends { id: string }>(
+  Menu: ComponentType<{ row: T }>,
+): RecordTableColumnDef<T> => ({
+  id: 'more',
+  header: () => <RecordTable.ColumnSelector />,
+  cell: ({ row }) => <Menu row={row.original} />,
+  size: 33,
+});
+
+const ProductMenu = ({ row }: { row: { productId: string } }) => {
+  const { t } = useTranslation('retail');
+  const { open } = useOpenRecord();
+
+  return (
+    <RowMenu
+      actions={[
+        {
+          value: 'edit-product',
+          icon: IconEdit,
+          label: t('edit-product', 'Edit product'),
+          onSelect: () => open({ contentType: 'core:product', contentId: row.productId }),
+        },
+      ]}
+    />
+  );
+};
+
+export const productMoreColumn = <
+  T extends { id: string; productId: string },
+>(): RecordTableColumnDef<T> => moreColumn<T>(ProductMenu);
+
+export const sticky = (name: string) => ['more', name];
+
+export const AnchorCell = ({ onOpen, children }: { onOpen: () => void; children: ReactNode }) => (
+  <RecordTableInlineCell>
+    <RecordTableInlineCell.Anchor onClick={onOpen}>{children}</RecordTableInlineCell.Anchor>
+  </RecordTableInlineCell>
+);
+
+export const TextCell = ({ children, muted }: { children: ReactNode; muted?: boolean }) => (
+  <RecordTableInlineCell variant={muted ? 'muted' : 'default'}>
+    <span className="truncate">{children}</span>
+  </RecordTableInlineCell>
+);
+
+export const NumberCell = ({ value }: { value: number }) => (
+  <RecordTableInlineCell className="justify-end">
+    <span className="tabular-nums">{useFormat().number(value)}</span>
+  </RecordTableInlineCell>
+);
+
+export const MoneyCell = ({ value, currency }: { value: number; currency: string }) => (
+  <RecordTableInlineCell className="justify-end">
+    <span className="tabular-nums">{useFormat().currency(value, currency)}</span>
+  </RecordTableInlineCell>
+);
+
+export const DateCell = ({ value }: { value: Date | null }) => {
+  const { date } = useFormat();
+
+  return <RecordTableInlineCell variant="muted">{value ? date(value) : ''}</RecordTableInlineCell>;
+};
+
+export const ProductCell = ({ id }: { id: string }) => (
+  <RecordTableInlineCell>
+    <ProductsInline productIds={[id]} productQueries={productQueries} />
+  </RecordTableInlineCell>
+);
+
+export const BranchCell = ({ id }: { id: string | null }) => (
+  <RecordTableInlineCell>
+    {id && <BranchesInline units={unitQueries} branchIds={[id]} />}
+  </RecordTableInlineCell>
+);

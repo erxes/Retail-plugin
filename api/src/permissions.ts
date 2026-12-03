@@ -1,0 +1,15 @@
+export const PERMISSIONS = {
+  stockView: 'retail.stock.view',
+  stockManage: 'retail.stock.manage',
+  stockPost: 'retail.stock.post',
+  purchaseView: 'retail.purchase.view',
+  purchaseManage: 'retail.purchase.manage',
+  purchaseReceive: 'retail.purchase.receive',
+  visitView: 'retail.visit.view',
+  visitManage: 'retail.visit.manage',
+  visitWork: 'retail.visit.work',
+  b2bView: 'retail.b2b.view',
+  b2bManage: 'retail.b2b.manage',
+  b2bApprove: 'retail.b2b.approve',
+  settingsManage: 'retail.settings.manage',
+} as const;

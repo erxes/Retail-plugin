@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vite-plus/test';
+import { PERMISSIONS } from '#/permissions.ts';
+import { type Client, clientAs } from '#/test/member.ts';
+
+const posted = async (
+  client: Client,
+  kind: 'receipt' | 'issue' | 'adjustment',
+  day: string,
+  quantity: number,
+  productId = 'beer',
+) => {
+  const draft = await client.stockDocuments.create({
+    kind,
+    branchId: 'warehouse',
+    documentDate: new Date(`${day}T12:00:00Z`),
+    lines: [{ productId, quantity, unitCost: 2000 }],
+  });
+
+  await client.stockDocuments.post({ id: draft.id });
+};
+
+describe('monthly report', () => {
+  it('sums what left, came in and was lost in the month, by week and product', async () => {
+    const client = clientAs('org-report');
+
+    await posted(client, 'receipt', '2026-10-01', 500);
+    await posted(client, 'receipt', '2026-10-01', 50, 'water');
+    await posted(client, 'issue', '2026-10-20', 10);
+    await posted(client, 'issue', '2026-11-03', 40);
+    await posted(client, 'issue', '2026-11-25', 20);
+    await posted(client, 'issue', '2026-11-26', 5, 'water');
+    await posted(client, 'adjustment', '2026-11-10', -3);
+    await posted(client, 'issue', '2026-12-01', 99);
+
+    const report = await client.reports.monthly({ month: '2026-11' });
+
+    expect(report).toMatchObject({
+      issued: { units: 65, value: 130_000, pos: 0, deals: 0, manual: 130_000 },
+      previousIssued: 20_000,
+      shrinkage: 6000,
+      products: [
+        { productId: 'beer', units: 60, value: 120_000 },
+        { productId: 'water', units: 5, value: 10_000 },
+      ],
+    });
+    expect(report.weeks).toHaveLength(12);
+    expect(report.weeks.at(-1)).toEqual({ week: '2026-11-30', value: 0 });
+    expect(report.weeks.at(-2)).toEqual({ week: '2026-11-23', value: 50_000 });
+    expect(report.weeks.find((week) => week.week === '2026-11-02')?.value).toBe(80_000);
+
+    await expect(
+      clientAs('org-report-other').reports.monthly({ month: '2026-11' }),
+    ).resolves.toMatchObject({
+      issued: { units: 0, value: 0 },
+      products: [],
+    });
+  });
+
+  it('leaves out visits and stores for who can see only stock, and refuses a bad month', async () => {
+    const keeper = clientAs('org-report-keeper', [PERMISSIONS.stockView]);
+
+    await expect(keeper.reports.monthly({ month: '2026-11' })).resolves.toMatchObject({
+      visits: null,
+      stores: null,
+      zones: [],
+    });
+    await expect(keeper.reports.monthly({ month: '2026-13' })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    await expect(
+      clientAs('org-report-keeper', []).reports.monthly({ month: '2026-11' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+});

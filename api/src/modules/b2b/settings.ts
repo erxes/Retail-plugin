@@ -1,0 +1,54 @@
+import { getTableColumns } from 'drizzle-orm';
+import { createSelectSchema } from 'drizzle-zod';
+import { z } from 'zod';
+import { PERMISSIONS } from '#/permissions.ts';
+import type { Tx } from '#/db/client.ts';
+import { settings } from '#/db/schema.ts';
+import { reads, writes } from '#/orpc.ts';
+
+const { orgId: _orgId, id: _id, ...columns } = getTableColumns(settings);
+
+const Settings = createSelectSchema(settings).omit({ orgId: true, id: true });
+
+export const settingsOf = async (tx: Tx) => {
+  const [saved] = await tx.select(columns).from(settings);
+
+  return (
+    saved ?? {
+      requireTwoPartyReceipt: true,
+      blockOverdueCredit: true,
+      creditAuditMode: false,
+      updatedBy: null,
+      updatedAt: new Date(0),
+    }
+  );
+};
+
+const get = reads(PERMISSIONS.b2bView)
+  .route({ method: 'GET', summary: 'Get how B2B ordering runs' })
+  .input(z.object({}))
+  .output(Settings)
+  .handler(async ({ context: { tx } }) => settingsOf(tx));
+
+const set = writes(PERMISSIONS.settingsManage)
+  .route({ summary: 'Change how B2B ordering runs' })
+  .input(
+    z.object({
+      requireTwoPartyReceipt: z.boolean(),
+      blockOverdueCredit: z.boolean(),
+      creditAuditMode: z.boolean(),
+    }),
+  )
+  .output(Settings)
+  .handler(async ({ input, context: { tx, member } }) => {
+    const values = { ...input, updatedBy: member.userId };
+
+    await tx
+      .insert(settings)
+      .values({ ...values, orgId: member.orgId })
+      .onConflictDoUpdate({ target: settings.orgId, set: values });
+
+    return settingsOf(tx);
+  });
+
+export const settingsProcedures = { get, set };

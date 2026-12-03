@@ -1,0 +1,77 @@
+import { createSelectSchema } from 'drizzle-zod';
+import { z } from 'zod';
+import { STOCK_KINDS, stockDocuments, stockLines } from '#/db/schema.ts';
+
+export const StockDocument = createSelectSchema(stockDocuments).omit({ orgId: true });
+
+const StockLine = createSelectSchema(stockLines).omit({ orgId: true });
+
+export const StockDocumentWithLines = StockDocument.extend({ lines: z.array(StockLine) });
+
+export const StockKind = z.enum(STOCK_KINDS);
+
+export const Shortage = z.object({
+  productId: z.string(),
+  available: z.number(),
+  requested: z.number(),
+});
+
+export type Shortage = z.infer<typeof Shortage>;
+
+export type StockKind = z.infer<typeof StockKind>;
+
+const Id = z.string().trim().min(1).max(100);
+
+const LineInput = z.object({
+  productId: Id,
+  quantity: z.number(),
+  unitCost: z.number().min(0).default(0),
+  lotNumber: z
+    .string()
+    .trim()
+    .max(100)
+    .nullish()
+    .transform((value) => value || null),
+  expiresAt: z.coerce
+    .date()
+    .nullish()
+    .transform((value) => value ?? null),
+});
+
+export type LineRow = Omit<z.infer<typeof LineInput>, 'lotNumber' | 'expiresAt'> &
+  Partial<Pick<z.infer<typeof LineInput>, 'lotNumber' | 'expiresAt'>>;
+
+export const DocumentInput = z.object({
+  kind: StockKind,
+  branchId: Id,
+  toBranchId: Id.nullish(),
+  documentDate: z.coerce.date().optional(),
+  note: z.string().trim().max(2000).default(''),
+  lines: z.array(LineInput).max(1000).default([]),
+});
+
+export type DocumentInput = z.infer<typeof DocumentInput>;
+
+export const documentProblem = ({ kind, branchId, toBranchId, lines }: DocumentInput) => {
+  if (kind === 'transfer' && !toBranchId) return 'A transfer needs the branch it goes to';
+
+  if (kind === 'transfer' && toBranchId === branchId) return 'A transfer needs another branch';
+
+  if (kind !== 'transfer' && toBranchId) return 'Only a transfer goes to another branch';
+
+  if (
+    new Set(lines.map((line) => `${line.productId}/${line.lotNumber ?? ''}`)).size !== lines.length
+  )
+    return 'A product appears once in a document per lot';
+
+  if (lines.some((line) => line.expiresAt && !line.lotNumber))
+    return 'An expiry date goes with its lot number';
+
+  if (kind === 'adjustment')
+    return lines.some((line) => line.quantity === 0) ? 'An act changes stock by more than 0' : null;
+
+  if (kind === 'count')
+    return lines.some((line) => line.quantity < 0) ? 'A count is 0 or more' : null;
+
+  return lines.some((line) => line.quantity <= 0) ? 'Quantities are more than 0' : null;
+};
