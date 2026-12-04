@@ -2,3 +2,31 @@
 @import 'erxes-ui/theme.css' theme(inline);
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source '.';
+
+@layer utilities {
+  @media print {
+    /* Keep the report in normal page flow so the shell's scroll areas cannot clip it. */
+    :is(body, body *):has([data-retail-monthly-report]) {
+      display: block;
+      height: auto;
+      min-height: 0;
+      max-height: none;
+      overflow: visible;
+    }
+
+    :is(body, body *):has([data-retail-monthly-report])
+      > :not([data-retail-monthly-report], :has([data-retail-monthly-report])) {
+      display: none;
+    }
+
+    :has(> [data-retail-monthly-report]) {
+      margin: 0;
+      max-width: none;
+      padding: 5mm 10mm;
+    }
+
+    [data-retail-report-chart-bar] {
+      print-color-adjust: exact;
+    }
+  }
+}

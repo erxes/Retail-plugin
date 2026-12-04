@@ -1,5 +1,5 @@
 import type { PluginJobDelivery } from '@erxes/core-contract';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { core } from '#/core.ts';
 import { withOrg } from '#/db/client.ts';
@@ -16,7 +16,7 @@ export const syncStock = async (job: PluginJobDelivery) => {
 
   const rows = await withOrg(job.orgId, (tx) => {
     const touched = tx
-      .selectDistinct({ pair: sql`(${stockMoves.productId}, ${stockMoves.branchId})` })
+      .selectDistinct({ productId: stockMoves.productId, branchId: stockMoves.branchId })
       .from(stockMoves)
       .where(eq(stockMoves.documentId, documentId));
 
@@ -28,7 +28,7 @@ export const syncStock = async (job: PluginJobDelivery) => {
         cost: valueSum,
       })
       .from(stockMoves)
-      .where(inArray(sql`(${stockMoves.productId}, ${stockMoves.branchId})`, touched))
+      .where(sql`(${stockMoves.productId}, ${stockMoves.branchId}) in (${touched})`)
       .groupBy(stockMoves.productId, stockMoves.branchId);
   });
 

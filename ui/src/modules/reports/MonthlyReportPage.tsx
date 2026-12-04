@@ -153,13 +153,15 @@ export const MonthlyReportPage = () => {
         </PageHeader.End>
       </PageHeader>
       <ReportPageContainer>
-        {report.isPending && <Spinner area="lg" />}
-        {report.isError && (
-          <p role="alert" className="p-6 text-sm text-destructive">
-            {report.error.message}
-          </p>
-        )}
-        {report.data && <ReportSheet report={report.data} branchName={branchName} />}
+        <div data-retail-monthly-report>
+          {report.isPending && <Spinner area="lg" />}
+          {report.isError && (
+            <p role="alert" className="p-6 text-sm text-destructive">
+              {report.error.message}
+            </p>
+          )}
+          {report.data && <ReportSheet report={report.data} branchName={branchName} />}
+        </div>
       </ReportPageContainer>
     </PageContainer>
   );

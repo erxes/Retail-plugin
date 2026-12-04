@@ -93,6 +93,7 @@ export const WeeksChart = ({ weeks }: { weeks: MonthlyReport['weeks'] }) => {
             title={`${week.week}: ${currency(week.value, CURRENCY)}`}
           >
             <div
+              data-retail-report-chart-bar
               className="h-(--bar) w-full max-w-6 rounded-t bg-primary"
               style={{ '--bar': share(week.value, top) }}
             />
