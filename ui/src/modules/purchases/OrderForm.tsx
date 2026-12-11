@@ -1,4 +1,5 @@
-import { contactSearchQueries, unitQueries } from '@erxes/core-contract/client';
+import { unitQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { IconBuilding, IconBuildingStore, IconCalendar, IconNote } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {

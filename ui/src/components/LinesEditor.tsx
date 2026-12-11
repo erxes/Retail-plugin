@@ -1,4 +1,4 @@
-import { productQueries } from '@erxes/core-contract/client';
+import { productQueries } from '@/products/productQueries.ts';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { Button, DatePicker, Input, PanelSection, SelectProduct } from 'erxes-ui';
 import {
@@ -124,10 +124,13 @@ const ProductRow = ({
       <Controller
         control={control}
         name={`lines.${index}.quantity`}
-        rules={{ required: true }}
-        render={({ field: quantity }) => (
+        rules={{
+          validate: (value, { lines }) => !lines[index]?.productId || (value !== '' && value !== 0),
+        }}
+        render={({ field: quantity, fieldState }) => (
           <Input.Number
             scale={3}
+            aria-invalid={fieldState.invalid}
             aria-label={quantityLabel}
             placeholder={quantityLabel}
             className="w-24 text-right"

@@ -9,8 +9,8 @@ Module Federation remote.
 - **Node 26** (`.node-version`). `node -v` 26 биш бол: `nvm install 26 && nvm use 26`
   (эсвэл `fnm use`).
 - **pnpm 11.5.2**: `npm install -g pnpm@11.5.2`
-- **erxes core** (`postgre` салбар) локал дээр асаалттай: Postgres (`5434`), core API
-  (`3400`), web. Plugin core-ийн өгөгдлийн санг хуваалцаж, core-оор дамжин нэвтэрдэг.
+- **Docker** (Compose v2). Core-ийг (Postgres, API, web) нийтлэгдсэн image-ээс асаана;
+  core-ийн repo хэрэггүй.
 - Тест болон `pnpm check:rls`-д Postgres superuser болон `psql` хэрэгтэй.
 
 ## 1. Package суулгах
@@ -19,63 +19,53 @@ Module Federation remote.
 pnpm install
 ```
 
-## 2. Core-ийг бэлдэх
-
-Core-ийн repo дээр нэг удаа:
+## 2. Нэг удаа бэлдэх
 
 ```bash
-# Plugin-ий Postgres role үүсгэнэ: erxes_plugin_retail. Хэвлэсэн нууц үгийг DATA_URL-д хийнэ.
-pnpm db:plugin-role retail
+dev/setup.sh
 ```
 
-Core-ийн `.env`-д:
+Core-ийн түлхүүрийг `dev/secrets`-д, нууц үгсийг `dev/.env`-д бичиж, шинэ өгөгдлийн сан
+үүсгэн migration ажиллуулж, `erxes_plugin_retail` role үүсгээд энэ repo-ийн `.env`-ийг бичнэ.
+Байгаа файлыг өөрчлөхгүй. Core-ийн checkout-ийн өгөгдлийн санг үргэлжлүүлэн ашиглах бол
+`dev/.env`-д `POSTGRES_VOLUME=<тэр volume>` болон тэр core-ийн нууцуудыг бичнэ.
+
+## 3. Асаах
 
 ```bash
-# retail plugin-ий нууц, 32+ тэмдэгт. Энэ repo-ийн PLUGIN_SECRET-тэй ижил байна.
-CORE_PLUGIN_KEYS=retail:<32+ тэмдэгттэй нууц>
-# Хөгжүүлэлтэд core plugin-ийг байгууллагад автоматаар суулгана.
-PLUGINS_AUTO_INSTALL=true
+pnpm dev        # core (Docker) + retail API + UI
+pnpm dev:stop   # core-ийн контейнерүүдийг зогсооно
 ```
 
-Дараа нь core-оо дахин асаана.
+| Хаяг                                   | Юу                                       |
+| -------------------------------------- | ---------------------------------------- |
+| `http://localhost:3500/retail`         | Web (core-ийн UI, retail дотроо)         |
+| `http://localhost:3400`                | Core API (`CORE_URL`)                    |
+| `http://localhost:3399`                | Retail API, файл өөрчлөгдөхөд дахин асна |
+| `http://localhost:3099/remoteEntry.js` | Retail UI remote                         |
+| `127.0.0.1:5434`                       | Postgres                                 |
 
-## 3. `.env`
+Core-ийн image-ийг `CORE_API_IMAGE`, `CORE_WEB_IMAGE`-ээр (`dev/.env`) солино; анхдагч нь
+`ghcr.io/erxes/erxes-api:postgre`, `ghcr.io/erxes/erxes-web:postgre`. Шинэчлэх:
+`docker compose -f dev/compose.yml --env-file dev/.env pull`.
 
-```bash
-cp .env.example .env
-```
+API асахдаа migration-уудаа ажиллуулж, manifest-ээ core-д бүртгүүлнэ.
+`core at ... did not take the manifest` гэвэл `docker compose -f dev/compose.yml --env-file dev/.env logs core`-ийг харна.
+
+`.env`-ийн хувьсагчид:
 
 | Хувьсагч                      | Утга                                                                                         |
 | ----------------------------- | -------------------------------------------------------------------------------------------- |
 | `PORT`                        | API-ийн порт, `3399`                                                                         |
 | `DATA_URL`                    | Plugin-ий role-оор Postgres: `postgres://erxes_plugin_retail:<нууц үг>@127.0.0.1:5434/erxes` |
 | `CORE_URL`                    | Core-ийн хаяг, `/core/v1`-гүй: `http://localhost:3400`                                       |
-| `PLUGIN_SECRET`               | Core-ийн `CORE_PLUGIN_KEYS` дахь `retail:`-ийн дараах нууц (32+ тэмдэгт)                     |
+| `PLUGIN_SECRET`               | `dev/.env`-ийн `RETAIL_PLUGIN_SECRET` (32+ тэмдэгт)                                          |
 | `PUBLIC_URL`                  | Core болон browser энэ API-д хүрэх хаяг: `http://localhost:3399`                             |
-| `UI_ENTRY_URL`                | UI remote: `http://localhost:3099/remoteEntry.js` (`pnpm dev:ui`)                            |
+| `UI_ENTRY_URL`                | UI remote: `http://localhost:3099/remoteEntry.js`                                            |
 | `LOG_LEVEL`                   | Заавал биш: `info` (анхдагч), `debug`, `silent` гэх мэт                                      |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Заавал биш: trace илгээх OTLP collector                                                      |
 
 Утга буруу эсвэл дутуу бол API асахдаа zod алдаа өгнө (`api/src/config.ts`).
-
-## 4. Асаах
-
-Хоёр терминалд:
-
-```bash
-pnpm dev:api   # http://localhost:3399, файл өөрчлөгдөхөд дахин асна
-pnpm dev:ui    # http://localhost:3099/remoteEntry.js
-```
-
-API асахдаа migration-уудаа ажиллуулж, manifest-ээ core-д бүртгүүлээд, дараа нь
-сервер асна. `core at ... did not take the manifest` гэвэл `CORE_URL`, `PLUGIN_SECRET`
-болон core асаалттай эсэхийг шалгана.
-
-Web-д нээх: `http://localhost:3500/retail`. Web remote-ийг
-manifest-ийн `UI_ENTRY_URL`-аас авна, эсвэл web-ийн
-`PUBLIC_PLUGINS=retail_ui@http://localhost:3099/remoteEntry.js`-аас.
-
-Шалгах: `curl http://localhost:3399/health`
 
 ## Өгөгдлийн сан
 

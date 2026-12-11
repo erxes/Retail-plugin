@@ -1,9 +1,6 @@
-import {
-  contactSearchQueries,
-  productQueries,
-  productSearchQueries,
-  unitQueries,
-} from '@erxes/core-contract/client';
+import { unitQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
+import { productQueries, productSearchQueries } from '@/products/productQueries.ts';
 import {
   type Icon,
   IconAdjustments,
@@ -226,7 +223,9 @@ export const StockLevelsPage = () => {
   const { data, isPending, error, hasNextPage, fetchNextPage } = useStockLevels();
   const list = data?.pages.flatMap((page) => page.items) ?? [];
 
-  const add = (
+  const can = useCan();
+
+  const add = can(PERMISSIONS.stockManage) && (
     <Button onClick={() => openNew(STOCK_LEVEL_TYPE)}>
       <IconPlus />
       {t('add-rule', 'Add rule')}
@@ -242,10 +241,12 @@ export const StockLevelsPage = () => {
           />
         </PageHeader.Start>
         <PageHeader.End>
-          <Button variant="secondary" disabled={reorder.pending} onClick={reorder.run}>
-            <IconShoppingCartPlus />
-            {t('reorder', 'Reorder')}
-          </Button>
+          {can(PERMISSIONS.purchaseManage) && (
+            <Button variant="secondary" disabled={reorder.pending} onClick={reorder.run}>
+              <IconShoppingCartPlus />
+              {t('reorder', 'Reorder')}
+            </Button>
+          )}
           {add}
         </PageHeader.End>
       </PageHeader>

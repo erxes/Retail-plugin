@@ -1,4 +1,4 @@
-import { productQueries } from '@erxes/core-contract/client';
+import { productQueries } from '@/products/productQueries.ts';
 import type { InferClientOutputs } from '@orpc/client';
 import { ProductsInline, ReportTable, useFormat } from 'erxes-ui';
 import type { ReactNode } from 'react';
@@ -11,7 +11,7 @@ export type MonthlyReport = InferClientOutputs<Client>['reports']['monthly'];
 export const percent = (part: number, whole: number) =>
   whole > 0 ? `${Math.round((part / whole) * 100)}%` : '—';
 
-const Kpi = ({ label, value, note }: { label: string; value: string; note: string }) => (
+export const Kpi = ({ label, value, note }: { label: string; value: string; note: string }) => (
   <div className="flex min-w-0 break-inside-avoid flex-col gap-1 rounded-md border p-3">
     <span className="text-xs font-semibold uppercase text-muted-foreground">{label}</span>
     <span className="text-lg font-bold wrap-break-word tabular-nums">{value}</span>

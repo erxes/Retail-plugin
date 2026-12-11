@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
 import type { Tx } from '#/db/client.ts';
 import { stockReservations } from '#/db/schema.ts';
+import { productMatches } from '#/modules/products/products.ts';
 import { reads } from '#/orpc.ts';
 import type { Reference, Wanted } from './referenced.ts';
 
@@ -51,6 +52,7 @@ const reservations = reads(PERMISSIONS.stockView)
   .route({ method: 'GET', summary: 'List the goods open orders hold, newest first' })
   .input(
     z.object({
+      search: z.string().trim().max(200).optional(),
       filter: FilterParam.optional(),
       cursor: z.coerce.number().int().min(0).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -63,7 +65,12 @@ const reservations = reads(PERMISSIONS.stockView)
     const rows = await tx
       .select(columns)
       .from(stockReservations)
-      .where(compileFilter(FILTER_FIELDS, input.filter))
+      .where(
+        and(
+          compileFilter(FILTER_FIELDS, input.filter),
+          productMatches(stockReservations.productId, input.search),
+        ),
+      )
       .orderBy(desc(stockReservations.createdAt), desc(stockReservations.id))
       .limit(input.limit + 1)
       .offset(offset);

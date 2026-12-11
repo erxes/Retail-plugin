@@ -13,6 +13,9 @@ const PREFIX: Record<Series, string> = {
   adjustment: 'АК',
   count: 'ТО',
   purchase_order: 'ХА',
+  pos_order: 'ПО',
+  rep_order: 'БЗ',
+  return: 'БЦ',
 };
 
 const LOOKALIKES: Record<string, string> = {

@@ -1,4 +1,14 @@
 export const PERMISSIONS = {
+  productView: 'retail.product.view',
+  productManage: 'retail.product.manage',
+  contactView: 'retail.contact.view',
+  contactManage: 'retail.contact.manage',
+  orderView: 'retail.order.view',
+  orderSell: 'retail.order.sell',
+  orderReturn: 'retail.order.return',
+  priceManage: 'retail.price.manage',
+  loyaltyView: 'retail.loyalty.view',
+  loyaltyManage: 'retail.loyalty.manage',
   stockView: 'retail.stock.view',
   stockManage: 'retail.stock.manage',
   stockPost: 'retail.stock.post',
@@ -11,5 +21,7 @@ export const PERMISSIONS = {
   b2bView: 'retail.b2b.view',
   b2bManage: 'retail.b2b.manage',
   b2bApprove: 'retail.b2b.approve',
+  creditView: 'retail.credit.view',
+  creditManage: 'retail.credit.manage',
   settingsManage: 'retail.settings.manage',
 } as const;

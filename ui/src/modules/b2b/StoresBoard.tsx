@@ -1,4 +1,4 @@
-import { contactSearchQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { IconCash, IconMap2 } from '@tabler/icons-react';
 import { Board, CompaniesInline, useFormat, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';

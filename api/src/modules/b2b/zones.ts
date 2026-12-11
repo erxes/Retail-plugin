@@ -49,7 +49,7 @@ const zoneErrors = {
   HAS_STORES: { status: 409, message: 'Move the zone’s stores to another zone first' },
 };
 
-const zoneOf = async (tx: Tx, id: string) => {
+export const zoneOf = async (tx: Tx, id: string) => {
   const [zone] = await tx.select(withStores).from(zones).where(eq(zones.id, id));
 
   if (!zone) throw new ORPCError('NOT_FOUND', { message: 'No such zone' });

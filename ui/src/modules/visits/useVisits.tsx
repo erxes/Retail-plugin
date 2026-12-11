@@ -32,11 +32,15 @@ export const VisitStatusBadge = ({ status }: { status: VisitStatus }) => {
 };
 
 export const useVisits = (status?: VisitStatus) => {
-  const { filter } = useListFilterParams();
+  const { filter, search } = useListFilterParams();
 
   return useInfiniteQuery(
     orpc.visits.list.infiniteOptions({
-      input: (cursor: number | undefined) => ({ cursor, filter: withStatus(filter, status) }),
+      input: (cursor: number | undefined) => ({
+        cursor,
+        search,
+        filter: withStatus(filter, status),
+      }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),

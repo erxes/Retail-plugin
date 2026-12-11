@@ -5,4 +5,5 @@ export const core = createCoreClient({
   coreUrl: config.coreUrl,
   plugin: PLUGIN,
   clientSecret: config.pluginSecret,
+  fetch: (input, init) => fetch(input, init),
 });

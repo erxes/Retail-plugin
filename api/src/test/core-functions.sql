@@ -1,6 +1,3 @@
--- Core's extensions and tenant functions, which plugin migrations use, as erxes
--- packages/db/drizzle creates them. Tests and tools/check-rls.sh install them
--- in their throwaway databases.
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 CREATE OR REPLACE FUNCTION core_tenant_visible(p_org_id text) RETURNS boolean

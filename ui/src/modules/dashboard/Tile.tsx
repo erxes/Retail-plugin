@@ -1,5 +1,5 @@
 import type { Icon } from '@tabler/icons-react';
-import { IconChevronRight } from '@tabler/icons-react';
+import { IconArrowDownRight, IconArrowUpRight, IconChevronRight } from '@tabler/icons-react';
 import { cn } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -13,6 +13,22 @@ const TONES: Record<Tone, { icon: string; value: string }> = {
   destructive: { icon: 'bg-destructive/10 text-destructive-text', value: 'text-destructive-text' },
 };
 
+const Delta = ({ change, label }: { change: number; label: string }) => {
+  const Arrow = change < 0 ? IconArrowDownRight : IconArrowUpRight;
+
+  return (
+    <span
+      className={cn(
+        'flex shrink-0 items-center font-medium tabular-nums',
+        change < 0 ? 'text-destructive-text' : 'text-(--success-text)',
+      )}
+    >
+      <Arrow className="size-3.5" />
+      {label}
+    </span>
+  );
+};
+
 export const Figure = ({
   icon: FigureIcon,
   title,
@@ -20,6 +36,8 @@ export const Figure = ({
   note,
   to,
   tone = 'default',
+  delta,
+  trend,
 }: {
   icon: Icon;
   title: string;
@@ -27,6 +45,8 @@ export const Figure = ({
   note: string;
   to: string;
   tone?: Tone;
+  delta?: { change: number; label: string };
+  trend?: ReactNode;
 }) => (
   <Link
     to={to}
@@ -39,8 +59,14 @@ export const Figure = ({
       <span className="flex-1 truncate text-xs font-medium text-muted-foreground">{title}</span>
       <IconChevronRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
     </div>
-    <span className={cn('text-2xl font-semibold tabular-nums', TONES[tone].value)}>{value}</span>
-    <span className="truncate text-xs text-muted-foreground">{note}</span>
+    <div className="flex items-end justify-between gap-3">
+      <span className={cn('text-2xl font-semibold tabular-nums', TONES[tone].value)}>{value}</span>
+      {trend}
+    </div>
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      {delta && <Delta {...delta} />}
+      <span className="truncate">{note}</span>
+    </span>
   </Link>
 );
 

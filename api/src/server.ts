@@ -1,10 +1,4 @@
-import {
-  bearerOf,
-  verifyCoreEvent,
-  verifyCoreJob,
-  verifyPluginCall,
-  verifyPluginSession,
-} from '@erxes/plugin-sdk';
+import { bearerOf, verifyCoreJob, verifyPluginCall, verifyPluginSession } from '@erxes/plugin-sdk';
 import { pluginOpenApi, pluginRestHandler } from '@erxes/plugin-sdk/openapi';
 
 import { onError, ORPCError } from '@orpc/server';
@@ -13,7 +7,6 @@ import cors from 'cors';
 import express from 'express';
 import { pinoHttp } from 'pino-http';
 import { config, PLUGIN } from '#/config.ts';
-import { runEvent } from '#/events.ts';
 import { manifest } from '#/manifest.ts';
 import { runJob } from '#/jobs.ts';
 import { logger } from '#/logger.ts';
@@ -103,24 +96,6 @@ export const createApp = (log = logger) => {
     }
 
     await runJob(job);
-    res.sendStatus(204);
-  });
-
-  app.post('/api/events', express.text({ type: '*/*' }), async (req, res) => {
-    const body = typeof req.body === 'string' ? req.body : '';
-
-    const event = await verifyCoreEvent(req.headers.authorization, body, {
-      coreUrl: config.coreUrl,
-      plugin: PLUGIN,
-    }).catch(() => null);
-
-    if (!event) {
-      res.sendStatus(401);
-
-      return;
-    }
-
-    await runEvent(event);
     res.sendStatus(204);
   });
 

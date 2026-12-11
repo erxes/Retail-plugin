@@ -1,16 +1,7 @@
 import type { PluginManifest } from '@erxes/core-contract';
 import { config } from '#/config.ts';
-import { manifestSubscriptions } from '#/events.ts';
 import { manifestJobs } from '#/jobs.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-
-const SALES_READS = [
-  'sales.deal.view',
-  'sales.pos.view',
-  'sales.pos_order.view',
-  'sales.pricing.view',
-  'sales.loyalty.view',
-];
 
 export const manifest = {
   title: 'Retail',
@@ -24,16 +15,47 @@ export const manifest = {
       { audience: 'portal', path: '/openapi/portal.json' },
     ],
   },
-  scopes: ['products:read', 'units:read', 'inventories:write', 'events:read', 'portals:write'],
-  pluginReads: [
-    {
-      plugin: 'sales',
-      permissions: SALES_READS,
-      reason:
-        'Takes sold POS goods out of stock and shows sales, pricing and loyalty on the dashboard',
-    },
-  ],
+  taxReceipts: 'own',
+  scopes: ['units:read', 'portals:write', 'payments:read', 'payments:write'],
   permissions: [
+    { action: PERMISSIONS.productView, label: 'See products and categories', group: 'Products' },
+    {
+      action: PERMISSIONS.productManage,
+      label: 'Add, change, archive and delete products and categories',
+      group: 'Products',
+    },
+    { action: PERMISSIONS.contactView, label: 'See customers and companies', group: 'Contacts' },
+    {
+      action: PERMISSIONS.contactManage,
+      label: 'Add, change, archive and delete customers and companies',
+      group: 'Contacts',
+    },
+    {
+      action: PERMISSIONS.orderView,
+      label: 'See orders, receipts and price lists',
+      group: 'Selling',
+    },
+    {
+      action: PERMISSIONS.orderSell,
+      label: 'Ring up sales, take rep orders and their payments',
+      group: 'Selling',
+    },
+    {
+      action: PERMISSIONS.orderReturn,
+      label: 'Take paid orders back and cancel unpaid ones',
+      group: 'Selling',
+    },
+    { action: PERMISSIONS.priceManage, label: 'Set price lists', group: 'Selling' },
+    {
+      action: PERMISSIONS.loyaltyView,
+      label: 'See points, coupons and vouchers',
+      group: 'Loyalty',
+    },
+    {
+      action: PERMISSIONS.loyaltyManage,
+      label: 'Issue coupons and vouchers, and give or take points',
+      group: 'Loyalty',
+    },
     { action: PERMISSIONS.stockView, label: 'See stock documents and balances', group: 'Stock' },
     {
       action: PERMISSIONS.stockManage,
@@ -75,8 +97,18 @@ export const manifest = {
       group: 'B2B',
     },
     {
+      action: PERMISSIONS.creditView,
+      label: 'See what companies owe on credit and what they paid back',
+      group: 'Credit',
+    },
+    {
+      action: PERMISSIONS.creditManage,
+      label: 'Take repayments and set a company’s debt right',
+      group: 'Credit',
+    },
+    {
       action: PERMISSIONS.settingsManage,
-      label: 'Change how B2B ordering runs',
+      label: 'Change how B2B ordering and loyalty points run',
       group: 'B2B',
     },
   ],
@@ -85,7 +117,14 @@ export const manifest = {
       key: 'member',
       label: 'Store staff',
       description: 'Sees stock and purchase orders, and prepares stock documents',
-      permissions: [PERMISSIONS.stockView, PERMISSIONS.stockManage, PERMISSIONS.purchaseView],
+      permissions: [
+        PERMISSIONS.productView,
+        PERMISSIONS.contactView,
+        PERMISSIONS.orderView,
+        PERMISSIONS.stockView,
+        PERMISSIONS.stockManage,
+        PERMISSIONS.purchaseView,
+      ],
       defaultRoles: ['member'],
     },
     {
@@ -93,6 +132,8 @@ export const manifest = {
       label: 'Stock keeper',
       description: 'Prepares and posts stock documents, and receives purchased goods',
       permissions: [
+        PERMISSIONS.productView,
+        PERMISSIONS.contactView,
         PERMISSIONS.stockView,
         PERMISSIONS.stockManage,
         PERMISSIONS.stockPost,
@@ -103,8 +144,12 @@ export const manifest = {
     {
       key: 'buyer',
       label: 'Buyer',
-      description: 'Orders goods from suppliers and receives them into stock',
+      description: 'Keeps the product catalog, orders goods from suppliers and receives them',
       permissions: [
+        PERMISSIONS.productView,
+        PERMISSIONS.productManage,
+        PERMISSIONS.contactView,
+        PERMISSIONS.contactManage,
         PERMISSIONS.stockView,
         PERMISSIONS.purchaseView,
         PERMISSIONS.purchaseManage,
@@ -115,13 +160,21 @@ export const manifest = {
       key: 'merchandiser',
       label: 'Merchandiser',
       description: 'Visits stores: checks in, goes through the checklist and sees their stock',
-      permissions: [PERMISSIONS.stockView, PERMISSIONS.visitView, PERMISSIONS.visitWork],
+      permissions: [
+        PERMISSIONS.productView,
+        PERMISSIONS.contactView,
+        PERMISSIONS.stockView,
+        PERMISSIONS.visitView,
+        PERMISSIONS.visitWork,
+      ],
     },
     {
       key: 'field_manager',
       label: 'Field manager',
       description: 'Plans and assigns store visits and follows how they went',
       permissions: [
+        PERMISSIONS.productView,
+        PERMISSIONS.contactView,
         PERMISSIONS.stockView,
         PERMISSIONS.visitView,
         PERMISSIONS.visitManage,
@@ -132,15 +185,73 @@ export const manifest = {
       key: 'b2b_sales',
       label: 'B2B sales',
       description: 'Signs up stores and keeps their details and zones up to date',
-      permissions: [PERMISSIONS.b2bView, PERMISSIONS.b2bManage],
+      permissions: [
+        PERMISSIONS.productView,
+        PERMISSIONS.contactView,
+        PERMISSIONS.contactManage,
+        PERMISSIONS.b2bView,
+        PERMISSIONS.b2bManage,
+        PERMISSIONS.creditView,
+      ],
     },
     {
       key: 'credit_controller',
       label: 'Credit controller',
-      description: 'Approves and blocks stores, sets their credit and how B2B ordering runs',
-      permissions: [PERMISSIONS.b2bView, PERMISSIONS.b2bApprove, PERMISSIONS.settingsManage],
+      description:
+        'Approves and blocks stores, sets their credit, takes repayments and how B2B ordering runs',
+      permissions: [
+        PERMISSIONS.contactView,
+        PERMISSIONS.b2bView,
+        PERMISSIONS.b2bApprove,
+        PERMISSIONS.creditView,
+        PERMISSIONS.creditManage,
+        PERMISSIONS.settingsManage,
+      ],
+    },
+    {
+      key: 'cashier',
+      label: 'Cashier',
+      description: 'Rings up sales at the till, signs up customers and spends their points',
+      permissions: [
+        PERMISSIONS.productView,
+        PERMISSIONS.contactView,
+        PERMISSIONS.contactManage,
+        PERMISSIONS.orderView,
+        PERMISSIONS.orderSell,
+        PERMISSIONS.stockView,
+      ],
+    },
+    {
+      key: 'sales_rep',
+      label: 'Sales rep',
+      description: 'Takes orders at stores, confirms them and records their payment',
+      permissions: [
+        PERMISSIONS.productView,
+        PERMISSIONS.contactView,
+        PERMISSIONS.orderView,
+        PERMISSIONS.orderSell,
+        PERMISSIONS.stockView,
+        PERMISSIONS.visitView,
+        PERMISSIONS.visitWork,
+      ],
+    },
+    {
+      key: 'sales_manager',
+      label: 'Sales manager',
+      description: 'Runs selling: prices, returns, coupons, vouchers and points',
+      permissions: [
+        PERMISSIONS.productView,
+        PERMISSIONS.contactView,
+        PERMISSIONS.contactManage,
+        PERMISSIONS.orderView,
+        PERMISSIONS.orderSell,
+        PERMISSIONS.orderReturn,
+        PERMISSIONS.priceManage,
+        PERMISSIONS.loyaltyView,
+        PERMISSIONS.loyaltyManage,
+        PERMISSIONS.stockView,
+      ],
     },
   ],
-  subscriptions: manifestSubscriptions,
   jobs: manifestJobs,
 } satisfies PluginManifest;

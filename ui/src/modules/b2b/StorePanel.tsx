@@ -1,8 +1,9 @@
-import { contactQueries, memberQueries } from '@erxes/core-contract/client';
+import { memberQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { IconCash, IconCircleDot, IconGavel, IconTrash, IconUserCheck } from '@tabler/icons-react';
 import {
   Button,
-  ContactLink,
+  CompaniesInline,
   MemberInline,
   PanelField,
   PanelSection,
@@ -35,11 +36,7 @@ export const StoreTitle = ({ contentId }: TRecordSlotProps) => {
 
   return (
     <span className="truncate">
-      <ContactLink
-        contentType="core:company"
-        contentId={store.data.companyId}
-        contacts={contactQueries}
-      />
+      <CompaniesInline companyIds={[store.data.companyId]} contacts={contactSearchQueries} />
     </span>
   );
 };

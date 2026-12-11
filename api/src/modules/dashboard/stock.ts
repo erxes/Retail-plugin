@@ -1,12 +1,13 @@
 import { and, asc, type Column, desc, eq, gt, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
+import { lastDays, localDay, withinDays } from '#/days.ts';
 import { stockDocuments, stockLevels, stockMoves } from '#/db/schema.ts';
 import { levelColumns } from '#/modules/replenishment/levels.ts';
 import { quantitySum, valueSum } from '#/modules/stock/ledger.ts';
 
 const EXPIRING_DAYS = 30;
 
-const CHART_DAYS = 14;
+export const CHART_DAYS = 14;
 
 const TOP = 6;
 
@@ -111,12 +112,10 @@ export const expiringLots = async (tx: Tx, branchId?: string) => {
   return { ...(counts ?? { expired: 0, soon: 0 }), lots: first };
 };
 
-export const movesByDay = (tx: Tx, branchId?: string) => {
-  const day = sql<string>`to_char(date_trunc('day', ${stockMoves.movedAt}), 'YYYY-MM-DD')`;
-
-  return tx
+export const movesByDay = async (tx: Tx, zone: string, branchId?: string) => {
+  const rows = await tx
     .select({
-      day,
+      day: localDay(stockMoves.movedAt, zone),
       in: sql`coalesce(sum(${stockMoves.quantity}) filter (where ${stockMoves.quantity} > 0), 0)`.mapWith(
         Number,
       ),
@@ -128,11 +127,14 @@ export const movesByDay = (tx: Tx, branchId?: string) => {
     .where(
       and(
         inBranch(stockMoves.branchId, branchId),
-        sql`${stockMoves.movedAt} >= date_trunc('day', now()) - make_interval(days => ${CHART_DAYS - 1})`,
+        withinDays(stockMoves.movedAt, zone, CHART_DAYS),
       ),
     )
-    .groupBy(day)
-    .orderBy(day);
+    .groupBy(sql`1`);
+
+  const byDay = new Map(rows.map((row) => [row.day, row]));
+
+  return lastDays(zone, CHART_DAYS).map((day) => byDay.get(day) ?? { day, in: 0, out: 0 });
 };
 
 export const dueRules = async (tx: Tx, branchId?: string) => {

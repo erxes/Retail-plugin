@@ -1,4 +1,5 @@
-import { contactSearchQueries, memberQueries } from '@erxes/core-contract/client';
+import { memberQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import {
   IconBuildingStore,
   IconCalendar,

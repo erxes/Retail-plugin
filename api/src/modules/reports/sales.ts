@@ -1,0 +1,127 @@
+import { ORPCError } from '@orpc/server';
+import { type AnyColumn, and, count, desc, eq, gte, lt, type SQL, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Tx } from '#/db/client.ts';
+import { localDay, TimeZone } from '#/days.ts';
+import { orderLines, orders, returnLines, returns } from '#/db/schema.ts';
+import { inBranch } from '#/modules/dashboard/stock.ts';
+import { reads } from '#/orpc.ts';
+import { PERMISSIONS } from '#/permissions.ts';
+
+const sumOf = (value: AnyColumn | SQL) => sql`coalesce(sum(${value}), 0)`.mapWith(Number);
+
+const returnedOf = (value: AnyColumn, link: SQL) =>
+  sql`coalesce((select sum(${value}) from ${returnLines} inner join ${returns} on ${returns.id} = ${returnLines.returnId} where ${returns.status} = 'received' and ${link}), 0)`;
+
+const amounts = {
+  count: count(),
+  refunded: sumOf(returnedOf(returnLines.amount, sql`${returns.orderId} = ${orders.id}`)),
+  total: sumOf(orders.total),
+  vat: sumOf(orders.vat),
+  cashAmount: sumOf(orders.cashAmount),
+  cardAmount: sumOf(orders.cardAmount),
+  mobileAmount: sumOf(orders.mobileAmount),
+  creditAmount: sumOf(orders.creditAmount),
+  voucherAmount: sumOf(orders.voucherAmount),
+  discount: sumOf(sql`${orders.couponDiscount} + ${orders.pointsDiscount}`),
+};
+
+const Amounts = z.object({
+  count: z.number(),
+  refunded: z.number(),
+  total: z.number(),
+  vat: z.number(),
+  cashAmount: z.number(),
+  cardAmount: z.number(),
+  mobileAmount: z.number(),
+  creditAmount: z.number(),
+  voucherAmount: z.number(),
+  discount: z.number(),
+});
+
+const SalesReport = z.object({
+  totals: Amounts,
+  days: z.array(Amounts.extend({ day: z.string() })),
+  branches: z.array(Amounts.extend({ branchId: z.string() })),
+  cashiers: z.array(Amounts.extend({ createdBy: z.string() })),
+  products: z.array(z.object({ productId: z.string(), quantity: z.number(), amount: z.number() })),
+});
+
+const Day = z.iso.date();
+
+const paidIn = (from: string, to: string, zone: string, branchId?: string) =>
+  and(
+    eq(orders.status, 'paid'),
+    gte(orders.paidAt, sql`(${from}::date)::timestamp at time zone ${zone}`),
+    lt(orders.paidAt, sql`(${to}::date + 1)::timestamp at time zone ${zone}`),
+    inBranch(orders.branchId, branchId),
+  );
+
+const productsSold = (tx: Tx, where: SQL | undefined) => {
+  const onLine = sql`${returnLines.orderLineId} = ${orderLines.id}`;
+  const amount = sumOf(sql`${orderLines.amount} - ${returnedOf(returnLines.amount, onLine)}`);
+
+  return tx
+    .select({
+      productId: orderLines.productId,
+      quantity: sumOf(sql`${orderLines.quantity} - ${returnedOf(returnLines.quantity, onLine)}`),
+      amount,
+    })
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .where(where)
+    .groupBy(orderLines.productId)
+    .orderBy(desc(amount), orderLines.productId);
+};
+
+const sales = reads(PERMISSIONS.orderView)
+  .route({
+    method: 'GET',
+    summary:
+      'Paid sales for a period: totals, VAT, payments and discounts, by day, branch, cashier and product',
+  })
+  .input(
+    z.object({
+      from: Day,
+      to: Day,
+      branchId: z.string().optional(),
+      timeZone: TimeZone.default('UTC'),
+    }),
+  )
+  .output(SalesReport)
+  .handler(async ({ input: { from, to, branchId, timeZone }, context: { tx } }) => {
+    if (from > to) {
+      throw new ORPCError('BAD_REQUEST', { message: 'The period starts after it ends' });
+    }
+
+    const where = paidIn(from, to, timeZone, branchId);
+    const day = localDay(orders.paidAt, timeZone);
+    const [totals] = await tx.select(amounts).from(orders).where(where);
+
+    if (!totals) throw new ORPCError('INTERNAL_SERVER_ERROR');
+
+    return {
+      totals,
+      days: await tx
+        .select({ day, ...amounts })
+        .from(orders)
+        .where(where)
+        .groupBy(sql`1`)
+        .orderBy(sql`1`),
+      branches: await tx
+        .select({ branchId: orders.branchId, ...amounts })
+        .from(orders)
+        .where(where)
+        .groupBy(orders.branchId)
+        .orderBy(desc(amounts.total), orders.branchId),
+      cashiers: await tx
+        .select({ createdBy: orders.createdBy, ...amounts })
+        .from(orders)
+        .where(where)
+        .groupBy(orders.createdBy)
+        .orderBy(desc(amounts.total), orders.createdBy),
+      products: await productsSold(tx, where),
+    };
+  });
+
+export const salesReportProcedures = { sales };

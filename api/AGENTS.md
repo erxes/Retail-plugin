@@ -35,8 +35,8 @@ Node 26 runs the TypeScript directly; imports carry `.ts` and `#/` is `src/`.
   event by reading `core_events` in `withOrg`, and an audit entry in `core_audit_logs`.
 - Background work is a job in `src/jobs.ts`, which the manifest declares
   (`jobs`, with an optional `cron` in UTC, `onInstall` and `retry`). Queue one inside the
-  change that needs it, `enqueueJob(context.tx, { orgId, name, payload })` from
-  `@erxes/plugin-sdk`, so it exists only if the change commits. Core POSTs it
+  change that needs it, with plugin-sdk's enqueueJob on `context.tx`, so it exists
+  only if the change commits. Core POSTs it
   to `/api/jobs/<name>`, which `src/server.ts` checks with `verifyCoreJob`, and
   retries until it answers 2xx. A job may run twice: key its effect by `jobId`.
 - An automation action is an entry in the manifest's `actions`; core POSTs

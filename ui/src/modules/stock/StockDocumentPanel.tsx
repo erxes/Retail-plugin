@@ -1,4 +1,5 @@
-import { memberQueries, productQueries, unitQueries } from '@erxes/core-contract/client';
+import { memberQueries, unitQueries } from '@erxes/core-contract/client';
+import { productQueries } from '@/products/productQueries.ts';
 import {
   IconBuildingStore,
   IconCalendar,
@@ -29,6 +30,8 @@ import { KIND_INFO } from './kinds.ts';
 import { StatusBadge } from './StockDocumentsPage.tsx';
 import { useDocumentSteps } from './useDocumentSteps.ts';
 import { type StockDocument, useStockDocument } from './useStockDocuments.ts';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
 
 export const StockDocumentNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <DocumentForm onSaved={(document) => onCreated(document.id)} onCancel={onCancel} />
@@ -153,24 +156,29 @@ export const StockDocumentActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const document = useStockDocument(contentId);
   const steps = useDocumentSteps();
+  const can = useCan();
 
   if (document.data?.status !== 'draft') return null;
 
   return (
     <>
-      <Button size="sm" disabled={steps.pending} onClick={() => steps.post(contentId)}>
-        <IconCheck />
-        {t('post', 'Post')}
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={t('delete', 'Delete')}
-        disabled={steps.pending}
-        onClick={() => steps.remove(contentId)}
-      >
-        <IconTrash />
-      </Button>
+      {can(PERMISSIONS.stockPost) && (
+        <Button size="sm" disabled={steps.pending} onClick={() => steps.post(contentId)}>
+          <IconCheck />
+          {t('post', 'Post')}
+        </Button>
+      )}
+      {can(PERMISSIONS.stockManage) && (
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={t('delete', 'Delete')}
+          disabled={steps.pending}
+          onClick={() => steps.remove(contentId)}
+        >
+          <IconTrash />
+        </Button>
+      )}
     </>
   );
 };

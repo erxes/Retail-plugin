@@ -1,4 +1,3 @@
-import { enqueueJob } from '@erxes/plugin-sdk';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
@@ -9,8 +8,6 @@ import { documentErrors, documentWithLines, lockedDraft } from './documents.ts';
 import { stockOf } from './ledger.ts';
 import { planPosting, type Plan } from './posting.ts';
 import { Shortage, StockDocumentWithLines } from './schemas.ts';
-
-export const SYNC_JOB = 'stock.sync';
 
 type Draft = Awaited<ReturnType<typeof documentWithLines>>;
 
@@ -54,12 +51,6 @@ export const writePosting = async (
     .update(stockDocuments)
     .set({ status: 'posted', postedBy: userId, postedAt: new Date() })
     .where(eq(stockDocuments.id, draft.id));
-  await enqueueJob(tx, {
-    orgId,
-    name: SYNC_JOB,
-    payload: { documentId: draft.id },
-    dedupeKey: draft.id,
-  });
 };
 
 const postErrors = {

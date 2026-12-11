@@ -3,28 +3,35 @@ import { AppBreadcrumb, PageContainer, PageHeader, ScrollArea, Spinner } from 'e
 import { parseAsString, useQueryState } from 'nuqs';
 import { useTranslation } from 'react-i18next';
 import { ALL, BranchPicker } from '~/components/BranchPicker.tsx';
-import { BranchBars, MovesChart } from './Charts.tsx';
+import { BranchBars, BranchSales, MovesChart } from './Charts.tsx';
 import { Figures } from './Figures.tsx';
 import { AwaitedTile, DocumentsTile, LotsTile, ProductsTile, ReorderTile } from './Lists.tsx';
 import { type Overview, useOverview } from './useRetailSummary.ts';
 
-const DashboardGrid = ({ overview, everyBranch }: { overview: Overview; everyBranch: boolean }) => (
-  <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 p-4">
-    <Figures overview={overview} />
+const DashboardGrid = ({
+  overview,
+  everyBranch,
+  asOf,
+}: {
+  overview: Overview;
+  everyBranch: boolean;
+  asOf: number;
+}) => (
+  <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 p-4">
+    <Figures overview={overview} asOf={asOf} />
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      {overview.sales && everyBranch && <BranchSales branches={overview.sales.branches} />}
+      <ReorderTile reorder={overview.reorder} />
+      <LotsTile lots={overview.lots} />
       <div className="lg:col-span-2">
         <MovesChart days={overview.days} />
       </div>
-      <ReorderTile reorder={overview.reorder} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-2">
-        {everyBranch && <BranchBars branches={overview.branches} />}
-        <ProductsTile products={overview.products} />
-      </div>
-      <LotsTile lots={overview.lots} />
+      {overview.purchases && <AwaitedTile purchases={overview.purchases} />}
       <div className="lg:col-span-2">
         <DocumentsTile documents={overview.documents} />
       </div>
-      {overview.purchases && <AwaitedTile purchases={overview.purchases} />}
+      <ProductsTile products={overview.products} />
+      {everyBranch && <BranchBars branches={overview.branches} />}
     </div>
   </div>
 );
@@ -52,7 +59,11 @@ export const DashboardPage = () => {
       </PageHeader>
       <ScrollArea>
         {overview.data ? (
-          <DashboardGrid overview={overview.data} everyBranch={!branchId} />
+          <DashboardGrid
+            overview={overview.data}
+            everyBranch={!branchId}
+            asOf={overview.dataUpdatedAt}
+          />
         ) : overview.error ? (
           <p className="m-4 text-sm text-destructive">{overview.error.message}</p>
         ) : (

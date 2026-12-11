@@ -1,4 +1,6 @@
-import { productSearchQueries, unitQueries } from '@erxes/core-contract/client';
+import { unitQueries } from '@erxes/core-contract/client';
+import { productSearchQueries } from '@/products/productQueries.ts';
+import { ORDER_TYPE } from '@/selling/useOrders.ts';
 import {
   IconBox,
   IconBuildingStore,
@@ -16,15 +18,15 @@ import {
   PageContainer,
   PageHeader,
   type RecordTableColumnDef,
-  RecordTableInlineCell,
   type TListFilterField,
   useListFilterParams,
+  useOpenRecord,
   useUnits,
   ViewBar,
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import {
+  AnchorCell,
   BranchCell,
   DateCell,
   head,
@@ -32,9 +34,9 @@ import {
   NumberCell,
   ProductCell,
   sticky,
+  TextCell,
 } from '~/components/columns.tsx';
 import { CursorTable } from '~/components/CursorTable.tsx';
-import { paths } from '~/layout/paths.ts';
 import { orpc } from '~/orpc.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
@@ -42,28 +44,30 @@ type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 type Reservation = InferClientOutputs<Client>['stock']['reservations']['items'][number];
 
 const useReservations = () => {
-  const { filter } = useListFilterParams();
+  const { filter, search } = useListFilterParams();
 
   return useInfiniteQuery(
     orpc.stock.reservations.infiniteOptions({
-      input: (cursor: number | undefined) => ({ cursor, filter }),
+      input: (cursor: number | undefined) => ({ cursor, search, filter }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),
   );
 };
 
-const OrderCell = ({ reservation }: { reservation: Reservation }) => (
-  <RecordTableInlineCell>
-    {reservation.referenceType === 'sales.deal' ? (
-      <Link to={paths.salesDeals} className="truncate text-primary-text hover:underline">
-        {reservation.note}
-      </Link>
-    ) : (
-      <span className="truncate">{reservation.note}</span>
-    )}
-  </RecordTableInlineCell>
-);
+const OrderCell = ({ reservation }: { reservation: Reservation }) => {
+  const { open } = useOpenRecord();
+
+  return reservation.referenceType.startsWith('retail.') ? (
+    <AnchorCell
+      onOpen={() => open({ contentType: ORDER_TYPE, contentId: reservation.referenceId })}
+    >
+      {reservation.note}
+    </AnchorCell>
+  ) : (
+    <TextCell>{reservation.note}</TextCell>
+  );
+};
 
 const columnsOf = (t: Translate): RecordTableColumnDef<Reservation>[] => [
   productMoreColumn<Reservation>(),
@@ -151,7 +155,7 @@ export const ReservationsPage = () => {
               <Empty.Description>
                 {t(
                   'reservations-empty-hint',
-                  'A sales rep’s open order holds its products here until it is won or lost.',
+                  'A draft order holds its products here until it is confirmed, paid or cancelled.',
                 )}
               </Empty.Description>
             </Empty.Header>

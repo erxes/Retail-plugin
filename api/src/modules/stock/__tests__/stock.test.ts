@@ -1,8 +1,5 @@
-import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vite-plus/test';
-import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
-import { withOrg } from '#/db/client.ts';
 import { balanceOf, type Client, clientAs } from '#/test/member.ts';
 
 const posted = async (client: Client, input: Parameters<Client['stockDocuments']['create']>[0]) => {
@@ -10,8 +7,6 @@ const posted = async (client: Client, input: Parameters<Client['stockDocuments']
 
   return client.stockDocuments.post({ id: draft.id });
 };
-
-const Jobs = z.array(z.object({ name: z.string(), dedupe_key: z.string().nullable() }));
 
 describe('stock documents', () => {
   it('numbers each kind in turn and keeps a draft editable until it is posted', async () => {
@@ -176,22 +171,6 @@ describe('stock documents', () => {
 
     expect(count.lines).toMatchObject([{ productId: 'beer', quantity: 15, systemQuantity: 18 }]);
     await expect(balanceOf(client, 'beer', 'shop')).resolves.toMatchObject({ quantity: 15 });
-  });
-
-  it('queues one copy to core per posted document', async () => {
-    const client = clientAs('org-sync');
-
-    const document = await posted(client, {
-      kind: 'receipt',
-      branchId: 'b1',
-      lines: [{ productId: 'water', quantity: 6, unitCost: 1000 }],
-    });
-
-    const jobs = await withOrg('org-sync', (tx) =>
-      tx.execute(sql`select name, dedupe_key from test_core_jobs`),
-    );
-
-    expect(Jobs.parse(jobs.rows)).toEqual([{ name: 'stock.sync', dedupe_key: document.id }]);
   });
 
   it('keeps organisations apart and refuses members without the permission', async () => {

@@ -1,4 +1,5 @@
-import { contactQueries, memberQueries } from '@erxes/core-contract/client';
+import { memberQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import {
   IconBuildingStore,
   IconCalendar,
@@ -14,7 +15,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
   Checkbox,
-  ContactLink,
+  CompaniesInline,
   MemberInline,
   PanelField,
   PanelSection,
@@ -24,6 +25,7 @@ import {
   type TRecordDraftProps,
   type TRecordSlotProps,
   useFormat,
+  useMeId,
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
@@ -31,6 +33,8 @@ import { orpc } from '~/orpc.ts';
 import { type StoreVisit, useVisit, VisitStatusBadge } from './useVisits.tsx';
 import { useVisitSteps } from './useVisitSteps.ts';
 import { VisitForm } from './VisitForm.tsx';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
 
 export const VisitNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <VisitForm onSaved={(visit) => onCreated(visit.id)} onCancel={onCancel} />
@@ -45,11 +49,7 @@ export const VisitTitle = ({ contentId }: TRecordSlotProps) => {
 
   return (
     <span className="truncate">
-      <ContactLink
-        contentType="core:company"
-        contentId={visit.data.storeId}
-        contacts={contactQueries}
-      />
+      <CompaniesInline companyIds={[visit.data.storeId]} contacts={contactSearchQueries} />
     </span>
   );
 };
@@ -66,11 +66,7 @@ const VisitFields = ({ visit }: { visit: StoreVisit }) => {
         </span>
       </PanelField>
       <PanelField label={t('store', 'Store')} icon={IconBuildingStore} cell={false}>
-        <ContactLink
-          contentType="core:company"
-          contentId={visit.storeId}
-          contacts={contactQueries}
-        />
+        <CompaniesInline companyIds={[visit.storeId]} contacts={contactSearchQueries} />
       </PanelField>
       <PanelField label={t('merchandiser', 'Merchandiser')} icon={IconUser}>
         <span className="px-2 text-xs">
@@ -146,6 +142,7 @@ const Checklist = ({ visit }: { visit: StoreVisit }) => {
 
 export const VisitDetail = ({ contentId }: TRecordSlotProps) => {
   const visit = useVisit(contentId);
+  const manages = useCan()(PERMISSIONS.visitManage);
 
   if (visit.isPending) return <Spinner area="lg" />;
 
@@ -156,7 +153,7 @@ export const VisitDetail = ({ contentId }: TRecordSlotProps) => {
       </p>
     );
 
-  if (visit.data.status === 'planned')
+  if (manages && visit.data.status === 'planned')
     return (
       <VisitForm
         key={visit.data.updatedAt.toISOString()}
@@ -177,8 +174,12 @@ export const VisitActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const visit = useVisit(contentId);
   const steps = useVisitSteps();
+  const can = useCan();
+  const me = useMeId(memberQueries);
+  const manage = can(PERMISSIONS.visitManage);
+  const works = can(PERMISSIONS.visitWork) && (visit.data?.assignedTo === me || manage);
 
-  if (visit.data?.status === 'in_progress')
+  if (works && visit.data?.status === 'in_progress')
     return (
       <Button size="sm" disabled={steps.pending} onClick={() => steps.complete(contentId)}>
         <IconCircleCheck />
@@ -190,28 +191,34 @@ export const VisitActions = ({ contentId }: TRecordSlotProps) => {
 
   return (
     <>
-      <Button size="sm" disabled={steps.pending} onClick={() => steps.checkIn(contentId)}>
-        <IconMapPin />
-        {t('check-in', 'Check in')}
-      </Button>
-      <Button
-        size="sm"
-        variant="secondary"
-        disabled={steps.pending}
-        onClick={() => steps.miss(contentId)}
-      >
-        <IconClockPause />
-        {t('mark-missed', 'Missed')}
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={t('delete', 'Delete')}
-        disabled={steps.pending}
-        onClick={() => steps.remove(contentId)}
-      >
-        <IconTrash />
-      </Button>
+      {works && (
+        <Button size="sm" disabled={steps.pending} onClick={() => steps.checkIn(contentId)}>
+          <IconMapPin />
+          {t('check-in', 'Check in')}
+        </Button>
+      )}
+      {manage && (
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={steps.pending}
+          onClick={() => steps.miss(contentId)}
+        >
+          <IconClockPause />
+          {t('mark-missed', 'Missed')}
+        </Button>
+      )}
+      {manage && (
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={t('delete', 'Delete')}
+          disabled={steps.pending}
+          onClick={() => steps.remove(contentId)}
+        >
+          <IconTrash />
+        </Button>
+      )}
     </>
   );
 };

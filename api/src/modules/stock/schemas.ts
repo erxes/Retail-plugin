@@ -24,8 +24,8 @@ const Id = z.string().trim().min(1).max(100);
 
 const LineInput = z.object({
   productId: Id,
-  quantity: z.number(),
-  unitCost: z.number().min(0).default(0),
+  quantity: z.number().min(-1e9).max(1e9).multipleOf(0.001),
+  unitCost: z.number().min(0).max(1e12).default(0),
   lotNumber: z
     .string()
     .trim()
@@ -45,7 +45,10 @@ export const DocumentInput = z.object({
   kind: StockKind,
   branchId: Id,
   toBranchId: Id.nullish(),
-  documentDate: z.coerce.date().optional(),
+  documentDate: z.coerce
+    .date()
+    .nullish()
+    .transform((date) => date ?? undefined),
   note: z.string().trim().max(2000).default(''),
   lines: z.array(LineInput).max(1000).default([]),
 });

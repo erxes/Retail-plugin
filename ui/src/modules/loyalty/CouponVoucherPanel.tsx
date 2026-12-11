@@ -1,0 +1,233 @@
+import {
+  IconArchive,
+  IconArchiveOff,
+  IconBan,
+  IconCalendarOff,
+  IconCircleDot,
+  IconCurrencyDollar,
+  IconNotes,
+  IconReceipt,
+  IconRefresh,
+  IconRepeat,
+  IconTrash,
+  IconUser,
+} from '@tabler/icons-react';
+import {
+  Badge,
+  Button,
+  CustomersInline,
+  PanelField,
+  PanelSection,
+  Skeleton,
+  Spinner,
+  type TRecordDraftProps,
+  type TRecordSlotProps,
+  useFormat,
+  useMoney,
+  useOpenRecord,
+} from 'erxes-ui';
+import { useTranslation } from 'react-i18next';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
+import { ORDER_TYPE } from '@/selling/useOrders.ts';
+import { DetailScroll } from '~/components/DetailScroll.tsx';
+import { CouponForm } from './CouponForm.tsx';
+import { useCoupon, useVoucher, type Voucher } from './useLoyalty.ts';
+import { useLoyaltySteps } from './useLoyaltySteps.ts';
+import { VoucherForm } from './VoucherForm.tsx';
+
+const Failed = ({ error }: { error: Error }) => (
+  <p role="alert" className="p-3 text-xs text-destructive">
+    {error.message}
+  </p>
+);
+
+export const CouponNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
+  <CouponForm onSaved={(coupon) => onCreated(coupon.id)} onCancel={onCancel} />
+);
+
+export const CouponTitle = ({ contentId }: TRecordSlotProps) => {
+  const { t } = useTranslation('retail');
+  const coupon = useCoupon(contentId);
+
+  if (coupon.isPending) return <Skeleton className="h-4 w-32" />;
+
+  if (!coupon.data) return <span className="truncate">{coupon.error?.message}</span>;
+
+  return (
+    <span className="flex min-w-0 items-center gap-2 truncate">
+      <span className="truncate">{coupon.data.code}</span>
+      {coupon.data.status === 'archived' && (
+        <Badge variant="secondary">{t('archived', 'Archived')}</Badge>
+      )}
+    </span>
+  );
+};
+
+export const CouponDetail = ({ contentId }: TRecordSlotProps) => {
+  const { t } = useTranslation('retail');
+  const coupon = useCoupon(contentId);
+
+  if (coupon.isPending) return <Spinner area="lg" />;
+
+  if (coupon.isError) return <Failed error={coupon.error} />;
+
+  const used = (
+    <PanelSection title={t('use', 'Use')}>
+      <PanelField icon={IconRepeat} label={t('uses', 'Uses')}>
+        <span className="px-2 text-xs tabular-nums">
+          {coupon.data.usageLimit === null
+            ? coupon.data.used
+            : `${coupon.data.used} / ${coupon.data.usageLimit}`}
+        </span>
+      </PanelField>
+    </PanelSection>
+  );
+
+  return (
+    <CouponForm key={coupon.data.updatedAt.toISOString()} coupon={coupon.data} before={used} />
+  );
+};
+
+export const CouponActions = ({ contentId }: TRecordSlotProps) => {
+  const { t } = useTranslation('retail');
+  const coupon = useCoupon(contentId);
+  const steps = useLoyaltySteps();
+  const archived = coupon.data?.status === 'archived';
+
+  return (
+    <>
+      <Button
+        size="icon"
+        variant="ghost"
+        aria-label={archived ? t('restore', 'Bring back') : t('archive', 'Archive')}
+        disabled={steps.pending || !coupon.data}
+        onClick={() => (archived ? steps.restoreCoupon(contentId) : steps.archiveCoupon(contentId))}
+      >
+        {archived ? <IconArchiveOff /> : <IconArchive />}
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        aria-label={t('delete', 'Delete')}
+        disabled={steps.pending}
+        onClick={() => steps.removeCoupon(contentId)}
+      >
+        <IconTrash />
+      </Button>
+    </>
+  );
+};
+
+export const VoucherNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
+  <VoucherForm onSaved={(voucher) => onCreated(voucher.id)} onCancel={onCancel} />
+);
+
+export const VoucherTitle = ({ contentId }: TRecordSlotProps) => {
+  const { t } = useTranslation('retail');
+  const voucher = useVoucher(contentId);
+
+  if (voucher.isPending) return <Skeleton className="h-4 w-32" />;
+
+  if (!voucher.data) return <span className="truncate">{voucher.error?.message}</span>;
+
+  return (
+    <span className="flex min-w-0 items-center gap-2 truncate">
+      <span className="truncate">{voucher.data.code}</span>
+      {voucher.data.status === 'void' && <Badge variant="muted">{t('void', 'Void')}</Badge>}
+      {voucher.data.orderId && <Badge variant="success">{t('spent', 'Spent')}</Badge>}
+    </span>
+  );
+};
+
+const VoucherFacts = ({ voucher }: { voucher: Voucher }) => {
+  const { t } = useTranslation('retail');
+  const money = useMoney();
+  const { date } = useFormat();
+  const { open } = useOpenRecord();
+  const { orderId } = voucher;
+
+  return (
+    <PanelSection title={t('voucher', 'Voucher')}>
+      <PanelField icon={IconCurrencyDollar} label={t('amount', 'Amount')}>
+        <span className="px-2 text-xs tabular-nums">{money(voucher.amount, 'MNT')}</span>
+      </PanelField>
+      <PanelField icon={IconCircleDot} label={t('status', 'Status')}>
+        <span className="px-2 text-xs">
+          {voucher.status === 'void' ? t('void', 'Void') : t('issued', 'Issued')}
+        </span>
+      </PanelField>
+      {voucher.customerId && (
+        <PanelField icon={IconUser} label={t('customer', 'Customer')}>
+          <span className="px-2 text-xs">
+            <CustomersInline customerIds={[voucher.customerId]} contacts={contactSearchQueries} />
+          </span>
+        </PanelField>
+      )}
+      <PanelField icon={IconCalendarOff} label={t('expires', 'Expires')}>
+        <span className="px-2 text-xs">
+          {voucher.expiresAt ? date(voucher.expiresAt) : t('never', 'Never')}
+        </span>
+      </PanelField>
+      {orderId && (
+        <PanelField icon={IconReceipt} label={t('spent-on', 'Spent on')}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => open({ contentType: ORDER_TYPE, contentId: orderId })}
+          >
+            {t('open-order', 'Open the order')}
+          </Button>
+        </PanelField>
+      )}
+      {voucher.note && (
+        <PanelField icon={IconNotes} label={t('note', 'Note')}>
+          <span className="px-2 text-xs">{voucher.note}</span>
+        </PanelField>
+      )}
+    </PanelSection>
+  );
+};
+
+export const VoucherDetail = ({ contentId }: TRecordSlotProps) => {
+  const voucher = useVoucher(contentId);
+
+  if (voucher.isPending) return <Spinner area="lg" />;
+
+  if (voucher.isError) return <Failed error={voucher.error} />;
+
+  return (
+    <DetailScroll>
+      <VoucherFacts voucher={voucher.data} />
+    </DetailScroll>
+  );
+};
+
+export const VoucherActions = ({ contentId }: TRecordSlotProps) => {
+  const { t } = useTranslation('retail');
+  const voucher = useVoucher(contentId).data;
+  const steps = useLoyaltySteps();
+
+  if (!voucher || voucher.orderId) return null;
+
+  return voucher.status === 'void' ? (
+    <Button
+      size="sm"
+      variant="secondary"
+      disabled={steps.pending}
+      onClick={() => steps.issueVoucher(contentId)}
+    >
+      <IconRefresh />
+      {t('issue-again', 'Issue again')}
+    </Button>
+  ) : (
+    <Button
+      size="sm"
+      variant="secondary"
+      disabled={steps.pending}
+      onClick={() => steps.voidVoucher(contentId)}
+    >
+      <IconBan />
+      {t('void-voucher', 'Void')}
+    </Button>
+  );
+};

@@ -205,6 +205,7 @@ export const StockDocumentsPage = () => {
   const [display] = useListDisplay(STOCK_DOCUMENTS_DISPLAY);
   const { open, openNew } = useOpenRecord();
   const { data, isPending, error, hasNextPage, fetchNextPage } = useStockDocuments();
+  const manages = useCan()(PERMISSIONS.stockManage);
   const list = data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
@@ -216,10 +217,12 @@ export const StockDocumentsPage = () => {
           />
         </PageHeader.Start>
         <PageHeader.End>
-          <Button onClick={() => openNew(STOCK_DOCUMENT_TYPE)}>
-            <IconPlus />
-            {t('add-document', 'New document')}
-          </Button>
+          {manages && (
+            <Button onClick={() => openNew(STOCK_DOCUMENT_TYPE)}>
+              <IconPlus />
+              {t('add-document', 'New document')}
+            </Button>
+          )}
         </PageHeader.End>
       </PageHeader>
       <ViewBar recordType={STOCK_DOCUMENT_TYPE} allLabel={t('all-documents', 'All documents')}>
@@ -259,10 +262,12 @@ export const StockDocumentsPage = () => {
                   )}
                 </Empty.Description>
               </Empty.Header>
-              <Button onClick={() => openNew(STOCK_DOCUMENT_TYPE)}>
-                <IconPlus />
-                {t('add-document', 'New document')}
-              </Button>
+              {manages && (
+                <Button onClick={() => openNew(STOCK_DOCUMENT_TYPE)}>
+                  <IconPlus />
+                  {t('add-document', 'New document')}
+                </Button>
+              )}
             </Empty>
           }
         />

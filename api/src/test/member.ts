@@ -27,3 +27,9 @@ export const balanceOf = async (client: Client, productId: string, branchId: str
 
   return items[0] ?? { quantity: 0, value: 0 };
 };
+
+export const productIn = async (client: Client, code: string, price = 0) =>
+  (await client.products.create({ code, name: code, price })).id;
+
+export const companyIn = async (client: Client, primaryName: string, registerNumber?: string) =>
+  (await client.companies.create({ primaryName, registerNumber })).id;

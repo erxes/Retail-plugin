@@ -1,6 +1,6 @@
 import type { PluginJobDelivery } from '@erxes/core-contract';
-import { SYNC_JOB } from '#/modules/stock/post.ts';
-import { syncStock } from '#/modules/stock/sync.ts';
+import { EBARIMT_JOB } from '#/modules/ebarimt/queue.ts';
+import { runEbarimtJob } from '#/modules/ebarimt/send.ts';
 
 interface Job {
   cron?: string;
@@ -8,7 +8,7 @@ interface Job {
 }
 
 const JOBS: Record<string, Job> = {
-  [SYNC_JOB]: { run: syncStock },
+  [EBARIMT_JOB]: { run: runEbarimtJob },
 };
 
 export const manifestJobs = Object.entries(JOBS).map(([name, { cron }]) =>

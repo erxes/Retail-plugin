@@ -1,4 +1,5 @@
-import { contactSearchQueries, unitQueries } from '@erxes/core-contract/client';
+import { unitQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { IconCalendar, IconTruckDelivery } from '@tabler/icons-react';
 import { Board, BranchesInline, CompaniesInline, useFormat, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +18,7 @@ import { useOrderSteps } from './useOrderSteps.ts';
 import {
   CURRENCY,
   PURCHASE_ORDER_TYPE,
-  type PurchaseOrder,
+  type PurchaseOrderRow,
   type PurchaseStatus,
   usePurchaseOrders,
 } from './usePurchaseOrders.ts';
@@ -31,7 +32,7 @@ const COLORS: Record<PurchaseStatus, string> = {
   cancelled: '#a1a1aa',
 };
 
-type Row = Omit<PurchaseOrder, 'lines' | 'deliveries'>;
+type Row = PurchaseOrderRow;
 
 const OrderCard = ({ item: order }: { item: Row }) => {
   const { open } = useOpenRecord();

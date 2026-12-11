@@ -1,4 +1,5 @@
-import { productSearchQueries, unitQueries } from '@erxes/core-contract/client';
+import { unitQueries } from '@erxes/core-contract/client';
+import { productSearchQueries } from '@/products/productQueries.ts';
 import {
   IconBox,
   IconBuildingStore,
@@ -44,11 +45,11 @@ type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 type LotRow = InferClientOutputs<Client>['stock']['lots']['items'][number] & { id: string };
 
 const useLots = () => {
-  const { filter } = useListFilterParams();
+  const { filter, search } = useListFilterParams();
 
   return useInfiniteQuery(
     orpc.stock.lots.infiniteOptions({
-      input: (cursor: number | undefined) => ({ cursor, filter }),
+      input: (cursor: number | undefined) => ({ cursor, search, filter }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),

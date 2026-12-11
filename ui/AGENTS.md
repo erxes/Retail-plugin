@@ -46,8 +46,8 @@ and renders `./retail` (the `Retail` export) under `/retail/*`.
 - Pages look and behave like core's: follow the `ui-patterns` skill.
 - Lists have core's bar (`src/modules/stock/StockDocumentsPage.tsx`): erxes-ui's `ViewBar` with
   `ListFilter`, given the list's fields and, for `member` fields, `members={memberQueries}`
-  (a `tags` query for `tags` fields, `contacts={contactSearchQueries}` for `customer` and
-  `company` fields). It draws the bar itself, in erxes or on its own. Its conditions and search live in the
+  (a `tags` query for `tags` fields, `contacts={contactSearchQueries}` from
+  `src/modules/contacts/contactQueries.ts` for `customer` and `company` fields). It draws the bar itself, in erxes or on its own. Its conditions and search live in the
   address; `useListFilterParams()` hands them to the list's query, and the API
   applies them with `@erxes/plugin-sdk/filter`'s `compileFilter`, core's own compiler, on a map
   of the same paths to columns (`FILTER_FIELDS` in `api/src/modules/stock/documents.ts`). No search boxes, toggle

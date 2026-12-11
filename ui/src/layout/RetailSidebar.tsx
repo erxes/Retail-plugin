@@ -1,15 +1,20 @@
 import {
   type Icon,
+  IconAddressBook,
   IconApps,
+  IconBulb,
   IconBuildingWarehouse,
   IconBuildingStore,
   IconChevronDown,
   IconHeartHandshake,
   IconLayoutDashboard,
+  IconMap2,
   IconMapPin,
+  IconPackage,
   IconReportAnalytics,
   IconShoppingCart,
   IconTruck,
+  IconWallet,
 } from '@tabler/icons-react';
 import { cn, Sidebar } from 'erxes-ui';
 import { useState } from 'react';
@@ -24,12 +29,14 @@ interface Page {
   count?: number;
 }
 
+const isUnder = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
+
 const Item = ({ to, icon: Icon, label }: { to: string; icon: Icon; label: string }) => {
   const { pathname } = useLocation();
 
   return (
     <Sidebar.MenuItem>
-      <Sidebar.MenuButton render={<Link to={to} />} isActive={pathname.startsWith(to)}>
+      <Sidebar.MenuButton render={<Link to={to} />} isActive={isUnder(pathname, to)}>
         <Icon />
         <span>{label}</span>
       </Sidebar.MenuButton>
@@ -60,7 +67,7 @@ const Module = ({ icon: Icon, label, pages }: { icon: Icon; label: string; pages
             <Sidebar.SubItem key={page.to}>
               <Sidebar.SubButton
                 render={<Link to={page.to} />}
-                isActive={pathname.startsWith(page.to)}
+                isActive={isUnder(pathname, page.to)}
               >
                 <span className="min-w-0 flex-1 truncate">{page.label}</span>
                 {page.count ? (
@@ -94,6 +101,18 @@ const useCustomerModules = () => {
       ],
     },
     {
+      icon: IconWallet,
+      label: t('credit-sales', 'Credit'),
+      pages: [
+        {
+          to: paths.creditAccounts,
+          label: t('receivables', 'Receivables'),
+          count: summary?.overdueCompanies ?? undefined,
+        },
+        { to: paths.creditMoves, label: t('credit-moves', 'Credit moves') },
+      ],
+    },
+    {
       icon: IconMapPin,
       label: t('field-team', 'Field team'),
       pages: [
@@ -108,10 +127,9 @@ const useCustomerModules = () => {
       icon: IconHeartHandshake,
       label: t('loyalty-crm', 'Loyalty and CRM'),
       pages: [
-        { to: paths.coreContacts, label: t('customers-stores', 'Customers and stores') },
-        { to: paths.salesLoyalty, label: t('members-points', 'Members and points') },
-        { to: paths.salesCoupons, label: t('coupons', 'Coupons') },
-        { to: paths.salesVouchers, label: t('vouchers', 'Vouchers') },
+        { to: paths.loyaltyMembers, label: t('members-points', 'Members and points') },
+        { to: paths.coupons, label: t('coupons', 'Coupons') },
+        { to: paths.vouchers, label: t('vouchers', 'Vouchers') },
       ],
     },
   ];
@@ -123,6 +141,22 @@ const useModules = () => {
 
   return [
     {
+      icon: IconPackage,
+      label: t('catalog', 'Catalog'),
+      pages: [
+        { to: paths.products, label: t('products', 'Products') },
+        { to: paths.categories, label: t('product-categories', 'Categories') },
+      ],
+    },
+    {
+      icon: IconAddressBook,
+      label: t('contacts', 'Contacts'),
+      pages: [
+        { to: paths.customers, label: t('customers', 'Customers') },
+        { to: paths.companies, label: t('companies', 'Companies') },
+      ],
+    },
+    {
       icon: IconTruck,
       label: t('procurement', 'Procurement'),
       pages: [
@@ -131,8 +165,11 @@ const useModules = () => {
           label: t('purchase-orders', 'Purchase orders'),
           count: summary?.awaited ?? undefined,
         },
-        { to: paths.stockLevels, label: t('reorder-rules', 'Reorder'), count: summary?.toReorder },
-        { to: paths.coreCompanies, label: t('suppliers', 'Suppliers') },
+        {
+          to: paths.stockLevels,
+          label: t('reorder-rules', 'Reorder'),
+          count: summary?.toReorder ?? undefined,
+        },
       ],
     },
     {
@@ -142,30 +179,36 @@ const useModules = () => {
         {
           to: paths.balances,
           label: t('stock-balances', 'Stock balances'),
-          count: summary?.belowZero,
+          count: summary?.belowZero ?? undefined,
         },
         { to: paths.documents, label: t('stock-documents', 'Stock documents') },
         {
           to: paths.lots,
           label: t('lots-expiry', 'Lots and expiry'),
-          count: summary?.expiring,
+          count: summary?.expiring ?? undefined,
         },
         {
           to: paths.reservations,
           label: t('reservations', 'Reservations'),
-          count: summary?.heldOrders,
+          count: summary?.heldOrders ?? undefined,
         },
-        { to: paths.coreStructure, label: t('branches', 'Branches and warehouses') },
+        { to: paths.branches, label: t('branches', 'Branches and warehouses') },
       ],
     },
     {
       icon: IconShoppingCart,
       label: t('selling', 'Selling'),
       pages: [
-        { to: paths.salesDeals, label: t('rep-orders', 'Sales rep orders') },
-        { to: paths.salesPosList, label: t('pos', 'POS') },
-        { to: paths.salesReceipts, label: t('receipts', 'eBarimt receipts') },
-        { to: paths.salesPricing, label: t('price-plans', 'Price plans') },
+        { to: paths.pos, label: t('till', 'Till') },
+        { to: paths.posOrders, label: t('pos-orders', 'POS orders') },
+        { to: paths.repOrders, label: t('rep-orders', 'Sales rep orders') },
+        {
+          to: paths.returns,
+          label: t('returns', 'Returns'),
+          count: summary?.openReturns ?? undefined,
+        },
+        { to: paths.receipts, label: t('receipts', 'eBarimt receipts') },
+        { to: paths.priceLists, label: t('price-lists', 'Price lists') },
       ],
     },
     ...useCustomerModules(),
@@ -186,6 +229,8 @@ export const RetailSidebar = () => {
               icon={IconLayoutDashboard}
               label={t('dashboard', 'Dashboard')}
             />
+            <Item to={paths.insights} icon={IconBulb} label={t('insights', 'Insights')} />
+            <Item to={paths.regions} icon={IconMap2} label={t('branch-map', 'Branch map')} />
             <Item to={paths.home} icon={IconApps} label={t('all-modules', 'All modules')} />
           </Sidebar.Menu>
         </Sidebar.GroupContent>
@@ -201,8 +246,9 @@ export const RetailSidebar = () => {
               icon={IconReportAnalytics}
               label={t('reports', 'Reports')}
               pages={[
+                { to: paths.salesReport, label: t('sales-report', 'Sales') },
                 { to: paths.monthlyReport, label: t('monthly-report', 'Monthly report') },
-                { to: paths.coreReports, label: t('custom-reports', 'Custom reports') },
+                { to: paths.movementReport, label: t('movement-report', 'Stock movement') },
               ]}
             />
           </Sidebar.Menu>

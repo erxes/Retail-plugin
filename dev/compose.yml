@@ -1,0 +1,122 @@
+# erxes core from its published images, so retail runs from this repo alone: `pnpm dev` starts
+# this, then retail's API and UI. `dev/setup.sh` writes dev/.env and dev/secrets once.
+#
+# Web is on http://localhost:3500, core's API on 3400 and Postgres on 127.0.0.1:5434, the ports
+# core's own checkout uses. Core's API shares this machine's network, so it reaches retail's API
+# at localhost:3399 as retail reaches it at localhost:3400.
+name: retail-dev
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: erxes
+      POSTGRES_PASSWORD: ${DATA_OWNER_PASSWORD:?run dev/setup.sh}
+      POSTGRES_DB: erxes
+    ports:
+      - '127.0.0.1:5434:5432'
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U erxes -d erxes']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Core's runtime role: no BYPASSRLS, so core refuses to run as the owner. Core grants it its
+  # tables when it migrates.
+  app-role:
+    image: postgres:18
+    environment:
+      PGPASSWORD: ${DATA_OWNER_PASSWORD}
+      APP_PASSWORD: ${DATA_APP_PASSWORD:?run dev/setup.sh}
+    command:
+      - sh
+      - -c
+      # psql fills in :'pw' (quoted) only in what it reads, not in -c.
+      - >-
+        printf '%s\n'
+        "SELECT 'CREATE ROLE erxes_app LOGIN NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE'
+        WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erxes_app') \\gexec"
+        "ALTER ROLE erxes_app PASSWORD :'pw';" |
+        psql -h postgres -U erxes -d erxes -v ON_ERROR_STOP=1 -v pw="$$APP_PASSWORD"
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  core:
+    image: ${CORE_API_IMAGE:-ghcr.io/erxes/erxes-api:postgre}
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      NODE_ENV: production
+      PORT: '3400'
+      APP_URL: http://localhost:3500
+      DATA_URL: postgres://erxes_app:${DATA_APP_PASSWORD}@127.0.0.1:5434/erxes
+      DATA_MIGRATION_URL: postgres://erxes:${DATA_OWNER_PASSWORD}@127.0.0.1:5434/erxes
+      DATA_RUNTIME_ROLE: erxes_app
+      DATA_MIGRATE_ON_START: 'true'
+      CORE_JWT_SECRET_FILE: /run/secrets/core_jwt_secret
+      CORE_ENCRYPTION_KEY_FILE: /run/secrets/core_encryption_key
+      CORE_SIGNING_KEY_FILE: /run/secrets/core_signing_key
+      CORE_SETUP: 'true'
+      CORE_PLUGIN_KEYS: retail:${RETAIL_PLUGIN_SECRET:?run dev/setup.sh}
+      # Core posts retail's jobs and events to localhost:3399.
+      OUTBOUND_ALLOW_PRIVATE: 'true'
+      FILES_STORAGE: local
+      FILES_LOCAL_DIR: /app/data/files
+      EMAIL_DRIVER: log
+    secrets:
+      - core_jwt_secret
+      - core_encryption_key
+      - core_signing_key
+    volumes:
+      - files:/app/data
+    depends_on:
+      app-role: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3400/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  web:
+    image: ${CORE_WEB_IMAGE:-ghcr.io/erxes/erxes-web:postgre}
+    restart: unless-stopped
+    environment:
+      # This machine from the network below. nginx looks names up in DNS, which
+      # host.docker.internal isn't in, so it gets the address.
+      CORE_API_URL: http://172.31.250.1:3400
+    ports:
+      - '127.0.0.1:3500:8080'
+    depends_on:
+      core: { condition: service_healthy }
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+          gateway: 172.31.250.1
+
+secrets:
+  core_jwt_secret:
+    file: ./secrets/core_jwt_secret
+  core_encryption_key:
+    file: ./secrets/core_encryption_key
+  core_signing_key:
+    file: ./secrets/core_signing_key.pem
+
+volumes:
+  # dev/setup.sh makes it; POSTGRES_VOLUME names one that exists, such as core checkout's.
+  postgres:
+    external: true
+    name: ${POSTGRES_VOLUME:-retail-dev-postgres}
+  files:

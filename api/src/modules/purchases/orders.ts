@@ -5,7 +5,9 @@ import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
 import type { Tx } from '#/db/client.ts';
-import { purchaseOrderLines, purchaseOrders } from '#/db/schema.ts';
+import { purchaseOrderLines, purchaseOrders, purchaseRejections } from '#/db/schema.ts';
+import { activeCompanyOf } from '#/modules/contacts/companies.ts';
+import { activeProducts } from '#/modules/products/products.ts';
 import { reads, writes } from '#/orpc.ts';
 import { nextNumber, numberOrNoteMatch } from '#/modules/stock/numbers.ts';
 import { documentsOf } from '#/modules/stock/referenced.ts';
@@ -13,7 +15,17 @@ import { OrderInput, PurchaseOrder, PurchaseOrderWithLines } from './schemas.ts'
 
 const { orgId: _orderOrg, ...columns } = getTableColumns(purchaseOrders);
 
-const { orgId: _lineOrg, ...lineColumns } = getTableColumns(purchaseOrderLines);
+const {
+  orgId: _lineOrg,
+  rejectReason: _rejectReason,
+  ...lineColumns
+} = getTableColumns(purchaseOrderLines);
+
+const {
+  orgId: _rejectionOrg,
+  orderId: _rejectionOrder,
+  ...rejectionColumns
+} = getTableColumns(purchaseRejections);
 
 export const referenceOf = (orderId: string) => ({
   referenceType: 'retail.purchase_order',
@@ -30,6 +42,7 @@ const withTotals = {
   total: linesSum('line.quantity * line.unit_cost'),
   quantity: linesSum('line.quantity'),
   receivedQuantity: linesSum('line.received_quantity'),
+  rejectedQuantity: linesSum('line.rejected_quantity'),
 };
 
 const FILTER_FIELDS = {
@@ -46,9 +59,22 @@ export const orderErrors = {
 
 const notFound = () => new ORPCError('NOT_FOUND', { message: 'No such purchase order' });
 
-const checkedLines = (input: OrderInput) => {
+export const checkSupply = async (
+  tx: Tx,
+  { supplierId, lines }: { supplierId: string; lines: { productId: string }[] },
+) => {
+  await activeCompanyOf(tx, supplierId);
+  await activeProducts(
+    tx,
+    lines.map((line) => line.productId),
+  );
+};
+
+const checkedLines = async (tx: Tx, input: OrderInput) => {
   if (new Set(input.lines.map((line) => line.productId)).size !== input.lines.length)
     throw new ORPCError('BAD_REQUEST', { message: 'A product appears once on an order' });
+
+  await checkSupply(tx, input);
 
   return input;
 };
@@ -68,7 +94,13 @@ export const orderWithLines = async (tx: Tx, id: string) => {
     .where(eq(purchaseOrderLines.orderId, id))
     .orderBy(asc(purchaseOrderLines.position));
 
-  return { ...order, lines, deliveries: await documentsOf(tx, referenceOf(id)) };
+  const rejections = await tx
+    .select(rejectionColumns)
+    .from(purchaseRejections)
+    .where(eq(purchaseRejections.orderId, id))
+    .orderBy(asc(purchaseRejections.rejectedAt), asc(purchaseRejections.id));
+
+  return { ...order, lines, rejections, deliveries: await documentsOf(tx, referenceOf(id)) };
 };
 
 export const lockedOrder = async (tx: Tx, id: string) => {
@@ -139,7 +171,8 @@ export const createOrder = async (
   member: Pick<PluginMember, 'orgId' | 'userId'>,
   input: OrderInput,
 ) => {
-  const { lines: _lines, ...fields } = checkedLines(input);
+  const { lines: _lines, ...fields } = await checkedLines(tx, input);
+
   const number = await nextNumber(tx, member.orgId, 'purchase_order');
 
   const [created] = await tx
@@ -170,7 +203,7 @@ const update = writes(PERMISSIONS.purchaseManage)
   .handler(async ({ input: { id, ...input }, context: { tx, member }, errors }) => {
     if ((await lockedOrder(tx, id)).status !== 'draft') throw errors.NOT_DRAFT();
 
-    const { lines: _lines, ...fields } = checkedLines(input);
+    const { lines: _lines, ...fields } = await checkedLines(tx, input);
 
     await tx.update(purchaseOrders).set(fields).where(eq(purchaseOrders.id, id));
     await tx.delete(purchaseOrderLines).where(eq(purchaseOrderLines.orderId, id));

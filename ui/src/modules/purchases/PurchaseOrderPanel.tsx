@@ -1,13 +1,11 @@
-import {
-  contactQueries,
-  memberQueries,
-  productQueries,
-  unitQueries,
-} from '@erxes/core-contract/client';
+import { memberQueries, unitQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
+import { productQueries } from '@/products/productQueries.ts';
 import {
   IconBuilding,
   IconBuildingStore,
   IconCalendar,
+  IconCircleCheck,
   IconCircleDot,
   IconNote,
   IconSend,
@@ -18,7 +16,7 @@ import {
 import {
   BranchesInline,
   Button,
-  ContactLink,
+  CompaniesInline,
   MemberInline,
   PanelField,
   PanelSection,
@@ -34,10 +32,13 @@ import { useTranslation } from 'react-i18next';
 import { STOCK_DOCUMENT_TYPE } from '@/stock/useStockDocuments.ts';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { DeliveryForm } from './DeliveryForm.tsx';
+import { useRejectReasons } from './DeliveryLines.tsx';
 import { OrderForm } from './OrderForm.tsx';
 import { useOrderSteps } from './useOrderSteps.ts';
 import { PurchaseStatusBadge } from './status.tsx';
 import { CURRENCY, type PurchaseOrder, usePurchaseOrder } from './usePurchaseOrders.ts';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
 
 export const PurchaseOrderNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <OrderForm onSaved={(order) => onCreated(order.id)} onCancel={onCancel} />
@@ -58,6 +59,47 @@ export const PurchaseOrderTitle = ({ contentId }: TRecordSlotProps) => {
   );
 };
 
+const Variance = ({
+  order,
+  line,
+}: {
+  order: PurchaseOrder;
+  line: PurchaseOrder['lines'][number];
+}) => {
+  const { t } = useTranslation('retail');
+  const { number } = useFormat();
+  const reasons = useRejectReasons();
+  const short = order.status === 'received' ? line.quantity - line.receivedQuantity : 0;
+
+  const why = [
+    ...Map.groupBy(
+      order.rejections.filter((rejection) => rejection.productId === line.productId),
+      (rejection) => rejection.reason,
+    ),
+  ]
+    .map(
+      ([reason, rejections]) =>
+        `${reasons[reason]} ${number(rejections.reduce((sum, one) => sum + one.quantity, 0))}`,
+    )
+    .join(', ');
+
+  if (line.rejectedQuantity === 0 && short <= 0) return null;
+
+  return (
+    <p className="text-right text-destructive">
+      {line.rejectedQuantity > 0 &&
+        t('turned-away-count', {
+          count: number(line.rejectedQuantity),
+          reason: why,
+          defaultValue: '{{count}} turned away ({{reason}})',
+        })}
+      {line.rejectedQuantity > 0 && short > 0 && ' · '}
+      {short > 0 &&
+        t('short-count', { count: number(short), defaultValue: '{{count}} never came' })}
+    </p>
+  );
+};
+
 const OrderLines = ({ order }: { order: PurchaseOrder }) => {
   const { t } = useTranslation('retail');
   const { number, currency } = useFormat();
@@ -66,18 +108,21 @@ const OrderLines = ({ order }: { order: PurchaseOrder }) => {
     <PanelSection title={t('products', 'Products')}>
       <ul className="flex flex-col divide-y text-xs">
         {order.lines.map((line) => (
-          <li key={line.id} className="flex items-center gap-3 py-2">
-            <ProductsInline
-              productIds={[line.productId]}
-              productQueries={productQueries}
-              className="min-w-0 flex-1"
-            />
-            <span className="text-muted-foreground tabular-nums">
-              {currency(line.unitCost, CURRENCY)}
-            </span>
-            <span className="w-24 text-right font-medium tabular-nums">
-              {number(line.receivedQuantity)} / {number(line.quantity)}
-            </span>
+          <li key={line.id} className="flex flex-col gap-1 py-2">
+            <div className="flex items-center gap-3">
+              <ProductsInline
+                productIds={[line.productId]}
+                productQueries={productQueries}
+                className="min-w-0 flex-1"
+              />
+              <span className="text-muted-foreground tabular-nums">
+                {currency(line.unitCost, CURRENCY)}
+              </span>
+              <span className="w-24 text-right font-medium tabular-nums">
+                {number(line.receivedQuantity)} / {number(line.quantity)}
+              </span>
+            </div>
+            <Variance order={order} line={line} />
           </li>
         ))}
       </ul>
@@ -115,6 +160,7 @@ const Deliveries = ({ order }: { order: PurchaseOrder }) => {
 const SentDetail = ({ order }: { order: PurchaseOrder }) => {
   const { t } = useTranslation('retail');
   const { date, dateTime } = useFormat();
+  const receives = useCan()(PERMISSIONS.purchaseReceive);
 
   const sections = (
     <>
@@ -126,11 +172,7 @@ const SentDetail = ({ order }: { order: PurchaseOrder }) => {
         </PanelField>
         <PanelField icon={IconBuilding} label={t('supplier', 'Supplier')}>
           <span className="px-2 text-xs">
-            <ContactLink
-              contentType="core:company"
-              contentId={order.supplierId}
-              contacts={contactQueries}
-            />
+            <CompaniesInline companyIds={[order.supplierId]} contacts={contactSearchQueries} />
           </span>
         </PanelField>
         <PanelField icon={IconBuildingStore} label={t('arrives-at', 'Arrives at')}>
@@ -162,7 +204,7 @@ const SentDetail = ({ order }: { order: PurchaseOrder }) => {
     </>
   );
 
-  if (order.status === 'ordered')
+  if (receives && order.status === 'ordered')
     return <DeliveryForm key={order.updatedAt.toISOString()} order={order} before={sections} />;
 
   return <DetailScroll>{sections}</DetailScroll>;
@@ -170,6 +212,7 @@ const SentDetail = ({ order }: { order: PurchaseOrder }) => {
 
 export const PurchaseOrderDetail = ({ contentId }: TRecordSlotProps) => {
   const order = usePurchaseOrder(contentId);
+  const manages = useCan()(PERMISSIONS.purchaseManage);
 
   if (order.isPending) return <Spinner area="lg" />;
 
@@ -180,7 +223,7 @@ export const PurchaseOrderDetail = ({ contentId }: TRecordSlotProps) => {
       </p>
     );
 
-  if (order.data.status !== 'draft') return <SentDetail order={order.data} />;
+  if (order.data.status !== 'draft' || !manages) return <SentDetail order={order.data} />;
 
   return <OrderForm key={order.data.updatedAt.toISOString()} order={order.data} />;
 };
@@ -189,6 +232,22 @@ export const PurchaseOrderActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const order = usePurchaseOrder(contentId);
   const steps = useOrderSteps();
+  const manages = useCan()(PERMISSIONS.purchaseManage);
+
+  if (!manages) return null;
+
+  if (order.data?.status === 'ordered' && order.data.receivedQuantity > 0)
+    return (
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={steps.pending}
+        onClick={() => steps.close(contentId)}
+      >
+        <IconCircleCheck />
+        {t('close-short', 'Close with what arrived')}
+      </Button>
+    );
 
   if (order.data?.status === 'ordered' && order.data.receivedQuantity === 0)
     return (

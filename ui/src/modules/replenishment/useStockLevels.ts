@@ -9,11 +9,11 @@ export type StockLevel = InferClientOutputs<Client>['stockLevels']['get'];
 export const STOCK_LEVEL_TYPE = `${PLUGIN}:stock_level`;
 
 export const useStockLevels = () => {
-  const { filter } = useListFilterParams();
+  const { filter, search } = useListFilterParams();
 
   return useInfiniteQuery(
     orpc.stockLevels.list.infiniteOptions({
-      input: (cursor: number | undefined) => ({ cursor, filter }),
+      input: (cursor: number | undefined) => ({ cursor, search, filter }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),

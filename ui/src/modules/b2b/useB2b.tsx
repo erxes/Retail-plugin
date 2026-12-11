@@ -1,4 +1,4 @@
-import { contactSearchQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import type { InferClientOutputs } from '@orpc/client';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { Client } from '@retail/api';

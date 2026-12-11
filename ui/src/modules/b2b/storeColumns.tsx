@@ -1,4 +1,4 @@
-import { contactSearchQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import {
   IconBuildingStore,
   IconCalendar,
@@ -95,11 +95,7 @@ const PhoneCell = ({ companyId, companies }: { companyId: string; companies: Com
   return (
     <RecordTableInlineCell>
       {company && (
-        <PhoneDisplay
-          maxVisible={1}
-          primaryPhone={company.primaryPhone ?? ''}
-          phones={company.phones}
-        />
+        <PhoneDisplay maxVisible={1} primaryPhone={company.primaryPhone ?? ''} phones={[]} />
       )}
     </RecordTableInlineCell>
   );

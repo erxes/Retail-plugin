@@ -16,7 +16,15 @@ export const STOCK_STATUSES = ['draft', 'posted'] as const;
 
 export const PURCHASE_STATUSES = ['draft', 'ordered', 'received', 'cancelled'] as const;
 
-export const NUMBER_SERIES = [...STOCK_KINDS, 'purchase_order'] as const;
+export const REJECT_REASONS = ['damaged', 'expired', 'wrong_item', 'other'] as const;
+
+export const NUMBER_SERIES = [
+  ...STOCK_KINDS,
+  'purchase_order',
+  'pos_order',
+  'rep_order',
+  'return',
+] as const;
 
 const DOCUMENT_NUMBER_INDEX = 'retail_stock_documents_org_number_key';
 
@@ -29,6 +37,8 @@ const PURCHASE_LINE_PRODUCT_INDEX = 'retail_purchase_order_lines_order_product_k
 const quantity = () => numeric({ precision: 18, scale: 3, mode: 'number' });
 
 const money = () => numeric({ precision: 18, scale: 2, mode: 'number' });
+
+const unitCost = () => numeric({ precision: 18, scale: 6, mode: 'number' });
 
 export const stockDocuments = table(
   'stock_documents',
@@ -71,7 +81,7 @@ export const stockLines = table(
     position: integer().notNull(),
     productId: text().notNull(),
     quantity: quantity().notNull(),
-    unitCost: money().notNull().default(0),
+    unitCost: unitCost().notNull().default(0),
     systemQuantity: quantity(),
     lotNumber: text(),
     expiresAt: timestamp({ withTimezone: true }),
@@ -92,7 +102,7 @@ export const stockMoves = table(
     productId: text().notNull(),
     branchId: text().notNull(),
     quantity: quantity().notNull(),
-    unitCost: money().notNull().default(0),
+    unitCost: unitCost().notNull().default(0),
     lotNumber: text(),
     expiresAt: timestamp({ withTimezone: true }),
     movedAt: timestamp({ withTimezone: true }).notNull(),
@@ -154,8 +164,28 @@ export const purchaseOrderLines = table(
     quantity: quantity().notNull(),
     unitCost: money().notNull().default(0),
     receivedQuantity: quantity().notNull().default(0),
+    rejectedQuantity: quantity().notNull().default(0),
+    rejectReason: text({ enum: REJECT_REASONS }),
   },
   (t) => [uniqueIndex(PURCHASE_LINE_PRODUCT_INDEX).on(t.orderId, t.productId)],
+);
+
+export const purchaseRejections = table(
+  'purchase_rejections',
+  {
+    id: id(),
+    orgId: text().notNull(),
+    orderId: text()
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: 'cascade' }),
+    productId: text().notNull(),
+    quantity: quantity().notNull(),
+    reason: text({ enum: REJECT_REASONS }).notNull(),
+    note: text().notNull().default(''),
+    rejectedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdBy: text().notNull(),
+  },
+  (t) => [index('retail_purchase_rejections_org_order_idx').on(t.orgId, t.orderId, t.rejectedAt)],
 );
 
 export const STOCK_LEVEL_KEY = 'retail_stock_levels_org_product_branch_key';
@@ -217,3 +247,76 @@ export {
 } from './b2b.ts';
 
 export { b2bAccess, b2bPortals } from './portal.ts';
+
+export {
+  CATEGORY_CODE_KEY,
+  PRODUCT_BARCODE_KEY,
+  PRODUCT_CODE_KEY,
+  PRODUCT_STATUSES,
+  PRODUCT_UNITS,
+  productCategories,
+  products,
+} from './products.ts';
+
+export {
+  COMPANY_REGISTER_KEY,
+  companies,
+  CONTACT_STATUSES,
+  CUSTOMER_PHONE_KEY,
+  customers,
+} from './contacts.ts';
+
+export {
+  BILL_TYPES,
+  ORDER_KINDS,
+  ORDER_NUMBER_KEY,
+  ORDER_STATUSES,
+  orderLines,
+  orders,
+  PRICE_ITEM_KEY,
+  PRICE_LIST_STATUSES,
+  priceListItems,
+  priceLists,
+} from './selling.ts';
+
+export {
+  COUPON_CODE_KEY,
+  COUPON_KINDS,
+  COUPON_STATUSES,
+  coupons,
+  POINT_REASONS,
+  pointMoves,
+  VOUCHER_CODE_KEY,
+  VOUCHER_STATUSES,
+  vouchers,
+} from './loyalty.ts';
+
+export {
+  CREDIT_ORDER_KEY,
+  CREDIT_REASONS,
+  CREDIT_RETURN_KEY,
+  creditMoves,
+  REPAYMENT_METHODS,
+} from './credit.ts';
+
+export { AIMAGS, BRANCH_REGION_KEY, branchRegions } from './regions.ts';
+
+export {
+  REFUND_METHODS,
+  RETURN_LINE_KEY,
+  RETURN_NUMBER_KEY,
+  RETURN_REASONS,
+  RETURN_STATUSES,
+  returnLines,
+  returns,
+} from './returns.ts';
+
+export { INSIGHT_DISMISSAL_KEY, insightDismissals } from './insights.ts';
+
+export {
+  BUYER_TYPES,
+  ebarimtReceipts,
+  RECEIPT_KEY,
+  RECEIPT_KINDS,
+  RECEIPT_STATUSES,
+} from './ebarimt.ts';

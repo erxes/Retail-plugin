@@ -11,6 +11,8 @@
     "db:migrate": "pnpm --filter @retail/api db:migrate",
     "check:generated": "node tools/check-generated.ts",
     "check:rls": "bash tools/check-rls.sh",
+    "dev": "docker compose -f dev/compose.yml --env-file dev/.env up -d --wait && pnpm --parallel --filter @retail/api --filter @retail/ui dev",
+    "dev:stop": "docker compose -f dev/compose.yml --env-file dev/.env stop",
     "dev:api": "pnpm --filter @retail/api dev",
     "dev:ui": "pnpm --filter @retail/ui dev",
     "image:context": "pnpm build && rm -rf .runtime && pnpm --filter @retail/api deploy --prod .runtime"

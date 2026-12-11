@@ -1,6 +1,9 @@
-import { productQueries, unitQueries } from '@erxes/core-contract/client';
+import { PRODUCT_TYPE } from '@/products/useProducts.ts';
+import { unitQueries } from '@erxes/core-contract/client';
+import { productQueries } from '@/products/productQueries.ts';
 import { type Icon, IconArrowUpRight, IconEdit } from '@tabler/icons-react';
 import {
+  Badge,
   BranchesInline,
   Combobox,
   Command,
@@ -10,6 +13,7 @@ import {
   type RecordTableColumnDef,
   RecordTableInlineCell,
   useFormat,
+  useMoney,
   useOpenRecord,
 } from 'erxes-ui';
 import { type ComponentType, type ReactNode, useState } from 'react';
@@ -86,7 +90,7 @@ const ProductMenu = ({ row }: { row: { productId: string } }) => {
           value: 'edit-product',
           icon: IconEdit,
           label: t('edit-product', 'Edit product'),
-          onSelect: () => open({ contentType: 'core:product', contentId: row.productId }),
+          onSelect: () => open({ contentType: PRODUCT_TYPE, contentId: row.productId }),
         },
       ]}
     />
@@ -123,7 +127,34 @@ export const MoneyCell = ({ value, currency }: { value: number; currency: string
   </RecordTableInlineCell>
 );
 
-export const DateCell = ({ value }: { value: Date | null }) => {
+export const MinorMoneyCell = ({ value, currency }: { value: number; currency: string }) => (
+  <RecordTableInlineCell className="justify-end">
+    <span className="tabular-nums">{useMoney()(value, currency)}</span>
+  </RecordTableInlineCell>
+);
+
+const stateLabel = (value: string) => {
+  const words = value.replaceAll('_', ' ');
+
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+export const stateOptions = (
+  t: ReturnType<typeof useTranslation<'retail'>>['t'],
+  values: string[],
+) => values.map((value) => ({ value, label: t(`state-${value}`, stateLabel(value)) }));
+
+export const StateCell = ({ value }: { value: string }) => {
+  const { t } = useTranslation('retail');
+
+  return (
+    <RecordTableInlineCell>
+      <Badge variant="secondary">{t(`state-${value}`, stateLabel(value))}</Badge>
+    </RecordTableInlineCell>
+  );
+};
+
+export const DateCell = ({ value }: { value: Date | string | null }) => {
   const { date } = useFormat();
 
   return <RecordTableInlineCell variant="muted">{value ? date(value) : ''}</RecordTableInlineCell>;

@@ -114,6 +114,39 @@ const giveBack = (taken: Taken, quantity: number) => {
   return lines;
 };
 
+export const linesBack = async (
+  tx: Tx,
+  reference: Reference,
+  branchId: string,
+  goods: { productId: string; quantity: number }[],
+) => {
+  const taken = (await takenBy(tx, reference)).filter((row) => row.branchId === branchId);
+
+  return goods.flatMap(({ productId, quantity }) => {
+    const lines = giveBack(
+      taken.filter((row) => row.productId === productId && row.quantity > 0),
+      quantity,
+    );
+
+    const short = quantity - lines.reduce((sum, line) => sum + line.quantity, 0);
+    const open = lines.find((line) => !line.lotNumber);
+
+    if (short <= 0) return lines;
+
+    return open
+      ? lines.map((line) =>
+          line === open
+            ? {
+                ...line,
+                quantity: line.quantity + short,
+                unitCost: (line.unitCost * line.quantity) / (line.quantity + short),
+              }
+            : line,
+        )
+      : [...lines, { productId, quantity: short, unitCost: 0 }];
+  });
+};
+
 const keyOf = (row: { branchId: string; productId: string }) => `${row.branchId}/${row.productId}`;
 
 const differences = (wanted: Wanted[], taken: Taken) => {

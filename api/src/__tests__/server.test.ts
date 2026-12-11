@@ -50,20 +50,11 @@ describe('server', () => {
   });
 
   it("refuses a job without core's token", async () => {
-    const job = { jobId: 'j1', orgId: 'o1', name: 'stock.sync', attempt: 1, payload: {} };
+    const job = { jobId: 'j1', orgId: 'o1', name: 'stock.recount', attempt: 1, payload: {} };
 
-    const response = await fetch(`${base}/api/jobs/stock.sync`, {
+    const response = await fetch(`${base}/api/jobs/stock.recount`, {
       method: 'POST',
       body: JSON.stringify(job),
-    });
-
-    expect(response.status).toBe(401);
-  });
-
-  it("refuses an event without core's token", async () => {
-    const response = await fetch(`${base}/api/events`, {
-      method: 'POST',
-      body: JSON.stringify({ id: 'e1', type: 'sales.pos_order.paid', organizationId: 'o1' }),
     });
 
     expect(response.status).toBe(401);
@@ -120,11 +111,46 @@ describe('server', () => {
       'b2bPortal.list',
       'b2bStores.get',
       'b2bStores.list',
+      'companies.byIds',
+      'companies.get',
+      'companies.list',
+      'coupons.get',
+      'coupons.list',
+      'credit.get',
+      'credit.list',
+      'credit.moves',
+      'credit.summary',
+      'customers.byIds',
+      'customers.get',
+      'customers.list',
       'dashboard.overview',
       'dashboard.summary',
+      'insights.analytics',
+      'insights.list',
+      'orders.get',
+      'orders.list',
+      'points.balance',
+      'points.members',
+      'points.moves',
+      'points.rules',
+      'priceLists.get',
+      'priceLists.list',
+      'prices.quote',
+      'productCategories.list',
+      'products.byIds',
+      'products.get',
+      'products.list',
       'purchaseOrders.get',
       'purchaseOrders.list',
+      'receipts.list',
+      'receipts.print',
+      'regions.list',
       'reports.monthly',
+      'reports.movement',
+      'reports.sales',
+      'returns.get',
+      'returns.list',
+      'returns.returnable',
       'settings.get',
       'stock.balances',
       'stock.lots',
@@ -136,6 +162,8 @@ describe('server', () => {
       'stockLevels.list',
       'visits.get',
       'visits.list',
+      'vouchers.get',
+      'vouchers.list',
       'zones.get',
       'zones.list',
     ]);

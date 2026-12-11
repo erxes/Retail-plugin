@@ -1,11 +1,18 @@
-import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
+import {
+  compileFilter,
+  escapeLike,
+  type FilterFields,
+  FilterParam,
+} from '@erxes/plugin-sdk/filter';
 import { ORPCError } from '@orpc/server';
-import { and, desc, eq, getTableColumns, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, ilike, inArray, or, sql } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
 import type { Tx } from '#/db/client.ts';
-import { b2bStores, CREDIT_DAYS, zones } from '#/db/schema.ts';
+import { b2bStores, companies, CREDIT_DAYS, zones } from '#/db/schema.ts';
+import { zoneOf } from '#/modules/b2b/zones.ts';
+import { activeCompanyOf } from '#/modules/contacts/companies.ts';
 import { reads, writes } from '#/orpc.ts';
 import { numberOrNoteMatch } from '#/modules/stock/numbers.ts';
 
@@ -88,7 +95,6 @@ const list = reads(PERMISSIONS.b2bView)
     z.object({
       filter: FilterParam.optional(),
       search: z.string().trim().max(200).optional(),
-      searchCompanyIds: z.array(z.string()).max(200).optional(),
       cursor: z.coerce.number().int().min(0).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
     }),
@@ -106,9 +112,13 @@ const list = reads(PERMISSIONS.b2bView)
           input.search
             ? or(
                 numberOrNoteMatch(b2bStores.registerNumber, b2bStores.address, input.search),
-                input.searchCompanyIds?.length
-                  ? inArray(b2bStores.companyId, input.searchCompanyIds)
-                  : undefined,
+                inArray(
+                  b2bStores.companyId,
+                  tx
+                    .select({ id: companies.id })
+                    .from(companies)
+                    .where(ilike(companies.primaryName, `%${escapeLike(input.search)}%`)),
+                ),
               )
             : undefined,
         ),
@@ -135,6 +145,10 @@ const create = writes(PERMISSIONS.b2bManage)
   .input(StoreInput)
   .output(B2bStore)
   .handler(async ({ input, context: { tx, member }, errors }) => {
+    await activeCompanyOf(tx, input.companyId);
+
+    if (input.zoneId) await zoneOf(tx, input.zoneId);
+
     const [created] = await tx
       .insert(b2bStores)
       .values({ ...input, orgId: member.orgId, createdBy: member.userId })
@@ -152,6 +166,9 @@ const update = writes(PERMISSIONS.b2bManage)
   .output(B2bStore)
   .handler(async ({ input: { id, ...fields }, context: { tx } }) => {
     await lockedStore(tx, id);
+
+    if (fields.zoneId) await zoneOf(tx, fields.zoneId);
+
     await tx.update(b2bStores).set(fields).where(eq(b2bStores.id, id));
 
     return storeOf(tx, id);

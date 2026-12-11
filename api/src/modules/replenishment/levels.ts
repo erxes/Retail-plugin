@@ -1,10 +1,12 @@
 import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
 import { ORPCError } from '@orpc/server';
-import { desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
 import { purchaseOrderLines, purchaseOrders, stockLevels, stockMoves } from '#/db/schema.ts';
+import { activeCompanyOf } from '#/modules/contacts/companies.ts';
+import { productMatches } from '#/modules/products/products.ts';
 import { reads, writes } from '#/orpc.ts';
 import { reservedOf } from '#/modules/stock/reservations.ts';
 
@@ -67,6 +69,7 @@ const list = reads(PERMISSIONS.stockView)
   .route({ method: 'GET', summary: 'List reorder rules with stock and what to reorder' })
   .input(
     z.object({
+      search: z.string().trim().max(200).optional(),
       filter: FilterParam.optional(),
       cursor: z.coerce.number().int().min(0).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -79,7 +82,12 @@ const list = reads(PERMISSIONS.stockView)
     const rows = await tx
       .select(levelColumns)
       .from(stockLevels)
-      .where(compileFilter(FILTER_FIELDS, input.filter))
+      .where(
+        and(
+          compileFilter(FILTER_FIELDS, input.filter),
+          productMatches(stockLevels.productId, input.search),
+        ),
+      )
       .orderBy(desc(toOrder), stockLevels.productId, stockLevels.branchId)
       .limit(input.limit + 1)
       .offset(offset);
@@ -111,6 +119,8 @@ const set = writes(PERMISSIONS.stockManage)
   .output(StockLevel)
   .handler(async ({ input, context: { tx, member } }) => {
     const fields = { ...input, supplierId: input.supplierId ?? null, updatedBy: member.userId };
+
+    if (fields.supplierId) await activeCompanyOf(tx, fields.supplierId);
 
     const [saved] = await tx
       .insert(stockLevels)

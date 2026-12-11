@@ -3,7 +3,10 @@ import {
   IconGavel,
   IconMap2,
   IconSettings,
+  IconStar,
   IconBuildingStore,
+  IconCategory,
+  IconPackage,
   IconFileInvoice,
   IconMapPin,
   IconTruck,
@@ -16,7 +19,28 @@ import { PURCHASE_ORDER_TYPE } from '@/purchases/usePurchaseOrders.ts';
 import { STOCK_LEVEL_TYPE } from '@/replenishment/useStockLevels.ts';
 import { STORE_VISIT_TYPE } from '@/visits/useVisits.tsx';
 import { STOCK_DOCUMENT_TYPE } from '@/stock/useStockDocuments.ts';
+import { PRODUCT_CATEGORY_TYPE, PRODUCT_TYPE } from '@/products/useProducts.ts';
+import { contactRecordTypes } from '@/contacts/records.tsx';
+import { creditRecordTypes } from '@/credit/records.tsx';
+import { loyaltyRecordTypes } from '@/loyalty/records.tsx';
+import { sellingRecordTypes } from '@/selling/records.tsx';
+import { returnRecordTypes } from '@/returns/records.tsx';
+import { registerTranslations } from '~/i18n/i18n.ts';
 import { PLUGIN } from '~/orpc.ts';
+
+registerTranslations();
+
+const productPanel = () => import('@/products/ProductPanel.tsx');
+const ProductTitle = lazy(async () => ({ default: (await productPanel()).ProductTitle }));
+const ProductDetail = lazy(async () => ({ default: (await productPanel()).ProductDetail }));
+const ProductActions = lazy(async () => ({ default: (await productPanel()).ProductActions }));
+const ProductNew = lazy(async () => ({ default: (await productPanel()).ProductNew }));
+
+const categoryPanel = () => import('@/products/CategoryPanel.tsx');
+const CategoryTitle = lazy(async () => ({ default: (await categoryPanel()).CategoryTitle }));
+const CategoryDetail = lazy(async () => ({ default: (await categoryPanel()).CategoryDetail }));
+const CategoryActions = lazy(async () => ({ default: (await categoryPanel()).CategoryActions }));
+const CategoryNew = lazy(async () => ({ default: (await categoryPanel()).CategoryNew }));
 
 const panel = () => import('@/stock/StockDocumentPanel.tsx');
 const Title = lazy(async () => ({ default: (await panel()).StockDocumentTitle }));
@@ -60,8 +84,37 @@ export const CONFIG: IUIConfig = {
   path: PLUGIN,
   icon: IconBuildingStore,
   modules: [{ name: PLUGIN, path: PLUGIN, icon: IconBuildingStore }],
-  settings: [{ path: 'settings/b2b', label: 'B2B settings', icon: IconSettings }],
+  settings: [
+    { path: 'settings/b2b', label: 'B2B settings', icon: IconSettings },
+    { path: 'settings/loyalty', label: 'Loyalty points', icon: IconStar },
+    { path: 'settings/ebarimt', label: 'eBarimt', icon: IconFileInvoice },
+  ],
   recordTypes: [
+    ...contactRecordTypes,
+    ...sellingRecordTypes,
+    ...returnRecordTypes,
+    ...loyaltyRecordTypes,
+    ...creditRecordTypes,
+    {
+      contentType: PRODUCT_TYPE,
+      title: 'Product',
+      icon: IconPackage,
+      detailPath: paths.product,
+      Title: ProductTitle,
+      Detail: ProductDetail,
+      Actions: ProductActions,
+      New: ProductNew,
+    },
+    {
+      contentType: PRODUCT_CATEGORY_TYPE,
+      title: 'Product category',
+      icon: IconCategory,
+      detailPath: paths.category,
+      Title: CategoryTitle,
+      Detail: CategoryDetail,
+      Actions: CategoryActions,
+      New: CategoryNew,
+    },
     {
       contentType: STOCK_DOCUMENT_TYPE,
       title: 'Stock document',

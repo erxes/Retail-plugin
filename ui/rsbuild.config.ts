@@ -8,7 +8,9 @@ import { SHARED } from 'erxes-ui/federation';
 
 export default defineConfig({
   plugins: [
-    pluginReact(),
+    // The host shares react/jsx-runtime but not jsx-dev-runtime when it is a production build
+    // (core's web image, `pnpm dev`), so the remote compiles JSX for production in development too.
+    pluginReact({ swcReactOptions: { development: false } }),
     pluginBabel({
       include: /[\\/]src[\\/]/,
       babelLoaderOptions: (options) => {

@@ -34,6 +34,10 @@ export const useOrderSteps = () => {
     orpc.purchaseOrders.cancel.mutationOptions(options(t('cancelled', 'Order cancelled'))),
   );
 
+  const close = useMutation(
+    orpc.purchaseOrders.close.mutationOptions(options(t('closed-short', 'Order closed'))),
+  );
+
   const remove = useMutation(
     orpc.purchaseOrders.remove.mutationOptions(options(t('deleted', 'Draft deleted'), true)),
   );
@@ -47,8 +51,16 @@ export const useOrderSteps = () => {
       ),
     cancel: (id: string) =>
       ask(t('cancel-confirm', 'Cancel this order?'), () => cancel.mutate({ id })),
+    close: (id: string) =>
+      ask(
+        t(
+          'close-confirm',
+          'Close the order with what has arrived? The rest will not be waited for.',
+        ),
+        () => close.mutate({ id }),
+      ),
     remove: (id: string) =>
       ask(t('delete-confirm', 'Delete this draft?'), () => remove.mutate({ id })),
-    pending: send.isPending || cancel.isPending || remove.isPending,
+    pending: send.isPending || cancel.isPending || close.isPending || remove.isPending,
   };
 };

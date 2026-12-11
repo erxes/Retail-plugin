@@ -1,6 +1,7 @@
-import { contactQueries, memberQueries } from '@erxes/core-contract/client';
+import { memberQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { IconCalendar, IconListCheck } from '@tabler/icons-react';
-import { Board, ContactLink, MemberInline, useFormat, useOpenRecord } from 'erxes-ui';
+import { Board, CompaniesInline, MemberInline, useFormat, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import {
   CARD_DAY,
@@ -44,13 +45,7 @@ const VisitCard = ({ item: visit }: { item: Row }) => {
       onOpen={() => open({ contentType: STORE_VISIT_TYPE, contentId: visit.id })}
     >
       <CardHead
-        name={
-          <ContactLink
-            contentType="core:company"
-            contentId={visit.storeId}
-            contacts={contactQueries}
-          />
-        }
+        name={<CompaniesInline companyIds={[visit.storeId]} contacts={contactSearchQueries} />}
       />
       <CardLine>
         <MemberInline memberId={visit.assignedTo} members={memberQueries} />

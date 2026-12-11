@@ -1,4 +1,5 @@
-import { contactQueries, contactSearchQueries, memberQueries } from '@erxes/core-contract/client';
+import { memberQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import {
   IconBuildingStore,
   IconCalendar,
@@ -15,7 +16,7 @@ import {
 import {
   AppBreadcrumb,
   Button,
-  ContactLink,
+  CompaniesInline,
   Empty,
   DisplayMenu,
   ListFilter,
@@ -138,11 +139,7 @@ const columnsOf = (t: Translate, open: Open): RecordTableColumnDef<Row>[] => [
     size: 260,
     cell: ({ row }) => (
       <RecordTableInlineCell>
-        <ContactLink
-          contentType="core:company"
-          contentId={row.original.storeId}
-          contacts={contactQueries}
-        />
+        <CompaniesInline companyIds={[row.original.storeId]} contacts={contactSearchQueries} />
       </RecordTableInlineCell>
     ),
   },

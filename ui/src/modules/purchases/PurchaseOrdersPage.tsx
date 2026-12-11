@@ -1,4 +1,5 @@
-import { contactSearchQueries, memberQueries } from '@erxes/core-contract/client';
+import { memberQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import {
   IconBuilding,
   IconBuildingStore,
@@ -51,7 +52,7 @@ import { PURCHASE_STATUSES, PurchaseStatusBadge, STATUS_INFO } from './status.ts
 import {
   CURRENCY,
   PURCHASE_ORDER_TYPE,
-  type PurchaseOrder,
+  type PurchaseOrderRow,
   usePurchaseOrders,
 } from './usePurchaseOrders.ts';
 import { useOrderSteps } from './useOrderSteps.ts';
@@ -59,7 +60,7 @@ import { PurchaseOrdersBoard, PURCHASE_ORDERS_DISPLAY } from './PurchaseOrdersBo
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
-type Row = Omit<PurchaseOrder, 'lines' | 'deliveries'>;
+type Row = PurchaseOrderRow;
 
 const ArrivedCell = ({ order }: { order: Row }) => {
   const { number } = useFormat();
@@ -210,7 +211,7 @@ export const PurchaseOrdersPage = () => {
   const { data, isPending, error, hasNextPage, fetchNextPage } = usePurchaseOrders();
   const list = data?.pages.flatMap((page) => page.items) ?? [];
 
-  const add = (
+  const add = useCan()(PERMISSIONS.purchaseManage) && (
     <Button onClick={() => openNew(PURCHASE_ORDER_TYPE)}>
       <IconPlus />
       {t('add-purchase-order', 'New purchase order')}

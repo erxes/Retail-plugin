@@ -1,7 +1,3 @@
--- Core's functions a plugin calls in its own transactions (core_publish_event,
--- core_record_audit, core_live_signal), as erxes packages/db/drizzle defines
--- them, and the core tables they write. Tests install them, so a procedure that
--- publishes runs, and a test reads its events back from core_events.
 CREATE OR REPLACE FUNCTION core_publish_event(
   p_org_id text,
   p_source text,
@@ -55,7 +51,6 @@ CREATE OR REPLACE FUNCTION core_record_audit(
   p_ip text DEFAULT NULL,
   p_user_agent text DEFAULT NULL
 ) RETURNS text
--- As 0026 set it: plugin roles reach core only through this function.
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   v_id text := replace(gen_random_uuid()::text, '-', '');

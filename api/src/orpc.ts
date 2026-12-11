@@ -25,23 +25,40 @@ export const callsCore = (action: string) =>
     ),
   );
 
-const inOrg = (action: string, change: boolean) =>
+const inOrg = (actions: string[], change: boolean) =>
   checksPermission(
-    base.middleware(({ context: { member }, next }) => {
-      if (!member.can(action)) {
-        throw new ORPCError('FORBIDDEN', { message: `You need the ${action} permission` });
+    base.middleware(async ({ context: { member }, next }) => {
+      if (!actions.some((action) => member.can(action))) {
+        throw new ORPCError('FORBIDDEN', {
+          message: `You need the ${actions.join(' or ')} permission`,
+        });
       }
 
       if (change && !member.canChange()) {
         throw new ORPCError('FORBIDDEN', { message: 'Read-only: this plugin left your plan' });
       }
 
-      return withOrg(member.orgId, async (tx) => next({ context: { tx } }));
+      const later: (() => Promise<void>)[] = [];
+
+      const result = await withOrg(member.orgId, async (tx) =>
+        next({
+          context: {
+            tx,
+            afterCommit: (work: () => Promise<void>) => {
+              later.push(work);
+            },
+          },
+        }),
+      );
+
+      await later.reduce<Promise<void>>((done, work) => done.then(work), Promise.resolve());
+
+      return result;
     }),
-    [action],
+    actions,
     { reads: !change },
   );
 
-export const reads = (action: string) => base.use(inOrg(action, false));
+export const reads = (...actions: string[]) => base.use(inOrg(actions, false));
 
-export const writes = (action: string) => base.use(inOrg(action, true));
+export const writes = (...actions: string[]) => base.use(inOrg(actions, true));

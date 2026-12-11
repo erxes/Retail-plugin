@@ -1,36 +1,119 @@
 import {
   IconAlertTriangle,
+  IconArrowBackUp,
   IconBoxSeam,
   IconCalendarClock,
+  IconCash,
   IconCoins,
   IconLock,
   IconMapPin,
-  IconShoppingCartPlus,
-  IconTruckDelivery,
+  IconReceipt,
 } from '@tabler/icons-react';
-import { useFormat } from 'erxes-ui';
+import { useFormat, useMoney } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { paths } from '~/layout/paths.ts';
+import { Sparkline } from '@/insights/Sparkline.tsx';
 import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
 import { Figure } from './Tile.tsx';
 import type { Overview } from './useRetailSummary.ts';
 
-const StockFigures = ({ overview: { stock, held } }: { overview: Overview }) => {
+type Sales = NonNullable<Overview['sales']>;
+
+const WEEK = 7;
+
+const changeOf = (now: number, before: number) =>
+  before > 0 ? Math.round(((now - before) / before) * 100) : undefined;
+
+const useDelta = () => {
+  const { number } = useFormat();
+
+  return (change: number | undefined) =>
+    change === undefined
+      ? undefined
+      : { change, label: `${change > 0 ? '+' : ''}${number(change)}%` };
+};
+
+const SalesFigures = ({ sales, asOf }: { sales: Sales; asOf: number }) => {
   const { t } = useTranslation('retail');
-  const { currency, number } = useFormat();
+  const { number } = useFormat();
+  const money = useMoney();
+  const delta = useDelta();
+  const today = sales.days.at(-1) ?? { day: '', amount: 0, orders: 0 };
+  const weekAgo = sales.days.at(-1 - WEEK);
+  const basket = today.orders > 0 ? Math.round(today.amount / today.orders) : 0;
 
   return (
     <>
       <Figure
-        icon={IconCoins}
-        title={t('stock-value', 'Stock value')}
-        value={currency(stock.value, CURRENCY)}
-        note={t('stock-value-note', {
-          units: number(stock.units),
-          defaultValue: '{{units}} units on hand',
-        })}
-        to={paths.balances}
+        icon={IconCash}
+        title={t('sales-today', 'Sales today')}
+        value={money(today.amount, CURRENCY)}
+        delta={delta(changeOf(today.amount, weekAgo?.amount ?? 0))}
+        note={t('sales-today-note', 'against the same day last week')}
+        to={paths.posOrders}
+        trend={
+          <Sparkline
+            series={sales.days.map((day) => day.amount)}
+            asOf={asOf}
+            label={t('sales-14', 'Sales, last 14 days')}
+            format={(value) => money(value, CURRENCY)}
+          />
+        }
       />
+      <Figure
+        icon={IconReceipt}
+        title={t('orders-today', 'Orders today')}
+        value={number(today.orders)}
+        note={t('orders-today-note', {
+          basket: money(basket, CURRENCY),
+          defaultValue: '{{basket}} a basket on average',
+        })}
+        to={paths.posOrders}
+        trend={
+          <Sparkline
+            series={sales.days.map((day) => day.orders)}
+            asOf={asOf}
+            label={t('orders-14', 'Orders, last 14 days')}
+            format={(value) => number(value)}
+          />
+        }
+      />
+      <Figure
+        icon={IconArrowBackUp}
+        title={t('open-returns', 'Open returns')}
+        value={number(sales.openReturns)}
+        note={t('open-returns-note', 'Asked for or approved, not yet taken back')}
+        to={paths.returns}
+        tone={sales.openReturns > 0 ? 'warning' : 'default'}
+      />
+    </>
+  );
+};
+
+const StockValue = ({ stock }: { stock: Overview['stock'] }) => {
+  const { t } = useTranslation('retail');
+  const { currency, number } = useFormat();
+
+  return (
+    <Figure
+      icon={IconCoins}
+      title={t('stock-value', 'Stock value')}
+      value={currency(stock.value, CURRENCY)}
+      note={t('stock-value-note', {
+        units: number(stock.units),
+        defaultValue: '{{units}} units on hand',
+      })}
+      to={paths.balances}
+    />
+  );
+};
+
+const StockFigures = ({ overview: { stock, held, lots, visits } }: { overview: Overview }) => {
+  const { t } = useTranslation('retail');
+  const { number } = useFormat();
+
+  return (
+    <>
       <Figure
         icon={IconBoxSeam}
         title={t('in-stock', 'In stock')}
@@ -53,51 +136,7 @@ const StockFigures = ({ overview: { stock, held } }: { overview: Overview }) => 
         to={paths.balances}
         tone={stock.belowZero > 0 ? 'destructive' : 'success'}
       />
-    </>
-  );
-};
-
-const WorkFigures = ({
-  overview: { reorder, lots, purchases, visits },
-}: {
-  overview: Overview;
-}) => {
-  const { t } = useTranslation('retail');
-  const { currency, number } = useFormat();
-
-  return (
-    <>
-      <Figure
-        icon={IconShoppingCartPlus}
-        title={t('to-order', 'To reorder')}
-        value={number(reorder.count)}
-        note={t('to-order-note', 'Products below their minimum')}
-        to={paths.stockLevels}
-        tone={reorder.count > 0 ? 'warning' : 'success'}
-      />
-      <Figure
-        icon={IconCalendarClock}
-        title={t('lots-figure', 'Expired / expiring')}
-        value={`${number(lots.expired)} / ${number(lots.soon)}`}
-        note={t('lots-figure-note', 'Lots expired, and expiring within 30 days')}
-        to={paths.lots}
-        tone={lots.expired > 0 ? 'destructive' : lots.soon > 0 ? 'warning' : 'success'}
-      />
-      {purchases && (
-        <Figure
-          icon={IconTruckDelivery}
-          title={t('awaited', 'Awaited deliveries')}
-          value={number(purchases.awaited)}
-          note={t('awaited-note', {
-            overdue: purchases.overdue,
-            value: currency(purchases.value, CURRENCY),
-            defaultValue: '{{overdue}} overdue · {{value}} to arrive',
-          })}
-          to={paths.purchaseOrders}
-          tone={purchases.overdue > 0 ? 'destructive' : 'default'}
-        />
-      )}
-      {visits && (
+      {visits ? (
         <Figure
           icon={IconMapPin}
           title={t('visits-today', 'Store visits today')}
@@ -108,14 +147,24 @@ const WorkFigures = ({
           })}
           to={paths.visits}
         />
+      ) : (
+        <Figure
+          icon={IconCalendarClock}
+          title={t('lots-figure', 'Expired / expiring')}
+          value={`${number(lots.expired)} / ${number(lots.soon)}`}
+          note={t('lots-figure-note', 'Lots expired, and expiring within 30 days')}
+          to={paths.lots}
+          tone={lots.expired > 0 ? 'destructive' : lots.soon > 0 ? 'warning' : 'success'}
+        />
       )}
     </>
   );
 };
 
-export const Figures = ({ overview }: { overview: Overview }) => (
+export const Figures = ({ overview, asOf }: { overview: Overview; asOf: number }) => (
   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    {overview.sales && <SalesFigures sales={overview.sales} asOf={asOf} />}
+    <StockValue stock={overview.stock} />
     <StockFigures overview={overview} />
-    <WorkFigures overview={overview} />
   </div>
 );

@@ -8,9 +8,11 @@ export interface Period {
   to: SQL;
 }
 
-export const periodOf = (month: string): Period => ({
-  from: sql`${`${month}-01`}::date::timestamptz`,
-  to: sql`(${`${month}-01`}::date + interval '1 month')::timestamptz`,
+const startOf = (day: string, zone: string) => sql`(${day}::date)::timestamp at time zone ${zone}`;
+
+export const periodOf = (month: string, zone: string): Period => ({
+  from: startOf(`${month}-01`, zone),
+  to: sql`((${`${month}-01`}::date + interval '1 month')::date)::timestamp at time zone ${zone}`,
 });
 
 export const monthBefore = (month: string) => {
@@ -44,16 +46,20 @@ const outValue = sql`coalesce(-sum(${stockMoves.quantity} * ${stockMoves.unitCos
 
 type Kind = (typeof stockDocuments.kind.enumValues)[number];
 
-const movesOf = (kinds: Kind[], period: Period, branchId?: string, more?: SQL) =>
+const SOLD = ['retail.pos_order', 'retail.rep_order'];
+
+const goingOut = sql`(${stockDocuments.kind} = 'issue' or ${inArray(stockDocuments.referenceType, SOLD)})`;
+
+const movesOf = (kinds: Kind[] | SQL, period: Period, branchId?: string, more?: SQL) =>
   and(
-    inArray(stockDocuments.kind, kinds),
+    Array.isArray(kinds) ? inArray(stockDocuments.kind, kinds) : kinds,
     gte(stockMoves.movedAt, period.from),
     lt(stockMoves.movedAt, period.to),
     inBranch(stockMoves.branchId, branchId),
     more,
   );
 
-const ofDocument = eq(stockDocuments.id, stockMoves.documentId);
+export const ofDocument = eq(stockDocuments.id, stockMoves.documentId);
 
 export const issued = async (tx: Tx, period: Period, branchId?: string) => {
   const source = sql<string>`coalesce(${stockDocuments.referenceType}, 'manual')`;
@@ -62,7 +68,7 @@ export const issued = async (tx: Tx, period: Period, branchId?: string) => {
     .select({ source, units: outUnits, value: outValue })
     .from(stockMoves)
     .innerJoin(stockDocuments, ofDocument)
-    .where(movesOf(['issue'], period, branchId))
+    .where(movesOf(goingOut, period, branchId))
     .groupBy(source);
 
   const valueOf = (name: string) => rows.find((row) => row.source === name)?.value ?? 0;
@@ -71,9 +77,9 @@ export const issued = async (tx: Tx, period: Period, branchId?: string) => {
   return {
     units: rows.reduce((sum, row) => sum + row.units, 0),
     value,
-    pos: valueOf('sales.pos_order'),
-    deals: valueOf('sales.deal'),
-    manual: value - valueOf('sales.pos_order') - valueOf('sales.deal'),
+    pos: valueOf('retail.pos_order'),
+    deals: valueOf('retail.rep_order'),
+    manual: value - valueOf('retail.pos_order') - valueOf('retail.rep_order'),
   };
 };
 
@@ -112,23 +118,24 @@ export const topProducts = (tx: Tx, period: Period, branchId?: string) =>
     .select({ productId: stockMoves.productId, units: outUnits, value: outValue })
     .from(stockMoves)
     .innerJoin(stockDocuments, ofDocument)
-    .where(movesOf(['issue'], period, branchId))
+    .where(movesOf(goingOut, period, branchId))
     .groupBy(stockMoves.productId)
+    .having(sql`${outUnits} <> 0`)
     .orderBy(desc(outUnits))
     .limit(TOP);
 
-export const weeklyIssued = async (tx: Tx, month: string, branchId?: string) => {
+export const weeklyIssued = async (tx: Tx, month: string, zone: string, branchId?: string) => {
   const weeks = weeksOf(month);
-  const week = sql<string>`to_char(date_trunc('week', ${stockMoves.movedAt}), 'YYYY-MM-DD')`;
+  const week = sql<string>`to_char(date_trunc('week', ${stockMoves.movedAt} at time zone ${zone}), 'YYYY-MM-DD')`;
 
-  const from = sql`${weeks[0] ?? `${month}-01`}::date::timestamptz`;
+  const from = startOf(weeks[0] ?? `${month}-01`, zone);
 
   const rows = await tx
     .select({ week, value: outValue })
     .from(stockMoves)
     .innerJoin(stockDocuments, ofDocument)
-    .where(movesOf(['issue'], { from, to: periodOf(month).to }, branchId))
-    .groupBy(week);
+    .where(movesOf(goingOut, { from, to: periodOf(month, zone).to }, branchId))
+    .groupBy(sql`1`);
 
   const values = new Map(rows.map((row) => [row.week, row.value]));
 

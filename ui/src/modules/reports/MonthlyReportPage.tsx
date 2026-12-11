@@ -9,6 +9,7 @@ import {
   Select,
   Spinner,
   useUnits,
+  localTimeZone,
 } from 'erxes-ui';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useTranslation } from 'react-i18next';
@@ -131,7 +132,12 @@ export const MonthlyReportPage = () => {
   const [branch, setBranch] = useQueryState('branch', parseAsString.withDefault(ALL));
   const branchId = branch === ALL ? undefined : branch;
   const { units } = useUnits(unitQueries, 'branch');
-  const report = useQuery(orpc.reports.monthly.queryOptions({ input: { month, branchId } }));
+
+  const report = useQuery(
+    orpc.reports.monthly.queryOptions({
+      input: { month, branchId, timeZone: localTimeZone() ?? 'UTC' },
+    }),
+  );
 
   const branchName =
     units.find((unit) => unit.id === branchId)?.name ?? t('all-branches', 'All branches');

@@ -1,4 +1,5 @@
-import { productQueries, unitQueries } from '@erxes/core-contract/client';
+import { unitQueries } from '@erxes/core-contract/client';
+import { productQueries } from '@/products/productQueries.ts';
 import { IconTrash } from '@tabler/icons-react';
 import {
   BranchesInline,

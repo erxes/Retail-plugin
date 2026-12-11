@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { clientAs } from '#/test/member.ts';
+import { clientAs, companyIn } from '#/test/member.ts';
 
 const all = (rules: unknown[]) => JSON.stringify({ match: 'all', rules });
 
@@ -29,7 +29,10 @@ describe('distribution zones', () => {
       manager.zones.update({ id: other.id, code: 'СБД-1', name: 'Хан-Уул 2' }),
     ).rejects.toMatchObject({ code: 'CODE_TAKEN' });
 
-    await manager.b2bStores.create({ companyId: 'company-zoned', zoneId: zone.id });
+    await manager.b2bStores.create({
+      companyId: await companyIn(manager, 'Зонтой дэлгүүр'),
+      zoneId: zone.id,
+    });
 
     await expect(manager.zones.get({ id: zone.id })).resolves.toMatchObject({
       storesTotal: 1,
@@ -53,9 +56,14 @@ describe('B2B stores', () => {
   it('takes an application, approves it with less credit than asked and blocks it', async () => {
     const rep = salesRep('org-stores');
     const controller = clientAs('org-stores');
+    const nomin = await companyIn(controller, 'Номин Супермаркет', '5123456');
+
+    await expect(rep.b2bStores.create({ companyId: 'no-such-company' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
 
     const applied = await rep.b2bStores.create({
-      companyId: 'company-70',
+      companyId: nomin,
       registerNumber: '5123456',
       address: 'СБД, 1-р хороо',
       requestedCreditLimit: 5_000_000,
@@ -70,7 +78,7 @@ describe('B2B stores', () => {
       creditDays: 30,
       zoneCode: null,
     });
-    await expect(rep.b2bStores.create({ companyId: 'company-70' })).rejects.toMatchObject({
+    await expect(rep.b2bStores.create({ companyId: nomin })).rejects.toMatchObject({
       code: 'HAS_ACCOUNT',
     });
     await expect(
@@ -111,14 +119,15 @@ describe('B2B stores', () => {
 
     expect(active.items).toEqual([]);
 
-    const found = async (search: string, searchCompanyIds?: string[]) =>
-      (await controller.b2bStores.list({ search, searchCompanyIds })).items.map(
-        ({ companyId }) => companyId,
-      );
+    await companyIn(controller, 'Номин Холдинг');
 
-    await expect(found('51234')).resolves.toEqual(['company-70']);
-    await expect(found('Номин', ['company-70'])).resolves.toEqual(['company-70']);
-    await expect(found('Номин', [])).resolves.toEqual([]);
+    const found = async (search: string) =>
+      (await controller.b2bStores.list({ search })).items.map(({ companyId }) => companyId);
+
+    await expect(found('51234')).resolves.toEqual([nomin]);
+    await expect(found('Номин')).resolves.toEqual([nomin]);
+    await expect(found('супермаркет')).resolves.toEqual([nomin]);
+    await expect(found('Минии дэлгүүр')).resolves.toEqual([]);
     await expect(clientAs('org-stores-other').b2bStores.list({})).resolves.toMatchObject({
       items: [],
     });
@@ -126,7 +135,10 @@ describe('B2B stores', () => {
 
   it('rejects an application with a reason, and lets it be deleted', async () => {
     const controller = clientAs('org-stores-reject');
-    const applied = await controller.b2bStores.create({ companyId: 'company-1' });
+
+    const applied = await controller.b2bStores.create({
+      companyId: await companyIn(controller, 'Сансар 1'),
+    });
 
     await expect(controller.b2bStores.reject({ id: applied.id, note: '' })).rejects.toMatchObject({
       code: 'BAD_REQUEST',
@@ -148,7 +160,9 @@ describe('B2B stores', () => {
       creditAuditMode: false,
     });
 
-    const cash = await controller.b2bStores.create({ companyId: 'company-cash' });
+    const cash = await controller.b2bStores.create({
+      companyId: await companyIn(controller, 'Бэлэн мөнгө'),
+    });
 
     await controller.b2bStores.approve({ id: cash.id, creditLimit: 1_000_000, creditDays: 14 });
     await expect(
@@ -166,7 +180,9 @@ describe('B2B stores', () => {
       controller.b2bStores.setCredit({ id: cash.id, creditLimit: 500_000, creditDays: 14 }),
     ).resolves.toMatchObject({ creditLimit: 500_000 });
 
-    const next = await controller.b2bStores.create({ companyId: 'company-next' });
+    const next = await controller.b2bStores.create({
+      companyId: await companyIn(controller, 'Дараагийн'),
+    });
 
     await expect(
       controller.b2bStores.approve({ id: next.id, creditLimit: 1, creditDays: 0 }),

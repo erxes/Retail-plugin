@@ -5,10 +5,29 @@ import { settingsProcedures } from '#/modules/b2b/settings.ts';
 import { storeProcedures } from '#/modules/b2b/stores.ts';
 import { zoneProcedures } from '#/modules/b2b/zones.ts';
 import { dashboardProcedures } from '#/modules/dashboard/summary.ts';
+import { insightProcedures } from '#/modules/insights/insights.ts';
+import { categoryProcedures } from '#/modules/products/categories.ts';
+import { productProcedures } from '#/modules/products/products.ts';
+import { companyProcedures } from '#/modules/contacts/companies.ts';
+import { customerProcedures } from '#/modules/contacts/customers.ts';
+import { accountProcedures } from '#/modules/credit/accounts.ts';
+import { moveProcedures } from '#/modules/credit/moves.ts';
+import { couponProcedures } from '#/modules/loyalty/coupons.ts';
+import { pointProcedures } from '#/modules/loyalty/points.ts';
+import { voucherProcedures } from '#/modules/loyalty/vouchers.ts';
+import { sellingOrderProcedures } from '#/modules/selling/orders.ts';
+import { priceListProcedures } from '#/modules/selling/priceLists.ts';
+import { quoteProcedures } from '#/modules/selling/prices.ts';
+import { stepProcedures } from '#/modules/selling/steps.ts';
 import { orderProcedures } from '#/modules/purchases/orders.ts';
 import { receiveProcedures } from '#/modules/purchases/receive.ts';
 import { levelProcedures } from '#/modules/replenishment/levels.ts';
 import { reportProcedures } from '#/modules/reports/monthly.ts';
+import { salesReportProcedures } from '#/modules/reports/sales.ts';
+import { regionProcedures } from '#/modules/regions/regions.ts';
+import { receiptProcedures } from '#/modules/ebarimt/receipts.ts';
+import { returnProcedures } from '#/modules/returns/returns.ts';
+import { returnStepProcedures } from '#/modules/returns/steps.ts';
 import { reorderProcedures } from '#/modules/replenishment/reorder.ts';
 import { balanceProcedures } from '#/modules/stock/balances.ts';
 import { documentProcedures } from '#/modules/stock/documents.ts';
@@ -18,6 +37,20 @@ import { visitProcedures } from '#/modules/visits/visits.ts';
 import { workProcedures } from '#/modules/visits/work.ts';
 
 export const router = {
+  products: productProcedures,
+  productCategories: categoryProcedures,
+  customers: customerProcedures,
+  companies: companyProcedures,
+  orders: { ...sellingOrderProcedures, ...stepProcedures },
+  returns: { ...returnProcedures, ...returnStepProcedures },
+  receipts: receiptProcedures,
+  prices: quoteProcedures,
+  priceLists: priceListProcedures,
+  coupons: couponProcedures,
+  vouchers: voucherProcedures,
+  points: pointProcedures,
+  credit: { ...accountProcedures, ...moveProcedures },
+  regions: regionProcedures,
   stockDocuments: { ...documentProcedures, ...postProcedures },
   stock: { ...balanceProcedures, ...reservationProcedures },
   stockLevels: { ...levelProcedures, ...reorderProcedures },
@@ -28,7 +61,8 @@ export const router = {
   b2bPortal: portalAccessProcedures,
   settings: settingsProcedures,
   dashboard: dashboardProcedures,
-  reports: reportProcedures,
+  insights: insightProcedures,
+  reports: { ...reportProcedures, ...salesReportProcedures },
 };
 
 export type Client = RouterClient<typeof router>;

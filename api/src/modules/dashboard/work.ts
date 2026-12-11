@@ -1,9 +1,11 @@
-import { and, countDistinct, eq, lt, sql } from 'drizzle-orm';
+import { and, countDistinct, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import {
   b2bStores,
+  orders,
   purchaseOrderLines,
   purchaseOrders,
+  returns,
   stockReservations,
   storeVisits,
 } from '#/db/schema.ts';
@@ -11,9 +13,11 @@ import { inBranch } from './stock.ts';
 
 const awaitedValue = sql`(select coalesce(sum((line.quantity - line.received_quantity) * line.unit_cost), 0) from ${purchaseOrderLines} line where line.order_id = ${purchaseOrders}.id)`;
 
-const overdue = sql`${purchaseOrders.expectedAt} < date_trunc('day', now())`;
+const startOfToday = (zone: string) =>
+  sql`date_trunc('day', now() at time zone ${zone}) at time zone ${zone}`;
 
-export const purchases = async (tx: Tx, branchId?: string) => {
+export const purchases = async (tx: Tx, zone: string, branchId?: string) => {
+  const overdue = sql`${purchaseOrders.expectedAt} < ${startOfToday(zone)}`;
   const where = inBranch(purchaseOrders.branchId, branchId);
 
   const [counts] = await tx
@@ -32,7 +36,7 @@ export const purchases = async (tx: Tx, branchId?: string) => {
     .from(purchaseOrders)
     .where(where);
 
-  const orders = await tx
+  const sent = await tx
     .select({
       id: purchaseOrders.id,
       number: purchaseOrders.number,
@@ -46,7 +50,7 @@ export const purchases = async (tx: Tx, branchId?: string) => {
     .orderBy(sql`${purchaseOrders.expectedAt} asc nulls last`)
     .limit(6);
 
-  return { ...(counts ?? { drafts: 0, awaited: 0, overdue: 0, value: 0 }), orders };
+  return { ...(counts ?? { drafts: 0, awaited: 0, overdue: 0, value: 0 }), orders: sent };
 };
 
 export const held = async (tx: Tx, branchId?: string) => {
@@ -61,7 +65,7 @@ export const held = async (tx: Tx, branchId?: string) => {
   return row ?? { quantity: 0, orders: 0 };
 };
 
-export const visitsToday = async (tx: Tx) => {
+export const visitsToday = async (tx: Tx, zone: string) => {
   const [row] = await tx
     .select({
       planned: sql`count(*) filter (where ${storeVisits.status} = 'planned')`.mapWith(Number),
@@ -73,8 +77,8 @@ export const visitsToday = async (tx: Tx) => {
     .from(storeVisits)
     .where(
       and(
-        sql`${storeVisits.plannedAt} >= date_trunc('day', now())`,
-        lt(storeVisits.plannedAt, sql`date_trunc('day', now()) + interval '1 day'`),
+        sql`${storeVisits.plannedAt} >= ${startOfToday(zone)}`,
+        lt(storeVisits.plannedAt, sql`${startOfToday(zone)} + interval '1 day'`),
       ),
     );
 
@@ -86,6 +90,18 @@ export const pendingStores = async (tx: Tx) => {
     .select({ count: sql`count(*)`.mapWith(Number) })
     .from(b2bStores)
     .where(eq(b2bStores.status, 'pending'));
+
+  return row?.count ?? 0;
+};
+
+export const openReturns = async (tx: Tx, branchId?: string) => {
+  const [row] = await tx
+    .select({ count: sql`count(*)`.mapWith(Number) })
+    .from(returns)
+    .innerJoin(orders, eq(orders.id, returns.orderId))
+    .where(
+      and(inArray(returns.status, ['requested', 'approved']), inBranch(orders.branchId, branchId)),
+    );
 
   return row?.count ?? 0;
 };

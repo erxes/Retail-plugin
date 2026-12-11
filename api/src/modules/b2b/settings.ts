@@ -18,6 +18,9 @@ export const settingsOf = async (tx: Tx) => {
       requireTwoPartyReceipt: true,
       blockOverdueCredit: true,
       creditAuditMode: false,
+      spendPerPoint: 0,
+      pointValue: 0,
+      ebarimt: false,
       updatedBy: null,
       updatedAt: new Date(0),
     }
@@ -25,19 +28,30 @@ export const settingsOf = async (tx: Tx) => {
 };
 
 const get = reads(PERMISSIONS.b2bView)
-  .route({ method: 'GET', summary: 'Get how B2B ordering runs' })
+  .route({
+    method: 'GET',
+    summary: 'Get how B2B ordering, loyalty points and eBarimt receipts run',
+  })
   .input(z.object({}))
   .output(Settings)
   .handler(async ({ context: { tx } }) => settingsOf(tx));
 
 const set = writes(PERMISSIONS.settingsManage)
-  .route({ summary: 'Change how B2B ordering runs' })
+  .route({
+    summary:
+      'Change how B2B ordering, loyalty points and eBarimt receipts run; what is left out stays',
+  })
   .input(
-    z.object({
-      requireTwoPartyReceipt: z.boolean(),
-      blockOverdueCredit: z.boolean(),
-      creditAuditMode: z.boolean(),
-    }),
+    z
+      .object({
+        requireTwoPartyReceipt: z.boolean(),
+        blockOverdueCredit: z.boolean(),
+        creditAuditMode: z.boolean(),
+        spendPerPoint: z.number().int().min(0),
+        pointValue: z.number().int().min(0),
+        ebarimt: z.boolean(),
+      })
+      .partial(),
   )
   .output(Settings)
   .handler(async ({ input, context: { tx, member } }) => {

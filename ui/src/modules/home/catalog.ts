@@ -53,7 +53,7 @@ export const CATALOG: CatalogGroup[] = [
         icon: IconPackage,
         phase: 1,
         modules: [
-          { key: 'module-products', label: 'Products and categories', path: paths.coreProducts },
+          { key: 'module-products', label: 'Products and categories', path: paths.products },
           { key: 'module-variants', label: 'Variants' },
           { key: 'module-barcodes', label: 'Barcodes and SKUs' },
         ],
@@ -66,7 +66,7 @@ export const CATALOG: CatalogGroup[] = [
         modules: [
           { key: 'module-purchase-orders', label: 'Purchase orders', path: paths.purchaseOrders },
           { key: 'module-reorder', label: 'Reorder rules', path: paths.stockLevels },
-          { key: 'module-suppliers', label: 'Suppliers', path: paths.coreCompanies },
+          { key: 'module-suppliers', label: 'Suppliers', path: paths.companies },
         ],
       },
       {
@@ -77,7 +77,7 @@ export const CATALOG: CatalogGroup[] = [
         modules: [
           { key: 'module-balances', label: 'Stock balances', path: paths.balances },
           { key: 'module-documents', label: 'Stock documents', path: paths.documents },
-          { key: 'module-branches', label: 'Branches and warehouses', path: paths.coreStructure },
+          { key: 'module-branches', label: 'Branches and warehouses', path: paths.branches },
           { key: 'module-lots', label: 'Lots and expiry dates', path: paths.lots },
           { key: 'module-reservations', label: 'Reservations', path: paths.reservations },
         ],
@@ -94,9 +94,10 @@ export const CATALOG: CatalogGroup[] = [
         icon: IconRoute,
         phase: 1,
         modules: [
-          { key: 'module-rep-orders', label: 'Sales rep orders (SR app)', path: paths.salesDeals },
+          { key: 'module-rep-orders', label: 'Sales rep orders (SR app)', path: paths.repOrders },
           { key: 'module-b2b-stores', label: 'B2B stores and credit', path: paths.b2bStores },
           { key: 'module-approvals', label: 'Store approvals', path: paths.approvals },
+          { key: 'module-receivables', label: 'Receivables', path: paths.creditAccounts },
           { key: 'module-routing', label: 'Distribution zones', path: paths.zones },
         ],
       },
@@ -106,8 +107,9 @@ export const CATALOG: CatalogGroup[] = [
         icon: IconCashRegister,
         phase: 1,
         modules: [
-          { key: 'module-pos-registers', label: 'Registers and shifts', path: paths.salesPosList },
-          { key: 'module-pos-receipts', label: 'eBarimt receipts', path: paths.salesReceipts },
+          { key: 'module-till', label: 'Till', path: paths.pos },
+          { key: 'module-pos-registers', label: 'POS orders', path: paths.posOrders },
+          { key: 'module-pos-receipts', label: 'eBarimt receipts', path: paths.receipts },
         ],
       },
       {
@@ -122,7 +124,7 @@ export const CATALOG: CatalogGroup[] = [
         label: 'Returns',
         icon: IconReceiptRefund,
         phase: 2,
-        modules: [{ key: 'module-return-requests', label: 'Return requests' }],
+        modules: [{ key: 'module-return-requests', label: 'Return requests', path: paths.returns }],
       },
     ],
   },
@@ -136,10 +138,10 @@ export const CATALOG: CatalogGroup[] = [
         icon: IconAward,
         phase: 1,
         modules: [
-          { key: 'module-customers', label: 'Customers and stores', path: paths.coreContacts },
-          { key: 'module-loyalty', label: 'Members and points', path: paths.salesLoyalty },
-          { key: 'module-coupons', label: 'Coupons', path: paths.salesCoupons },
-          { key: 'module-vouchers', label: 'Vouchers', path: paths.salesVouchers },
+          { key: 'module-customers', label: 'Customers and stores', path: paths.customers },
+          { key: 'module-loyalty', label: 'Members and points', path: paths.loyaltyMembers },
+          { key: 'module-coupons', label: 'Coupons', path: paths.coupons },
+          { key: 'module-vouchers', label: 'Vouchers', path: paths.vouchers },
           { key: 'module-automations', label: 'Automations', path: paths.coreAutomations },
           { key: 'module-broadcasts', label: 'Push and broadcasts', path: paths.coreBroadcasts },
         ],
@@ -149,7 +151,7 @@ export const CATALOG: CatalogGroup[] = [
         label: 'Pricing and promotions',
         icon: IconPercentage,
         phase: 1,
-        modules: [{ key: 'module-pricing', label: 'Price plans', path: paths.salesPricing }],
+        modules: [{ key: 'module-price-lists', label: 'Price lists', path: paths.priceLists }],
       },
     ],
   },
@@ -188,8 +190,8 @@ export const CATALOG: CatalogGroup[] = [
         modules: [
           { key: 'module-dashboard', label: 'Dashboard', path: paths.dashboard },
           { key: 'module-monthly-report', label: 'Monthly report', path: paths.monthlyReport },
-          { key: 'module-reports', label: 'Reports', path: paths.coreReports },
-          { key: 'module-sales-analytics', label: 'Sales and stock' },
+          { key: 'module-movement-report', label: 'Stock movement', path: paths.movementReport },
+          { key: 'module-sales-analytics', label: 'Sales', path: paths.salesReport },
         ],
       },
       {

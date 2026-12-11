@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { type Client, clientAs } from '#/test/member.ts';
-import { settlePosOrder } from '../pos.ts';
+import { type Client, clientAs, productIn } from '#/test/member.ts';
 
 const january = new Date('2027-01-15T00:00:00Z');
 const march = new Date('2027-03-15T00:00:00Z');
@@ -11,13 +10,13 @@ const posted = async (client: Client, input: Parameters<Client['stockDocuments']
   return client.stockDocuments.post({ id: draft.id });
 };
 
-const twoLots = (client: Client) =>
+const twoLots = (client: Client, productId = 'draft') =>
   posted(client, {
     kind: 'receipt',
     branchId: 'warehouse',
     lines: [
-      { productId: 'draft', quantity: 10, unitCost: 3000, lotNumber: 'L-MAR', expiresAt: march },
-      { productId: 'draft', quantity: 10, unitCost: 3000, lotNumber: 'L-JAN', expiresAt: january },
+      { productId, quantity: 10, unitCost: 3000, lotNumber: 'L-MAR', expiresAt: march },
+      { productId, quantity: 10, unitCost: 3000, lotNumber: 'L-JAN', expiresAt: january },
     ],
   });
 
@@ -55,23 +54,20 @@ describe('lots and expiry dates', () => {
 
   it('puts a returned POS sale back into the lots it left', async () => {
     const client = clientAs('org-lots-pos');
+    const draft = await productIn(client, 'draft', 5000);
 
-    await twoLots(client);
+    await twoLots(client, draft);
 
-    const sale = {
-      id: 'order-1',
-      number: '0001',
+    const sale = await client.orders.checkout({
+      kind: 'pos',
       branchId: 'warehouse',
-      userId: null,
-      paidAt: new Date('2026-12-01T10:00:00Z'),
-      lines: [{ productId: 'draft', quantity: 3 }],
-    };
-
-    await settlePosOrder('org-lots-pos', 'order-1', async () => ({ ...sale, status: 'paid' }));
+      lines: [{ productId: draft, quantity: 3 }],
+      payment: { cashAmount: 15_000 },
+    });
 
     await expect(lotsLeft(client)).resolves.toEqual(['L-JAN warehouse 7', 'L-MAR warehouse 10']);
 
-    await settlePosOrder('org-lots-pos', 'order-1', async () => ({ ...sale, status: 'return' }));
+    await client.orders.return({ id: sale.id });
 
     await expect(lotsLeft(client)).resolves.toEqual(['L-JAN warehouse 10', 'L-MAR warehouse 10']);
   });

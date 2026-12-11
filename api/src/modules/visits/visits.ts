@@ -1,11 +1,12 @@
 import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
 import { ORPCError } from '@orpc/server';
-import { asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
 import type { Tx } from '#/db/client.ts';
 import { storeVisits, visitChecks } from '#/db/schema.ts';
+import { activeCompanyOf, companyMatches } from '#/modules/contacts/companies.ts';
 import { reads, writes } from '#/orpc.ts';
 
 const { orgId: _visitOrg, ...columns } = getTableColumns(storeVisits);
@@ -87,6 +88,7 @@ const list = reads(PERMISSIONS.visitView)
   .route({ method: 'GET', summary: 'List store visits, the latest planned first' })
   .input(
     z.object({
+      search: z.string().trim().max(200).optional(),
       filter: FilterParam.optional(),
       cursor: z.coerce.number().int().min(0).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -99,7 +101,12 @@ const list = reads(PERMISSIONS.visitView)
     const rows = await tx
       .select(withProgress)
       .from(storeVisits)
-      .where(compileFilter(FILTER_FIELDS, input.filter, { me: member.userId }))
+      .where(
+        and(
+          compileFilter(FILTER_FIELDS, input.filter, { me: member.userId }),
+          companyMatches(storeVisits.storeId, input.search),
+        ),
+      )
       .orderBy(desc(storeVisits.plannedAt), desc(storeVisits.id))
       .limit(input.limit + 1)
       .offset(offset);
@@ -121,6 +128,8 @@ const create = writes(PERMISSIONS.visitManage)
   .input(VisitInput)
   .output(StoreVisitWithChecks)
   .handler(async ({ input: { checks, ...fields }, context: { tx, member } }) => {
+    await activeCompanyOf(tx, fields.storeId);
+
     const [created] = await tx
       .insert(storeVisits)
       .values({ ...fields, orgId: member.orgId, createdBy: member.userId })
@@ -149,6 +158,7 @@ const update = writes(PERMISSIONS.visitManage)
   .handler(async ({ input: { id, ...fields }, context: { tx }, errors }) => {
     if ((await lockedVisit(tx, id)).status !== 'planned') throw errors.NOT_PLANNED();
 
+    await activeCompanyOf(tx, fields.storeId);
     await tx.update(storeVisits).set(fields).where(eq(storeVisits.id, id));
 
     return visitWithChecks(tx, id);

@@ -1,4 +1,6 @@
-import { contactSearchQueries, productQueries, unitQueries } from '@erxes/core-contract/client';
+import { unitQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
+import { productQueries } from '@/products/productQueries.ts';
 import {
   Badge,
   BranchesInline,

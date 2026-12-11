@@ -1,5 +1,3 @@
--- A stand-in for core's core_enqueue_job: tests read the jobs a procedure queued from
--- test_core_jobs, in the organisation's scope, the way core's queue keys them.
 CREATE TABLE test_core_jobs (
   id serial PRIMARY KEY, org_id text NOT NULL, name text NOT NULL, payload jsonb, dedupe_key text
 );

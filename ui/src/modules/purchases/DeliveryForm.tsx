@@ -1,43 +1,28 @@
-import { productQueries } from '@erxes/core-contract/client';
-import { IconCalendar, IconReceiptTax } from '@tabler/icons-react';
+import { IconCalendar, IconNote, IconReceiptTax } from '@tabler/icons-react';
 import { isDefinedError } from '@orpc/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  DatePicker,
-  Input,
-  PanelFormLayout,
-  PanelFormRow,
-  PanelSection,
-  ProductsInline,
-  toast,
-  useFormat,
-} from 'erxes-ui';
+import { DatePicker, Input, PanelFormLayout, PanelFormRow, PanelSection, toast } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { Controller, useForm, type UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { LotFields } from '~/components/LinesEditor.tsx';
 import { orpc } from '~/orpc.ts';
+import {
+  DeliveryLines,
+  type DeliveryValues,
+  type Outstanding,
+  outstandingOf,
+} from './DeliveryLines.tsx';
 import type { PurchaseOrder } from './usePurchaseOrders.ts';
-
-interface DeliveryValues {
-  receivedAt: Date;
-  extraCost: number | '';
-  lines: { productId: string; quantity: number | ''; lotNumber: string; expiresAt: Date | null }[];
-}
-
-const outstandingOf = (order: PurchaseOrder) =>
-  order.lines
-    .filter((line) => line.receivedQuantity < line.quantity)
-    .map((line) => ({ ...line, outstanding: line.quantity - line.receivedQuantity }));
-
-type Outstanding = ReturnType<typeof outstandingOf>;
 
 const defaultsOf = (outstanding: Outstanding): DeliveryValues => ({
   receivedAt: new Date(),
   extraCost: '',
+  note: '',
   lines: outstanding.map((line) => ({
     productId: line.productId,
     quantity: line.outstanding,
+    rejected: '',
+    rejectReason: '',
     lotNumber: '',
     expiresAt: null,
   })),
@@ -82,58 +67,15 @@ const DeliveryRows = ({ form }: { form: UseFormReturn<DeliveryValues> }) => {
           )}
         />
       </PanelFormRow>
+      <PanelFormRow
+        label={t('delivery-note', 'What was wrong')}
+        icon={IconNote}
+        htmlFor="delivery-note"
+        hint={t('delivery-note-hint', 'Damage, shortages: kept on the stock receipt')}
+      >
+        <Input id="delivery-note" {...form.register('note')} />
+      </PanelFormRow>
     </>
-  );
-};
-
-const DeliveryLines = ({
-  outstanding,
-  form,
-}: {
-  outstanding: Outstanding;
-  form: UseFormReturn<DeliveryValues>;
-}) => {
-  const { t } = useTranslation('retail');
-  const { number } = useFormat();
-
-  return (
-    <ul className="flex flex-col divide-y text-xs">
-      {outstanding.map((line, index) => (
-        <li key={line.id} className="flex flex-col gap-1 py-2">
-          <div className="flex items-center gap-3">
-            <ProductsInline
-              productIds={[line.productId]}
-              productQueries={productQueries}
-              className="min-w-0 flex-1"
-            />
-            <span className="text-muted-foreground tabular-nums">
-              {t('to-come', 'To come')} {number(line.outstanding)}
-            </span>
-            <Controller
-              control={form.control}
-              name={`lines.${index}.quantity`}
-              render={({ field }) => (
-                <Input.Number
-                  min={0}
-                  scale={3}
-                  aria-label={t('arrived', 'Arrived')}
-                  className="w-24 text-right"
-                  value={field.value === '' ? undefined : field.value}
-                  onChange={(next) => field.onChange(next ?? '')}
-                />
-              )}
-            />
-          </div>
-          <Controller
-            control={form.control}
-            name={`lines.${index}.expiresAt`}
-            render={({ field }) => (
-              <LotFields lot={form.register(`lines.${index}.lotNumber`)} expiry={field} />
-            )}
-          />
-        </li>
-      ))}
-    </ul>
   );
 };
 
@@ -148,6 +90,8 @@ const useReceive = () => {
         void queryClient.invalidateQueries({ queryKey: orpc.purchaseOrders.key() });
         void queryClient.invalidateQueries({ queryKey: orpc.stockDocuments.key() });
         void queryClient.invalidateQueries({ queryKey: orpc.stock.key() });
+        void queryClient.invalidateQueries({ queryKey: orpc.stockLevels.key() });
+        void queryClient.invalidateQueries({ queryKey: orpc.dashboard.key() });
       },
     }),
   );
@@ -165,14 +109,17 @@ export const DeliveryForm = ({ order, before }: { order: PurchaseOrder; before?:
       id: order.id,
       receivedAt: values.receivedAt,
       extraCost: Number(values.extraCost) || 0,
+      note: values.note,
       lines: values.lines
         .map((line) => ({
           productId: line.productId,
-          quantity: Number(line.quantity),
+          quantity: Number(line.quantity) || 0,
+          rejected: Number(line.rejected) || 0,
+          rejectReason: line.rejectReason || undefined,
           lotNumber: line.lotNumber.trim() || null,
           expiresAt: line.expiresAt,
         }))
-        .filter((line) => line.quantity > 0),
+        .filter((line) => line.quantity + line.rejected > 0),
     }),
   );
 

@@ -9,6 +9,8 @@ type Outputs = InferClientOutputs<Client>['purchaseOrders'];
 
 export type PurchaseOrder = Outputs['get'];
 
+export type PurchaseOrderRow = Outputs['list']['items'][number];
+
 export type PurchaseStatus = PurchaseOrder['status'];
 
 export const CURRENCY = 'MNT';

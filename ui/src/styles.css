@@ -5,7 +5,6 @@
 
 @layer utilities {
   @media print {
-    /* Keep the report in normal page flow so the shell's scroll areas cannot clip it. */
     :is(body, body *):has([data-retail-monthly-report]) {
       display: block;
       height: auto;

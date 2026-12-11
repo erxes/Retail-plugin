@@ -4,6 +4,7 @@ import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
 import { stockDocuments, stockMoves } from '#/db/schema.ts';
+import { productMatches } from '#/modules/products/products.ts';
 import { reads } from '#/orpc.ts';
 import { quantitySum, valueSum } from './ledger.ts';
 import { reservedOf } from './reservations.ts';
@@ -53,6 +54,7 @@ const balances = reads(PERMISSIONS.stockView)
     z.object({
       branchId: z.string().optional(),
       productIds: IdList.optional(),
+      search: z.string().trim().max(200).optional(),
       filter: FilterParam.optional(),
       cursor: z.string().optional(),
       limit: z.coerce.number().int().min(1).max(500).default(100),
@@ -81,6 +83,7 @@ const balances = reads(PERMISSIONS.stockView)
           input.branchId ? eq(stockMoves.branchId, input.branchId) : undefined,
           input.productIds?.length ? inArray(stockMoves.productId, input.productIds) : undefined,
           compileFilter(FILTER_FIELDS, input.filter),
+          productMatches(stockMoves.productId, input.search),
           after,
         ),
       )
@@ -133,6 +136,7 @@ const lots = reads(PERMISSIONS.stockView)
   .route({ method: 'GET', summary: 'List the lots left in stock, the first to expire first' })
   .input(
     z.object({
+      search: z.string().trim().max(200).optional(),
       filter: FilterParam.optional(),
       cursor: z.coerce.number().int().min(0).optional(),
       limit: z.coerce.number().int().min(1).max(500).default(100),
@@ -152,7 +156,13 @@ const lots = reads(PERMISSIONS.stockView)
         value: valueSum,
       })
       .from(stockMoves)
-      .where(and(isNotNull(stockMoves.lotNumber), compileFilter(LOT_FILTER_FIELDS, input.filter)))
+      .where(
+        and(
+          isNotNull(stockMoves.lotNumber),
+          compileFilter(LOT_FILTER_FIELDS, input.filter),
+          productMatches(stockMoves.productId, input.search),
+        ),
+      )
       .groupBy(
         stockMoves.productId,
         stockMoves.branchId,

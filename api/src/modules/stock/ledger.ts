@@ -16,7 +16,7 @@ export interface Lot {
 export const quantitySum = sql`coalesce(sum(${stockMoves.quantity}), 0)`.mapWith(Number);
 
 export const valueSum =
-  sql`coalesce(sum(${stockMoves.quantity} * ${stockMoves.unitCost}), 0)`.mapWith(Number);
+  sql`round(coalesce(sum(${stockMoves.quantity} * ${stockMoves.unitCost}), 0), 2)`.mapWith(Number);
 
 const balancesOf = async (tx: Tx, branchId: string, productIds: string[]) => {
   const rows = await tx

@@ -1,0 +1,2 @@
+ALTER TABLE "retail_purchase_order_lines" ADD COLUMN "rejected_quantity" numeric(18, 3) DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "retail_purchase_order_lines" ADD COLUMN "reject_reason" text;

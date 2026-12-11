@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -82,6 +83,9 @@ export const settings = table(
     requireTwoPartyReceipt: boolean().notNull().default(true),
     blockOverdueCredit: boolean().notNull().default(true),
     creditAuditMode: boolean().notNull().default(false),
+    spendPerPoint: bigint({ mode: 'number' }).notNull().default(0),
+    pointValue: bigint({ mode: 'number' }).notNull().default(0),
+    ebarimt: boolean().notNull().default(false),
     updatedBy: text(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()
