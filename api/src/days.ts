@@ -45,3 +45,18 @@ export const hourIn = (at: Date, zone: string) =>
 /** The start of a local day, as a moment. */
 export const startOfDay = (day: string, zone: string) =>
   sql`(${day}::date)::timestamp at time zone ${zone}`;
+
+const offsetMinutes = (day: string, zone: string) => {
+  const name =
+    new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })
+      .formatToParts(new Date(`${day}T12:00:00Z`))
+      .find((part) => part.type === 'timeZoneName')?.value ?? 'GMT';
+
+  const [, sign = '+', hours = '0', minutes = '0'] = /^GMT([+-])(\d{2}):(\d{2})$/.exec(name) ?? [];
+
+  return (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes));
+};
+
+/** The moment a local day reaches an hour: 18:00 on 2027-03-09 in Ulaanbaatar is 10:00 UTC. */
+export const momentIn = (day: string, hour: number, zone: string) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + (hour * 60 - offsetMinutes(day, zone)) * 60_000);

@@ -16,6 +16,16 @@ const MemberDoc = z.object({
   paths: z.record(z.string(), z.object({ get: Route.optional(), post: Route.optional() })),
 });
 
+const PortalDoc = z.object({
+  paths: z.record(
+    z.string(),
+    z.object({
+      get: z.object({ summary: z.string() }).optional(),
+      post: z.object({ summary: z.string() }).optional(),
+    }),
+  ),
+});
+
 let base = '';
 let server: ReturnType<ReturnType<typeof createApp>['listen']>;
 
@@ -94,6 +104,35 @@ describe('server', () => {
     expect(response.headers.get('access-control-allow-origin')).toBe('https://acme.app.erxes.io');
     expect(response.headers.get('access-control-allow-credentials')).toBeNull();
     expect(response.headers.get('access-control-allow-headers')).toContain('authorization');
+  });
+
+  it('documents every route of the shop portal, with what each does', async () => {
+    const doc = PortalDoc.parse(await (await fetch(`${base}/api/openapi/portal.json`)).json());
+
+    const routes = Object.entries(doc.paths).flatMap(([path, item]) => [
+      ...(item.get ? [`GET ${path}`] : []),
+      ...(item.post ? [`POST ${path}`] : []),
+    ]);
+
+    expect(routes.toSorted()).toEqual([
+      'GET /portal/v1/me/stores',
+      'GET /portal/v1/me/stores/{storeId}',
+      'GET /portal/v1/me/stores/{storeId}/account',
+      'GET /portal/v1/me/stores/{storeId}/catalog',
+      'GET /portal/v1/me/stores/{storeId}/categories',
+      'GET /portal/v1/me/stores/{storeId}/invoices',
+      'GET /portal/v1/me/stores/{storeId}/orders',
+      'GET /portal/v1/me/stores/{storeId}/orders/{id}',
+      'GET /portal/v1/me/stores/{storeId}/orders/{id}/receipt',
+      'GET /portal/v1/me/stores/{storeId}/products/{productId}',
+      'POST /portal/v1/me/stores/{storeId}/orders',
+      'POST /portal/v1/me/stores/{storeId}/orders/{id}/cancel',
+    ]);
+    expect(
+      Object.values(doc.paths).flatMap((item) =>
+        [item.get, item.post].filter((route) => route && !route.summary.trim()),
+      ),
+    ).toEqual([]);
   });
 
   it('tells the assistant what each route does, which only read, and who may call them', async () => {

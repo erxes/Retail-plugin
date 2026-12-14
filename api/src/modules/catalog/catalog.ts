@@ -39,7 +39,7 @@ const CatalogRow = z.object({
  * A product's stock over a place and its gates: on hand, free (less what open orders hold), and
  * the earliest day a sent purchase order brings more there.
  */
-const stockOf = (branchId: string) => {
+export const stockOf = (branchId: string) => {
   const onHand = sql<number>`(select coalesce(sum(${stockMoves.quantity}), 0) from ${stockMoves} where ${stockMoves.productId} = ${products}.id and ${withinPlace(stockMoves.branchId, branchId)})`;
 
   const held = sql<number>`(select coalesce(sum(${stockReservations.quantity}), 0) from ${stockReservations} where ${stockReservations.productId} = ${products}.id and ${withinPlace(stockReservations.branchId, branchId)})`;
@@ -48,7 +48,7 @@ const stockOf = (branchId: string) => {
     onHand,
     free: sql<number>`(${onHand} - ${held})`,
     restockAt:
-      sql<Date | null>`(select min(${purchaseOrders.expectedAt}) from ${purchaseOrders} join ${purchaseOrderLines} on ${purchaseOrderLines.orderId} = ${purchaseOrders.id} where ${purchaseOrders.status} = 'ordered' and ${purchaseOrders.branchId} = ${branchId} and ${purchaseOrderLines.productId} = ${products}.id and ${purchaseOrderLines.receivedQuantity} < ${purchaseOrderLines.quantity})`.mapWith(
+      sql<Date | null>`(select min(sent.expected_at) from ${purchaseOrders} sent join ${purchaseOrderLines} line on line.order_id = sent.id where sent.status = 'ordered' and sent.branch_id = ${branchId} and line.product_id = ${products}.id and line.received_quantity < line.quantity)`.mapWith(
         purchaseOrders.expectedAt,
       ),
   };
@@ -62,7 +62,7 @@ interface CatalogFilter {
 }
 
 /** Active products of a category, matching a search, among some ids or suppliers. */
-const catalogWhere = (filter: CatalogFilter) => {
+export const catalogWhere = (filter: CatalogFilter) => {
   const like = filter.search ? `%${escapeLike(filter.search)}%` : undefined;
 
   return and(
@@ -77,7 +77,11 @@ const catalogWhere = (filter: CatalogFilter) => {
 };
 
 /** Each row with its unit price at the place now, for one unit; null without a price. */
-const withPrices = async <T extends { productId: string }>(tx: Tx, branchId: string, rows: T[]) => {
+export const withPrices = async <T extends { productId: string }>(
+  tx: Tx,
+  branchId: string,
+  rows: T[],
+) => {
   const prices = new Map(
     (
       await pricesOf(

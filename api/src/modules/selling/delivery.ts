@@ -1,7 +1,7 @@
 import { ORPCError } from '@orpc/server';
 import { eq } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
-import { addDays, dayIn, hourIn, isoWeekday, LOCAL_ZONE } from '#/days.ts';
+import { addDays, dayIn, hourIn, isoWeekday, LOCAL_ZONE, momentIn } from '#/days.ts';
 import { b2bStores, type ORDER_KINDS, zones } from '#/db/schema.ts';
 import type { OrderFields } from './schemas.ts';
 
@@ -23,6 +23,13 @@ const nextDeliveryDay = (days: number[], now = new Date()) => {
   const week = Array.from({ length: WEEK }, (_, step) => addDays(first, step));
 
   return week.find((day) => days.length === 0 || days.includes(isoWeekday(day))) ?? first;
+};
+
+/** A shop's next delivery day by its zone's days, and the moment it orders by to make it. */
+export const nextDelivery = (days: number[], now = new Date()) => {
+  const date = nextDeliveryDay(days, now);
+
+  return { nextDeliveryDate: date, orderBy: momentIn(addDays(date, -1), CUT_OFF_HOUR, LOCAL_ZONE) };
 };
 
 const storeOfCompany = async (tx: Tx, companyId: string) => {

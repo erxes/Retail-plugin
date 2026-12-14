@@ -15,7 +15,7 @@ const LineProduct = createSelectSchema(products).pick({
 });
 
 /** A line, the gate its goods leave from (its pick list's, else its product's) and its product. */
-const OrderLine = createSelectSchema(orderLines)
+export const OrderLine = createSelectSchema(orderLines)
   .omit({ orgId: true, orderId: true })
   .extend({ gateBranchId: z.string(), ...LineProduct.shape });
 
