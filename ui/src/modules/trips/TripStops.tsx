@@ -133,7 +133,7 @@ export const TripStops = ({ trip }: { trip: Trip }) => {
                 variant="link"
                 size="flush"
                 tone="muted"
-                className="self-start"
+                className="max-w-full self-start"
                 onClick={() => open({ contentType: ORDER_TYPE, contentId: stop.orderId })}
               >
                 <span className="truncate tabular-nums">
