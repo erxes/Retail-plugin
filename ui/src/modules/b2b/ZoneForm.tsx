@@ -1,6 +1,7 @@
 import { memberQueries, unitQueries } from '@erxes/core-contract/client';
 import {
   IconBuildingWarehouse,
+  IconCalendarEvent,
   IconHash,
   IconLicense,
   IconMap2,
@@ -9,12 +10,19 @@ import {
   IconUserStar,
 } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
-import { Input, PanelFormLayout, PanelFormRow, SelectBranches, SelectMember } from 'erxes-ui';
+import {
+  Input,
+  PanelFormLayout,
+  PanelFormRow,
+  SelectBranches,
+  SelectMember,
+  ToggleGroup,
+} from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
-import type { Zone } from './useB2b.tsx';
+import { useWeekdayNames, WEEKDAYS, type Zone } from './useB2b.tsx';
 import { useB2bRefresh } from './useB2bSteps.ts';
 
 interface ZoneValues {
@@ -25,7 +33,41 @@ interface ZoneValues {
   plate: string;
   managerId: string;
   driverId: string;
+  deliveryDays: string[];
 }
+
+const DaysRow = ({ control }: { control: Control<ZoneValues> }) => {
+  const { t } = useTranslation('retail');
+  const nameOf = useWeekdayNames();
+
+  return (
+    <Controller
+      control={control}
+      name="deliveryDays"
+      render={({ field }) => (
+        <PanelFormRow
+          label={t('delivery-days', 'Delivery days')}
+          icon={IconCalendarEvent}
+          hint={t('delivery-days-hint', 'Shops order by 18:00 the day before; none: every day')}
+        >
+          <ToggleGroup
+            multiple
+            variant="outline"
+            size="sm"
+            value={field.value}
+            onValueChange={(next) => field.onChange(next)}
+          >
+            {WEEKDAYS.map((day) => (
+              <ToggleGroup.Item key={day} value={String(day)}>
+                {nameOf([day])}
+              </ToggleGroup.Item>
+            ))}
+          </ToggleGroup>
+        </PanelFormRow>
+      )}
+    />
+  );
+};
 
 const pickedId = (value: string | string[] | null | undefined) =>
   typeof value === 'string' ? value : '';
@@ -143,6 +185,7 @@ export const ZoneForm = ({
       plate: zone?.plate ?? '',
       managerId: zone?.managerId ?? '',
       driverId: zone?.driverId ?? '',
+      deliveryDays: (zone?.deliveryDays ?? []).map(String),
     },
   });
 
@@ -155,9 +198,10 @@ export const ZoneForm = ({
   const update = useMutation(orpc.zones.update.mutationOptions({ onSuccess }));
   const { error, isPending } = zone ? update : create;
 
-  const save = form.handleSubmit(({ branchId, managerId, driverId, ...values }) => {
+  const save = form.handleSubmit(({ branchId, managerId, driverId, deliveryDays, ...values }) => {
     const fields = {
       ...values,
+      deliveryDays: deliveryDays.map(Number),
       branchId: branchId || null,
       managerId: managerId || null,
       driverId: driverId || null,
@@ -176,6 +220,7 @@ export const ZoneForm = ({
       >
         {before}
         <NameRows control={form.control} />
+        <DaysRow control={form.control} />
         <DeliveryRows control={form.control} />
         {error && (
           <p role="alert" className="text-xs text-destructive">

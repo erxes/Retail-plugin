@@ -2,7 +2,13 @@ import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import type { InferClientOutputs } from '@orpc/client';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { Client } from '@retail/api';
-import { Badge, type BadgeProps, useListFilterParams } from 'erxes-ui';
+import {
+  Badge,
+  type BadgeProps,
+  fromAmountInput,
+  toAmountInput,
+  useListFilterParams,
+} from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { withStatus } from '~/components/StatusBoard.tsx';
 import { orpc, PLUGIN } from '~/orpc.ts';
@@ -39,6 +45,36 @@ export const StoreStatusBadge = ({ status }: { status: StoreStatus }) => {
 };
 
 export const CREDIT_DAYS = [0, 14, 30, 45];
+
+/** ISO weekdays, 1 Monday … 7 Sunday, as zones keep their delivery days. */
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
+
+export const useWeekdayNames = () => {
+  const { t } = useTranslation('retail');
+
+  const names: Record<number, string> = {
+    1: t('weekday-1', 'Mon'),
+    2: t('weekday-2', 'Tue'),
+    3: t('weekday-3', 'Wed'),
+    4: t('weekday-4', 'Thu'),
+    5: t('weekday-5', 'Fri'),
+    6: t('weekday-6', 'Sat'),
+    7: t('weekday-7', 'Sun'),
+  };
+
+  return (days: number[]) =>
+    days.length === 0
+      ? t('every-day', 'Every day')
+      : days.map((day) => names[day] ?? '').join(', ');
+};
+
+const CURRENCY = 'MNT';
+
+/** A credit amount in minor units as the tugrik a form field shows, and back. */
+export const majorOf = (minor: number) => Number(toAmountInput(minor, CURRENCY));
+
+export const minorOf = (major: number | '') =>
+  major === '' ? 0 : fromAmountInput(String(major), CURRENCY);
 
 export const useTermsText = () => {
   const { t } = useTranslation('retail');

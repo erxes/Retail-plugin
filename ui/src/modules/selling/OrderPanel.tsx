@@ -1,50 +1,46 @@
-import { memberQueries, unitQueries } from '@erxes/core-contract/client';
 import {
   IconArrowBackUp,
-  IconBuilding,
-  IconBuildingStore,
-  IconCash,
-  IconCircleCheck,
-  IconCircleDot,
-  IconNote,
+  IconChecklist,
+  IconPackageExport,
   IconReceiptRefund,
   IconTrash,
-  IconUser,
+  IconTruckDelivery,
   IconX,
 } from '@tabler/icons-react';
 import {
-  BranchesInline,
   Button,
-  CompaniesInline,
-  CustomersInline,
-  MemberInline,
-  PanelField,
-  PanelSection,
   Skeleton,
   Spinner,
   type TRecordDraftProps,
   type TRecordSlotProps,
-  useFormat,
-  useMoney,
   useOpenRecord,
   useRecordPanel,
 } from 'erxes-ui';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { contactSearchQueries } from '@/contacts/contactQueries.ts';
+import { PERMISSIONS } from '@retail/api/permissions';
 import { RETURN_TYPE } from '@/returns/useReturns.ts';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
+import { useCan } from '~/components/useCan.ts';
+import { AcceptForm } from './AcceptForm.tsx';
+import { DeliverForm } from './DeliverForm.tsx';
+import { DeliveryFacts, OrderFacts, PaymentsSection, PickingSection } from './OrderFacts.tsx';
 import { OrderForm } from './OrderForm.tsx';
 import { OrderLinesView } from './OrderLines.tsx';
-import { PayForm } from './PayForm.tsx';
 import { OrderStatusBadge } from './status.tsx';
-import { type Order, PAYMENT_TAB, useOrder } from './useOrders.ts';
+import { ACCEPT_TAB, DELIVERY_TAB, type Order, type OrderKind, useOrder } from './useOrders.ts';
 import { useSellingSteps } from './useSellingSteps.ts';
-import { PERMISSIONS } from '@retail/api/permissions';
-import { useCan } from '~/components/useCan.ts';
+
+/** Selling takes `orderSell`; a transfer is a stock job. */
+const editorOf = (kind: OrderKind) =>
+  kind === 'transfer' ? PERMISSIONS.stockManage : PERMISSIONS.orderSell;
+
+const kindOf = (value: unknown): Exclude<OrderKind, 'portal'> =>
+  value === 'pos' || value === 'transfer' ? value : 'rep';
 
 export const OrderNew = ({ defaults, onCreated, onCancel }: TRecordDraftProps) => (
   <OrderForm
-    kind={defaults['kind'] === 'pos' ? 'pos' : 'rep'}
+    kind={kindOf(defaults['kind'])}
     onSaved={(order) => onCreated(order.id)}
     onCancel={onCancel}
   />
@@ -60,86 +56,16 @@ export const OrderTitle = ({ contentId }: TRecordSlotProps) => {
   return (
     <span className="flex min-w-0 items-center gap-2 truncate">
       <span className="truncate">{order.data.number}</span>
-      <OrderStatusBadge status={order.data.status} />
+      <OrderStatusBadge order={order.data} />
     </span>
-  );
-};
-
-const PaymentsSection = ({ order }: { order: Order }) => {
-  const { t } = useTranslation('retail');
-  const money = useMoney();
-
-  const paid: [string, number][] = [
-    [t('cash', 'Cash'), order.cashAmount],
-    [t('card', 'Card'), order.cardAmount],
-    [t('mobile', 'Mobile'), order.mobileAmount],
-    [t('credit', 'On credit'), order.creditAmount],
-    [t('voucher-code', 'Gift voucher'), order.voucherAmount],
-  ];
-
-  if (!order.paidAt) return null;
-
-  return (
-    <PanelSection title={t('payment', 'Payment')}>
-      {paid
-        .filter(([, amount]) => amount > 0)
-        .map(([label, amount]) => (
-          <PanelField key={label} icon={IconCash} label={label}>
-            <span className="px-2 text-xs tabular-nums">{money(amount, order.currency)}</span>
-          </PanelField>
-        ))}
-    </PanelSection>
-  );
-};
-
-const OrderFacts = ({ order }: { order: Order }) => {
-  const { t } = useTranslation('retail');
-  const { dateTime } = useFormat();
-
-  return (
-    <PanelSection title={t('order', 'Order')}>
-      <PanelField icon={IconCircleDot} label={t('status', 'Status')}>
-        <span className="px-2">
-          <OrderStatusBadge status={order.status} />
-        </span>
-      </PanelField>
-      <PanelField icon={IconBuildingStore} label={t('branch', 'Branch')}>
-        <span className="px-2 text-xs">
-          <BranchesInline units={unitQueries} branchIds={[order.branchId]} />
-        </span>
-      </PanelField>
-      {order.customerId && (
-        <PanelField icon={IconUser} label={t('customer', 'Customer')}>
-          <span className="px-2 text-xs">
-            <CustomersInline customerIds={[order.customerId]} contacts={contactSearchQueries} />
-          </span>
-        </PanelField>
-      )}
-      {order.companyId && (
-        <PanelField icon={IconBuilding} label={t('company', 'Company')}>
-          <span className="px-2 text-xs">
-            <CompaniesInline companyIds={[order.companyId]} contacts={contactSearchQueries} />
-          </span>
-        </PanelField>
-      )}
-      <PanelField icon={IconUser} label={t('sold-by', 'Sold by')}>
-        <span className="flex items-center gap-2 px-2 text-xs">
-          <MemberInline memberId={order.createdBy} members={memberQueries} />
-          {dateTime(order.createdAt)}
-        </span>
-      </PanelField>
-      {order.note && (
-        <PanelField icon={IconNote} label={t('note', 'Note')}>
-          <span className="px-2 text-xs">{order.note}</span>
-        </PanelField>
-      )}
-    </PanelSection>
   );
 };
 
 const OrderView = ({ order }: { order: Order }) => (
   <>
     <OrderFacts order={order} />
+    <DeliveryFacts order={order} />
+    <PickingSection order={order} />
     <OrderLinesView order={order} />
     <PaymentsSection order={order} />
   </>
@@ -164,15 +90,15 @@ const useLoadedOrder = (contentId: string) => {
 
 export const OrderDetail = ({ contentId }: TRecordSlotProps) => {
   const { order, view } = useLoadedOrder(contentId);
-  const sells = useCan()(PERMISSIONS.orderSell);
+  const can = useCan();
 
   if (!order) return view;
 
-  if (sells && order.status === 'draft')
+  if (order.status === 'draft' && can(editorOf(order.kind)))
     return (
       <OrderForm
         key={order.updatedAt.toISOString()}
-        kind={order.kind}
+        kind={kindOf(order.kind)}
         order={order}
         before={<OrderLinesView order={order} />}
       />
@@ -185,31 +111,70 @@ export const OrderDetail = ({ contentId }: TRecordSlotProps) => {
   );
 };
 
-export const OrderPayment = ({ contentId }: TRecordSlotProps) => {
+const Note = ({ children }: { children: ReactNode }) => (
+  <DetailScroll>
+    <p className="p-3 text-xs text-muted-foreground">{children}</p>
+  </DetailScroll>
+);
+
+export const OrderAccept = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const { order, view } = useLoadedOrder(contentId);
-  const sells = useCan()(PERMISSIONS.orderSell);
+  const accepts = useCan()(PERMISSIONS.orderAccept);
 
   if (!order) return view;
 
-  if (!sells || (order.status !== 'draft' && order.status !== 'confirmed'))
+  if (!accepts || order.status !== 'draft')
+    return <Note>{t('order-not-acceptable', 'The warehouse manager accepts a new order.')}</Note>;
+
+  return <AcceptForm key={order.updatedAt.toISOString()} order={order} />;
+};
+
+export const OrderDelivery = ({ contentId }: TRecordSlotProps) => {
+  const { t } = useTranslation('retail');
+  const { order, view } = useLoadedOrder(contentId);
+  const can = useCan();
+
+  if (!order) return view;
+
+  if (order.status !== 'shipped' || !(can(PERMISSIONS.orderAccept) || can(PERMISSIONS.tripDrive)))
     return (
-      <DetailScroll>
-        <PaymentsSection order={order} />
-        {!order.paidAt && (
-          <p className="p-3 text-xs text-muted-foreground">
-            {t('order-not-payable', 'Only a draft or confirmed order is paid.')}
-          </p>
-        )}
-      </DetailScroll>
+      <Note>
+        {t('order-not-deliverable', 'A shipped order is delivered by its driver or the counter.')}
+      </Note>
     );
 
+  return <DeliverForm key={order.updatedAt.toISOString()} order={order} />;
+};
+
+const FlowActions = ({ order }: { order: Order }) => {
+  const { t } = useTranslation('retail');
+  const steps = useSellingSteps();
+  const panel = useRecordPanel();
+  const can = useCan();
+  const manages = can(PERMISSIONS.orderAccept);
+
   return (
-    <PayForm
-      key={order.updatedAt.toISOString()}
-      order={order}
-      before={<OrderLinesView order={order} />}
-    />
+    <>
+      {manages && order.status === 'draft' && (
+        <Button size="sm" onClick={() => panel?.setTab(ACCEPT_TAB)}>
+          <IconChecklist />
+          {t('accept', 'Accept')}
+        </Button>
+      )}
+      {manages && order.status === 'accepted' && order.readyAt && (
+        <Button size="sm" disabled={steps.pending} onClick={() => steps.ship(order.id)}>
+          <IconPackageExport />
+          {t('hand-over', 'Hand over')}
+        </Button>
+      )}
+      {(manages || can(PERMISSIONS.tripDrive)) && order.status === 'shipped' && (
+        <Button size="sm" onClick={() => panel?.setTab(DELIVERY_TAB)}>
+          <IconTruckDelivery />
+          {t('deliver', 'Delivered')}
+        </Button>
+      )}
+    </>
   );
 };
 
@@ -217,28 +182,20 @@ export const OrderActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const order = useOrder(contentId).data;
   const steps = useSellingSteps();
-  const panel = useRecordPanel();
   const { openNew } = useOpenRecord();
   const can = useCan();
-  const sells = can(PERMISSIONS.orderSell);
+
+  if (!order) return null;
+
+  const sale = order.kind !== 'transfer';
+  const open = order.status === 'draft' || order.status === 'accepted';
   const takesBack = can(PERMISSIONS.orderReturn);
-  const open = order?.status === 'draft' || order?.status === 'confirmed';
+  const manages = can(PERMISSIONS.orderAccept) || takesBack;
 
   return (
     <>
-      {sells && order?.status === 'draft' && order.kind === 'rep' && (
-        <Button size="sm" disabled={steps.pending} onClick={() => steps.confirm(contentId)}>
-          <IconCircleCheck />
-          {t('confirm', 'Confirm')}
-        </Button>
-      )}
-      {sells && open && (
-        <Button size="sm" variant="secondary" onClick={() => panel?.setTab(PAYMENT_TAB)}>
-          <IconCash />
-          {t('take-payment', 'Take payment')}
-        </Button>
-      )}
-      {sells && order?.status === 'paid' && (
+      <FlowActions order={order} />
+      {sale && order.status === 'delivered' && can(PERMISSIONS.orderSell) && (
         <Button
           size="sm"
           variant="secondary"
@@ -248,7 +205,7 @@ export const OrderActions = ({ contentId }: TRecordSlotProps) => {
           {t('ask-return', 'Return goods')}
         </Button>
       )}
-      {takesBack && order?.status === 'paid' && (
+      {sale && takesBack && (order.status === 'shipped' || order.status === 'delivered') && (
         <Button
           size="sm"
           variant="secondary"
@@ -259,7 +216,7 @@ export const OrderActions = ({ contentId }: TRecordSlotProps) => {
           {t('take-back', 'Take back')}
         </Button>
       )}
-      {takesBack && open && (
+      {open && (manages || (order.status === 'draft' && can(editorOf(order.kind)))) && (
         <Button
           size="icon"
           variant="ghost"
@@ -270,7 +227,7 @@ export const OrderActions = ({ contentId }: TRecordSlotProps) => {
           <IconX />
         </Button>
       )}
-      {sells && order?.status === 'draft' && (
+      {order.status === 'draft' && can(editorOf(order.kind)) && (
         <Button
           size="icon"
           variant="ghost"

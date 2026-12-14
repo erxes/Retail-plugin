@@ -21,7 +21,7 @@ export const OrderPicker = ({
   const [search, setSearch] = useState('');
 
   const orders = useQuery({
-    ...orpc.orders.list.queryOptions({ input: { status: 'paid', search, limit: 20 } }),
+    ...orpc.orders.list.queryOptions({ input: { status: 'delivered', search, limit: 20 } }),
     enabled: open,
   });
 
@@ -46,7 +46,7 @@ export const OrderPicker = ({
             <Command.Empty>
               {orders.isPending ? t('loading', 'Loading…') : t('nothing-found', 'Nothing found')}
             </Command.Empty>
-            {orders.data?.data.map((order) => (
+            {orders.data?.items.map((order) => (
               <Command.Item
                 key={order.id}
                 value={order.id}

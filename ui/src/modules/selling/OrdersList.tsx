@@ -8,6 +8,7 @@ import {
   IconHash,
   IconPlus,
   IconReceipt2,
+  IconTruckDelivery,
   IconUser,
   IconUserCircle,
 } from '@tabler/icons-react';
@@ -31,7 +32,6 @@ import {
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
-import { rowsOf } from '~/components/coreCursor.ts';
 import { CursorTable } from '~/components/CursorTable.tsx';
 import {
   AnchorCell,
@@ -42,7 +42,7 @@ import {
   sticky,
 } from '~/components/columns.tsx';
 import { useCan } from '~/components/useCan.ts';
-import { OrderStatusCell, STATUS_INFO } from './status.tsx';
+import { OrderStatusCell, PAYMENT_INFO, PAYMENTS, STATUS_INFO } from './status.tsx';
 import {
   ORDER_STATUSES,
   ORDER_TYPE,
@@ -72,7 +72,13 @@ const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnD
     id: 'status',
     header: head(IconCircleDot, t('status', 'Status')),
     size: 120,
-    cell: ({ row }) => <OrderStatusCell status={row.original.status} />,
+    cell: ({ row }) => <OrderStatusCell order={row.original} />,
+  },
+  {
+    id: 'deliveryDate',
+    header: head(IconTruckDelivery, t('delivery-date', 'Delivery day')),
+    size: 130,
+    cell: ({ row }) => <DateCell value={row.original.deliveryDate} />,
   },
   {
     id: 'branch',
@@ -150,9 +156,20 @@ const useFields = (): TListFilterField[] => {
     { path: 'subject.customerId', label: t('customer', 'Customer'), type: 'customer' },
     { path: 'subject.companyId', label: t('company', 'Company'), type: 'company' },
     { path: 'subject.createdBy', label: t('sold-by', 'Sold by'), type: 'member' },
+    {
+      path: 'subject.payment',
+      label: t('payment', 'Payment'),
+      type: 'select',
+      options: PAYMENTS.map((payment) => ({
+        value: payment,
+        label: t(PAYMENT_INFO[payment].key, PAYMENT_INFO[payment].label),
+      })),
+    },
     { path: 'subject.total', label: t('total', 'Total'), type: 'number', currency: 'MNT' },
+    { path: 'subject.deliveryDate', label: t('delivery-date', 'Delivery day'), type: 'date' },
     { path: 'subject.createdAt', label: t('taken', 'Taken'), type: 'date' },
-    { path: 'subject.paidAt', label: t('paid', 'Paid'), type: 'date' },
+    { path: 'subject.shippedAt', label: t('shipped-at', 'Shipped'), type: 'date' },
+    { path: 'subject.deliveredAt', label: t('delivered-at', 'Delivered'), type: 'date' },
   ];
 };
 
@@ -169,11 +186,11 @@ export const OrdersList = ({
 }) => {
   const { t } = useTranslation('retail');
   const { open, openNew } = useOpenRecord();
-  const canSell = useCan()(PERMISSIONS.orderSell);
+  const canAdd = useCan()(kind === 'transfer' ? PERMISSIONS.stockManage : PERMISSIONS.orderSell);
   const { data, isPending, error, hasNextPage, fetchNextPage } = useOrders(kind);
-  const { rows, totalCount } = rowsOf(data);
+  const rows = data?.pages.flatMap((page) => page.items) ?? [];
 
-  const addButton = canSell && (
+  const addButton = canAdd && (
     <Button onClick={() => openNew(ORDER_TYPE, { kind })}>
       <IconPlus />
       {t('add-order', 'New order')}
@@ -194,8 +211,7 @@ export const OrdersList = ({
           fields={useFields()}
           members={memberQueries}
           contacts={contactSearchQueries}
-          totalCount={isPending ? undefined : totalCount}
-          totalCapped={false}
+          totalCount={isPending ? undefined : rows.length}
         />
       </ViewBar>
       <CursorTable

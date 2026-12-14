@@ -1,6 +1,6 @@
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { IconCash, IconMap2 } from '@tabler/icons-react';
-import { Board, CompaniesInline, useFormat, useOpenRecord } from 'erxes-ui';
+import { Board, CompaniesInline, useMoney, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
 import {
@@ -34,7 +34,7 @@ const COLORS: Record<StoreStatus, string> = {
 
 const StoreCard = ({ item: store }: { item: B2bStore }) => {
   const { open } = useOpenRecord();
-  const { currency } = useFormat();
+  const money = useMoney();
   const terms = useTermsText();
   const credit = store.status === 'pending' ? store.requestedCreditLimit : store.creditLimit;
 
@@ -51,7 +51,7 @@ const StoreCard = ({ item: store }: { item: B2bStore }) => {
       <CardFacts>
         {store.zoneCode && <CardFact icon={IconMap2}>{store.zoneCode}</CardFact>}
         <CardFact icon={IconCash}>
-          {currency(credit, CURRENCY)} · {terms(store.creditDays)}
+          {money(credit, CURRENCY)} · {terms(store.creditDays)}
         </CardFact>
       </CardFacts>
     </Board.Card>

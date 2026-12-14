@@ -154,6 +154,11 @@ export const OrderLinesView = ({ order }: { order: Order }) => {
               productQueries={productQueries}
               className="min-w-0 flex-1"
             />
+            {line.requestedQuantity !== line.quantity && (
+              <span className="text-destructive tabular-nums">
+                {t('asked', { asked: line.requestedQuantity, defaultValue: 'Asked {{asked}}' })}
+              </span>
+            )}
             <span className="text-muted-foreground tabular-nums">
               {line.quantity} × {money(line.unitPrice, order.currency)}
             </span>

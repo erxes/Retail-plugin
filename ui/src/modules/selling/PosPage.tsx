@@ -8,42 +8,52 @@ import {
   ScrollArea,
   useOpenRecord,
 } from 'erxes-ui';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
-import { EMPTY_LINE } from './OrderLines.tsx';
-import { orderInput } from './OrderForm.tsx';
-import { LinesFields, SaleFields, type SaleValues, Section, SubtotalLine } from './PosFields.tsx';
-import { ORDER_TYPE, PAYMENT_TAB, useSellingRefresh } from './useOrders.ts';
+import { emptyOrder, orderInput } from './OrderForm.tsx';
+import {
+  LinesFields,
+  NO_PAYMENT,
+  PayFields,
+  paymentInput,
+  type PayValues,
+  SaleFields,
+  type SaleValues,
+  Section,
+  SubtotalLine,
+  useSubtotal,
+} from './PosFields.tsx';
+import { ORDER_TYPE, useSellingRefresh } from './useOrders.ts';
 
-const emptySale = (branchId = ''): SaleValues => ({
-  branchId,
-  customerId: '',
-  companyId: '',
-  billType: 'person',
-  couponCode: '',
-  pointsSpent: '',
-  note: '',
-  lines: [EMPTY_LINE],
-});
-
+/** The till: ring a sale up and take its payment; it is delivered in one step. */
 export const PosPage = () => {
   const { t } = useTranslation('retail');
   const { open } = useOpenRecord();
   const refresh = useSellingRefresh();
-  const form = useForm<SaleValues>({ defaultValues: emptySale() });
+  const form = useForm<SaleValues>({ defaultValues: emptyOrder() });
+  const pay = useForm<PayValues>({ defaultValues: NO_PAYMENT });
+  const subtotal = useSubtotal(form.control);
+  const companyId = useWatch({ control: form.control, name: 'companyId' });
 
-  const ringUp = useMutation(
-    orpc.orders.create.mutationOptions({
+  const checkout = useMutation(
+    orpc.orders.checkout.mutationOptions({
       onSuccess: (order) => {
         refresh();
-        form.reset(emptySale(order.branchId));
-        open({ contentType: ORDER_TYPE, contentId: order.id, tab: PAYMENT_TAB });
+        form.reset(emptyOrder(order.branchId));
+        pay.reset(NO_PAYMENT);
+        open({ contentType: ORDER_TYPE, contentId: order.id });
       },
     }),
   );
 
-  const save = form.handleSubmit((values) => ringUp.mutate({ kind: 'pos', ...orderInput(values) }));
+  const save = form.handleSubmit((values) =>
+    checkout.mutate({
+      ...orderInput(values),
+      kind: 'pos',
+      payment: paymentInput(pay.getValues(), subtotal),
+    }),
+  );
 
   return (
     <PageContainer>
@@ -64,9 +74,12 @@ export const PosPage = () => {
             <LinesFields control={form.control} />
             <SubtotalLine control={form.control} />
           </Section>
-          {ringUp.error && (
+          <Section title={t('payment', 'Payment')}>
+            <PayFields control={pay.control} withCredit={companyId !== ''} />
+          </Section>
+          {checkout.error && (
             <p role="alert" className="text-sm text-destructive">
-              {ringUp.error.message}
+              {checkout.error.message}
             </p>
           )}
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/95 py-3 backdrop-blur">
@@ -74,11 +87,14 @@ export const PosPage = () => {
               type="button"
               variant="ghost"
               disabled={!form.formState.isDirty}
-              onClick={() => form.reset(emptySale(form.getValues('branchId')))}
+              onClick={() => {
+                form.reset(emptyOrder(form.getValues('branchId')));
+                pay.reset(NO_PAYMENT);
+              }}
             >
               {t('discard', 'Discard')}
             </Button>
-            <Button type="submit" disabled={ringUp.isPending}>
+            <Button type="submit" disabled={checkout.isPending}>
               {t('ring-up', 'Ring up')}
             </Button>
           </div>

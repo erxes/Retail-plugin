@@ -9,7 +9,7 @@ type Outputs = InferClientOutputs<Client>;
 
 export type Order = Outputs['orders']['get'];
 
-export type OrderRow = Outputs['orders']['list']['data'][number];
+export type OrderRow = Outputs['orders']['list']['items'][number];
 
 export type OrderKind = Order['kind'];
 
@@ -23,16 +23,19 @@ export const ORDER_TYPE = `${PLUGIN}:order`;
 
 export const PRICE_LIST_TYPE = `${PLUGIN}:price_list`;
 
-export const PAYMENT_TAB = 'payment';
+export const ACCEPT_TAB = 'accept';
+
+export const DELIVERY_TAB = 'delivery';
 
 export const CURRENCY = 'MNT';
 
 export const ORDER_STATUSES: OrderStatus[] = [
   'draft',
-  'confirmed',
-  'paid',
-  'returned',
+  'accepted',
+  'shipped',
+  'delivered',
   'cancelled',
+  'returned',
 ];
 
 const offsetOf = (cursor: string | undefined) =>
@@ -43,12 +46,15 @@ export const useOrders = (kind: OrderKind) => {
 
   return useInfiniteQuery(
     orpc.orders.list.infiniteOptions({
-      input: (cursor: string | undefined) => ({ kind, cursor: offsetOf(cursor), search, filter }),
+      input: (cursor: number | undefined) => ({ kind, cursor, search, filter }),
       initialPageParam: undefined,
-      getNextPageParam: nextCursor,
+      getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),
   );
 };
+
+export const usePickLists = (orderId: string) =>
+  useQuery(orpc.pickLists.list.queryOptions({ input: { orderId } }));
 
 export const useOrder = (id: string) => useQuery(orpc.orders.get.queryOptions({ input: { id } }));
 
@@ -73,6 +79,10 @@ export const useSellingRefresh = () => {
   return () => {
     for (const queryKey of [
       orpc.orders.key(),
+      orpc.pickLists.key(),
+      orpc.fulfilment.key(),
+      orpc.returns.key(),
+      orpc.credit.key(),
       orpc.priceLists.key(),
       orpc.stock.key(),
       orpc.points.key(),

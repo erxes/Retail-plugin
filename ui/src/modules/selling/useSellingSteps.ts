@@ -21,7 +21,7 @@ export const useSellingSteps = () => {
     onError,
   });
 
-  const confirmOrder = useMutation(orpc.orders.confirm.mutationOptions(moved));
+  const ship = useMutation(orpc.orders.ship.mutationOptions(moved));
   const cancel = useMutation(orpc.orders.cancel.mutationOptions(moved));
   const takeBack = useMutation(orpc.orders.return.mutationOptions(moved));
   const remove = useMutation(orpc.orders.remove.mutationOptions(leaves(ORDER_TYPE)));
@@ -31,9 +31,13 @@ export const useSellingSteps = () => {
   const asking = (message: string, run: () => void) => () => void confirm({ message }).then(run);
 
   return {
-    confirm: (id: string) => confirmOrder.mutate({ id }),
+    ship: (id: string) =>
+      asking(
+        t('order-ship-confirm', 'Hand this order over? Its goods leave stock and it is billed.'),
+        () => ship.mutate({ id }),
+      )(),
     cancel: (id: string) =>
-      asking(t('order-cancel-confirm', 'Cancel this order? What it holds goes back.'), () =>
+      asking(t('order-cancel-confirm', 'Cancel this order? What it holds is free again.'), () =>
         cancel.mutate({ id }),
       )(),
     takeBack: (id: string) =>
@@ -49,7 +53,7 @@ export const useSellingSteps = () => {
         removeList.mutate({ id }),
       )(),
     pending:
-      confirmOrder.isPending ||
+      ship.isPending ||
       cancel.isPending ||
       takeBack.isPending ||
       remove.isPending ||

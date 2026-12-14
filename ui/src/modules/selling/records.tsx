@@ -1,8 +1,8 @@
-import { IconCash, IconReceipt, IconTags } from '@tabler/icons-react';
+import { IconChecklist, IconReceipt, IconTags, IconTruckDelivery } from '@tabler/icons-react';
 import type { TPanelRecordType } from 'erxes-ui';
 import { lazy } from 'react';
 import { paths } from '~/layout/paths.ts';
-import { ORDER_TYPE, PAYMENT_TAB, PRICE_LIST_TYPE } from './useOrders.ts';
+import { ACCEPT_TAB, DELIVERY_TAB, ORDER_TYPE, PRICE_LIST_TYPE } from './useOrders.ts';
 
 const orderPanel = () => import('./OrderPanel.tsx');
 
@@ -26,10 +26,16 @@ export const sellingRecordTypes: TPanelRecordType[] = [
     New: orderSlot('OrderNew'),
     tabs: [
       {
-        value: PAYMENT_TAB,
-        label: 'Payment',
-        icon: IconCash,
-        component: orderSlot('OrderPayment'),
+        value: ACCEPT_TAB,
+        label: 'Accept',
+        icon: IconChecklist,
+        component: orderSlot('OrderAccept'),
+      },
+      {
+        value: DELIVERY_TAB,
+        label: 'Delivery',
+        icon: IconTruckDelivery,
+        component: orderSlot('OrderDelivery'),
       },
     ],
   },

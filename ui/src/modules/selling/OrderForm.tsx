@@ -18,28 +18,59 @@ import {
   SelectCompany,
   SelectCustomer,
   Textarea,
+  toIsoDay,
 } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { orpc } from '~/orpc.ts';
-import { type LineValues, linesInput, linesOf, OrderLinesEditor } from './OrderLines.tsx';
+import { DeliveryRows, ToPlaceRow } from './DeliveryRows.tsx';
+import {
+  EMPTY_LINE,
+  type LineValues,
+  linesInput,
+  linesOf,
+  OrderLinesEditor,
+} from './OrderLines.tsx';
 import { type Order, type OrderKind, useSellingRefresh } from './useOrders.ts';
 
 export interface OrderValues {
   lines: LineValues[];
   branchId: string;
+  toBranchId: string;
   customerId: string;
   companyId: string;
   billType: Order['billType'];
+  deliveryDate: Date | null;
+  payment: NonNullable<Order['payment']> | '';
   couponCode: string;
   pointsSpent: number | '';
   note: string;
 }
 
+/** The kinds members start here; a shop's own orders come through its portal. */
+export type FormKind = Exclude<OrderKind, 'portal'>;
+
+export const emptyOrder = (branchId = ''): OrderValues => ({
+  branchId,
+  toBranchId: '',
+  customerId: '',
+  companyId: '',
+  billType: 'person',
+  deliveryDate: null,
+  payment: '',
+  couponCode: '',
+  pointsSpent: '',
+  note: '',
+  lines: [EMPTY_LINE],
+});
+
 const defaultsOf = (order?: Order): OrderValues => ({
   branchId: order?.branchId ?? '',
+  toBranchId: order?.toBranchId ?? '',
+  deliveryDate: order?.deliveryDate ? new Date(`${order.deliveryDate}T00:00:00`) : null,
+  payment: order?.payment ?? '',
   customerId: order?.customerId ?? '',
   companyId: order?.companyId ?? '',
   billType: order?.billType ?? 'person',
@@ -52,8 +83,11 @@ const defaultsOf = (order?: Order): OrderValues => ({
 const pickedId = (value: string | string[] | null | undefined) =>
   typeof value === 'string' ? value : '';
 
-export const orderInput = ({ lines, pointsSpent, ...values }: OrderValues) => ({
+export const orderInput = ({ lines, pointsSpent, deliveryDate, ...values }: OrderValues) => ({
   ...values,
+  toBranchId: values.toBranchId || null,
+  deliveryDate: deliveryDate ? toIsoDay(deliveryDate) : null,
+  payment: values.payment || null,
   customerId: values.customerId || null,
   companyId: values.companyId || null,
   couponCode: values.couponCode || null,
@@ -89,31 +123,38 @@ const BillTypeRow = ({ control }: { control: Control<OrderValues> }) => {
   );
 };
 
+const BranchRow = ({ control, kind }: { control: Control<OrderValues>; kind: FormKind }) => {
+  const { t } = useTranslation('retail');
+
+  return (
+    <Controller
+      control={control}
+      name="branchId"
+      rules={{ required: true }}
+      render={({ field, fieldState }) => (
+        <PanelFormRow
+          label={kind === 'transfer' ? t('from-place', 'From') : t('branch', 'Branch')}
+          icon={IconBuildingStore}
+          required
+          error={fieldState.error ? t('required', 'Required') : undefined}
+        >
+          <SelectBranches.Field
+            units={unitQueries}
+            value={field.value}
+            onValueChange={(value) => field.onChange(pickedId(value))}
+            placeholder={t('pick-branch', 'Pick a branch')}
+          />
+        </PanelFormRow>
+      )}
+    />
+  );
+};
+
 const PartiesRows = ({ control }: { control: Control<OrderValues> }) => {
   const { t } = useTranslation('retail');
 
   return (
     <>
-      <Controller
-        control={control}
-        name="branchId"
-        rules={{ required: true }}
-        render={({ field, fieldState }) => (
-          <PanelFormRow
-            label={t('branch', 'Branch')}
-            icon={IconBuildingStore}
-            required
-            error={fieldState.error ? t('required', 'Required') : undefined}
-          >
-            <SelectBranches.Field
-              units={unitQueries}
-              value={field.value}
-              onValueChange={(value) => field.onChange(pickedId(value))}
-              placeholder={t('pick-branch', 'Pick a branch')}
-            />
-          </PanelFormRow>
-        )}
-      />
       <Controller
         control={control}
         name="customerId"
@@ -185,7 +226,7 @@ export const OrderForm = ({
   onSaved,
   onCancel,
 }: {
-  kind: OrderKind;
+  kind: FormKind;
   order?: Order;
   before?: ReactNode;
   onSaved?: (order: Order) => void;
@@ -219,8 +260,11 @@ export const OrderForm = ({
         saveLabel={order ? t('save', 'Save') : t('create-order', 'Create order')}
       >
         {before}
-        <PartiesRows control={form.control} />
-        <DiscountRows control={form.control} />
+        <BranchRow control={form.control} kind={kind} />
+        {kind === 'transfer' && <ToPlaceRow control={form.control} />}
+        {kind !== 'transfer' && <PartiesRows control={form.control} />}
+        {kind !== 'pos' && <DeliveryRows control={form.control} withPayment={kind === 'rep'} />}
+        {kind !== 'transfer' && <DiscountRows control={form.control} />}
         <PanelFormRow label={t('note', 'Note')} icon={IconNote} htmlFor="order-note">
           <Textarea id="order-note" {...form.register('note')} />
         </PanelFormRow>

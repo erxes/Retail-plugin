@@ -14,7 +14,7 @@ import {
   PanelSection,
   Textarea,
   ToggleGroup,
-  useFormat,
+  useMoney,
 } from 'erxes-ui';
 import { useState } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
@@ -22,7 +22,14 @@ import { useTranslation } from 'react-i18next';
 import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
 import { orpc } from '~/orpc.ts';
 import { TermsSelect } from './StoreForm.tsx';
-import { type B2bStore, type StoreStatus, StoreStatusBadge, useTermsText } from './useB2b.tsx';
+import {
+  type B2bStore,
+  majorOf,
+  minorOf,
+  type StoreStatus,
+  StoreStatusBadge,
+  useTermsText,
+} from './useB2b.tsx';
 import { useB2bRefresh } from './useB2bSteps.ts';
 
 type Decision = 'approve' | 'credit' | 'reject' | 'block';
@@ -49,7 +56,7 @@ interface DecisionValues {
 
 const Standing = ({ store }: { store: B2bStore }) => {
   const { t } = useTranslation('retail');
-  const { currency } = useFormat();
+  const money = useMoney();
   const terms = useTermsText();
 
   return (
@@ -61,12 +68,12 @@ const Standing = ({ store }: { store: B2bStore }) => {
       </PanelField>
       <PanelField label={t('requested-credit', 'Requested credit')} icon={IconCash}>
         <span className="px-2 text-xs tabular-nums">
-          {currency(store.requestedCreditLimit, CURRENCY)}
+          {money(store.requestedCreditLimit, CURRENCY)}
         </span>
       </PanelField>
       <PanelField label={t('credit-limit', 'Credit limit')} icon={IconCash}>
         <span className="px-2 text-xs tabular-nums">
-          {currency(store.creditLimit, CURRENCY)} · {terms(store.creditDays)}
+          {money(store.creditLimit, CURRENCY)} · {terms(store.creditDays)}
         </span>
       </PanelField>
     </PanelSection>
@@ -147,7 +154,9 @@ export const DecisionForm = ({ store }: { store: B2bStore }) => {
 
   const form = useForm<DecisionValues>({
     defaultValues: {
-      creditLimit: store.status === 'pending' ? store.requestedCreditLimit : store.creditLimit,
+      creditLimit: majorOf(
+        store.status === 'pending' ? store.requestedCreditLimit : store.creditLimit,
+      ),
       creditDays: String(store.creditDays),
       note: '',
     },
@@ -163,7 +172,7 @@ export const DecisionForm = ({ store }: { store: B2bStore }) => {
   const save = form.handleSubmit(({ creditLimit, creditDays, note }) => {
     const credit = {
       id: store.id,
-      creditLimit: creditLimit === '' ? 0 : creditLimit,
+      creditLimit: minorOf(creditLimit),
       creditDays: Number(creditDays),
     };
 

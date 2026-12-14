@@ -7,6 +7,7 @@ import {
   IconBox,
   IconBuilding,
   IconBuildingStore,
+  IconTruck,
 } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -29,6 +30,7 @@ interface LevelValues {
   minQuantity: number | '';
   maxQuantity: number | '';
   supplierId: string;
+  sourceBranchId: string;
 }
 
 const defaultsOf = (level?: StockLevel): LevelValues => ({
@@ -37,6 +39,7 @@ const defaultsOf = (level?: StockLevel): LevelValues => ({
   minQuantity: level?.minQuantity ?? '',
   maxQuantity: level?.maxQuantity ?? '',
   supplierId: level?.supplierId ?? '',
+  sourceBranchId: level?.sourceBranchId ?? '',
 });
 
 const pickedId = (value: string | string[] | undefined) => (typeof value === 'string' ? value : '');
@@ -142,6 +145,27 @@ const RuleRows = ({ control }: { control: Control<LevelValues> }) => {
           </PanelFormRow>
         )}
       />
+      <Controller
+        control={control}
+        name="sourceBranchId"
+        render={({ field }) => (
+          <PanelFormRow
+            label={t('gets-goods-from', 'Gets goods from')}
+            icon={IconTruck}
+            hint={t(
+              'rule-source-hint',
+              'Set: a transfer from that place instead of a purchase order',
+            )}
+          >
+            <SelectBranches.Field
+              units={unitQueries}
+              value={field.value}
+              onValueChange={(value) => field.onChange(pickedId(value))}
+              placeholder={t('pick-branch', 'Pick a branch')}
+            />
+          </PanelFormRow>
+        )}
+      />
     </>
   );
 };
@@ -177,6 +201,7 @@ export const StockLevelForm = ({
       minQuantity: Number(values.minQuantity),
       maxQuantity: Number(values.maxQuantity),
       supplierId: values.supplierId || null,
+      sourceBranchId: values.sourceBranchId || null,
     }),
   );
 

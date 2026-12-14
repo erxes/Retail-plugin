@@ -25,6 +25,7 @@ import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
+import { SupplyRows, supplyInput, supplyOf } from './SupplyRows.tsx';
 import { productQueries } from './productQueries.ts';
 import { PRODUCT_UNITS, type ProductUnit, UNIT_LABELS } from './units.ts';
 import type { Product } from './useProducts.ts';
@@ -32,7 +33,11 @@ import { useProductsRefresh } from './useProductSteps.ts';
 
 const CURRENCY = 'MNT';
 
-interface ProductValues {
+export interface ProductValues {
+  weightGrams: number | '';
+  packSize: number | '';
+  supplierId: string;
+  alcohol: boolean;
   code: string;
   name: string;
   barcode: string;
@@ -45,6 +50,7 @@ interface ProductValues {
 }
 
 const defaultsOf = (product?: Product): ProductValues => ({
+  ...supplyOf(product),
   code: product?.code ?? '',
   name: product?.name ?? '',
   barcode: product?.barcode ?? '',
@@ -252,6 +258,7 @@ export const ProductForm = ({
     ({ barcode, categoryId, price, classificationCode, ...values }) => {
       const fields = {
         ...values,
+        ...supplyInput(values),
         barcode: barcode || null,
         classificationCode: classificationCode.trim() || null,
         categoryId: categoryId || null,
@@ -273,6 +280,7 @@ export const ProductForm = ({
         {before}
         <NameRows control={form.control} />
         <SaleRows control={form.control} />
+        <SupplyRows control={form.control} />
         {error && (
           <p role="alert" className="text-xs text-destructive">
             {error.message}

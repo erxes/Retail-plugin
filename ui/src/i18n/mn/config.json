@@ -1,4 +1,5 @@
 {
+  "Accept": "Хянах",
   "Adjust": "Тохируулах",
   "B2B settings": "B2B тохиргоо",
   "B2B store": "B2B дэлгүүр",
@@ -7,12 +8,13 @@
   "Credit account": "Зээлийн данс",
   "Customer": "Харилцагч",
   "Decision": "Шийдвэр",
+  "Delivery": "Хүргэлт",
   "Distribution zone": "Түгээлтийн бүс",
   "eBarimt": "eBarimt",
   "Gift voucher": "Бэлгийн ваучер",
   "Loyalty points": "Урамшууллын оноо",
   "Order": "Захиалга",
-  "Payment": "Төлбөр",
+  "Place": "Байршил",
   "Points": "Оноо",
   "Price list": "Үнийн жагсаалт",
   "Product": "Бараа",
@@ -21,6 +23,7 @@
   "Reject": "Татгалзах",
   "Reorder rule": "Дахин захиалах дүрэм",
   "Return": "Буцаалт",
+  "Sales rep": "Худалдааны төлөөлөгч",
   "Stock document": "Нөөцийн баримт",
   "Store visit": "Дэлгүүрийн айлчлал"
 }

@@ -24,6 +24,8 @@ import { contactRecordTypes } from '@/contacts/records.tsx';
 import { creditRecordTypes } from '@/credit/records.tsx';
 import { loyaltyRecordTypes } from '@/loyalty/records.tsx';
 import { sellingRecordTypes } from '@/selling/records.tsx';
+import { placeRecordTypes } from '@/places/records.tsx';
+import { repRecordTypes } from '@/reps/records.tsx';
 import { returnRecordTypes } from '@/returns/records.tsx';
 import { registerTranslations } from '~/i18n/i18n.ts';
 import { PLUGIN } from '~/orpc.ts';
@@ -95,6 +97,8 @@ export const CONFIG: IUIConfig = {
     ...returnRecordTypes,
     ...loyaltyRecordTypes,
     ...creditRecordTypes,
+    ...placeRecordTypes,
+    ...repRecordTypes,
     {
       contentType: PRODUCT_TYPE,
       title: 'Product',

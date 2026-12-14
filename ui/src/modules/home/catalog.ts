@@ -77,7 +77,9 @@ export const CATALOG: CatalogGroup[] = [
         modules: [
           { key: 'module-balances', label: 'Stock balances', path: paths.balances },
           { key: 'module-documents', label: 'Stock documents', path: paths.documents },
-          { key: 'module-branches', label: 'Branches and warehouses', path: paths.branches },
+          { key: 'module-places', label: 'Warehouses, gates and stores', path: paths.places },
+          { key: 'module-placement', label: 'Product placement at gates', path: paths.places },
+          { key: 'module-transfers', label: 'Transfers between places', path: paths.transfers },
           { key: 'module-lots', label: 'Lots and expiry dates', path: paths.lots },
           { key: 'module-reservations', label: 'Reservations', path: paths.reservations },
         ],
@@ -94,7 +96,8 @@ export const CATALOG: CatalogGroup[] = [
         icon: IconRoute,
         phase: 1,
         modules: [
-          { key: 'module-rep-orders', label: 'Sales rep orders (SR app)', path: paths.repOrders },
+          { key: 'module-rep-orders', label: 'Orders: accept, pick, ship', path: paths.repOrders },
+          { key: 'module-reps', label: 'Sales and brand reps', path: paths.reps },
           { key: 'module-b2b-stores', label: 'B2B stores and credit', path: paths.b2bStores },
           { key: 'module-approvals', label: 'Store approvals', path: paths.approvals },
           { key: 'module-receivables', label: 'Receivables', path: paths.creditAccounts },

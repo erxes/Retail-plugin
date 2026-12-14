@@ -2,7 +2,9 @@ import { unitQueries } from '@erxes/core-contract/client';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  amountStep,
   Button,
+  fromAmountInput,
   Input,
   Label,
   SelectBranches,
@@ -171,7 +173,7 @@ export const LinesFields = ({ control }: { control: Control<SaleValues> }) => {
   );
 };
 
-const useSubtotal = (control: Control<SaleValues>) => {
+export const useSubtotal = (control: Control<SaleValues>) => {
   const [branchId, lines] = useWatch({ control, name: ['branchId', 'lines'] });
 
   const asked = lines
@@ -198,5 +200,90 @@ export const SubtotalLine = ({ control }: { control: Control<SaleValues> }) => {
       <span>{t('subtotal', 'Subtotal')}</span>
       <span>{money(useSubtotal(control), CURRENCY)}</span>
     </p>
+  );
+};
+
+export interface PayValues {
+  cashAmount: string;
+  cardAmount: string;
+  mobileAmount: string;
+  creditAmount: string;
+  voucherCode: string;
+}
+
+export const NO_PAYMENT: PayValues = {
+  cashAmount: '',
+  cardAmount: '',
+  mobileAmount: '',
+  creditAmount: '',
+  voucherCode: '',
+};
+
+const amountOf = (value: string) => (value === '' ? 0 : fromAmountInput(value, CURRENCY));
+
+/** The till's payments; with none typed, the subtotal is taken in cash. */
+export const paymentInput = (values: PayValues, subtotal: number) => {
+  const amounts = {
+    cashAmount: amountOf(values.cashAmount),
+    cardAmount: amountOf(values.cardAmount),
+    mobileAmount: amountOf(values.mobileAmount),
+    creditAmount: amountOf(values.creditAmount),
+  };
+
+  const none = Object.values(amounts).every((amount) => amount === 0) && !values.voucherCode;
+
+  return {
+    ...amounts,
+    cashAmount: none ? subtotal : amounts.cashAmount,
+    voucherCode: values.voucherCode || null,
+  };
+};
+
+export const PayFields = ({
+  control,
+  withCredit,
+}: {
+  control: Control<PayValues>;
+  withCredit: boolean;
+}) => {
+  const { t } = useTranslation('retail');
+
+  const amounts: [Exclude<keyof PayValues, 'voucherCode'>, string][] = [
+    ['cashAmount', t('cash', 'Cash')],
+    ['cardAmount', t('card', 'Card')],
+    ['mobileAmount', t('mobile', 'Mobile')],
+    ['creditAmount', t('credit', 'On credit')],
+  ];
+
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {amounts
+        .filter(([name]) => withCredit || name !== 'creditAmount')
+        .map(([name, label]) => (
+          <Field key={name} id={`till-${name}`} label={label}>
+            <Controller
+              control={control}
+              name={name}
+              render={({ field }) => (
+                <Input
+                  id={`till-${name}`}
+                  type="number"
+                  min={0}
+                  step={amountStep(CURRENCY)}
+                  className="text-right"
+                  {...field}
+                />
+              )}
+            />
+          </Field>
+        ))}
+      <Field id="till-voucher" label={t('voucher-code', 'Gift voucher')}>
+        <Controller
+          control={control}
+          name="voucherCode"
+          render={({ field }) => <Input id="till-voucher" {...field} />}
+        />
+      </Field>
+    </div>
   );
 };

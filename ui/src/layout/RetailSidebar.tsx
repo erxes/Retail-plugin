@@ -121,6 +121,7 @@ const useCustomerModules = () => {
           label: t('store-visits', 'Store visits'),
           count: summary?.openVisits ?? undefined,
         },
+        { to: paths.reps, label: t('reps', 'Sales reps') },
       ],
     },
     {
@@ -192,7 +193,8 @@ const useModules = () => {
           label: t('reservations', 'Reservations'),
           count: summary?.heldOrders ?? undefined,
         },
-        { to: paths.branches, label: t('branches', 'Branches and warehouses') },
+        { to: paths.transfers, label: t('transfers', 'Transfers') },
+        { to: paths.places, label: t('places', 'Warehouses and stores') },
       ],
     },
     {

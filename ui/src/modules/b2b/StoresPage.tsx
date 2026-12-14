@@ -1,4 +1,5 @@
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
+import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
 import {
   IconBuildingStore,
   IconCalendarDollar,
@@ -64,6 +65,7 @@ const useFields = (pending: boolean): TListFilterField[] => {
       path: 'subject.creditLimit',
       label: t('credit-limit', 'Credit limit'),
       type: 'number',
+      currency: CURRENCY,
       icon: IconCash,
     },
     {

@@ -23,7 +23,7 @@ import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
-import { type B2bStore, CREDIT_DAYS, useTermsText, useZones } from './useB2b.tsx';
+import { type B2bStore, CREDIT_DAYS, majorOf, minorOf, useTermsText, useZones } from './useB2b.tsx';
 import { useB2bRefresh } from './useB2bSteps.ts';
 
 interface StoreValues {
@@ -229,7 +229,7 @@ const valuesOf = (store?: B2bStore): StoreValues => ({
   registerNumber: store?.registerNumber ?? '',
   zoneId: store?.zoneId ?? '',
   address: store?.address ?? '',
-  requestedCreditLimit: store?.requestedCreditLimit ?? '',
+  requestedCreditLimit: store ? majorOf(store.requestedCreditLimit) : '',
   creditDays: String(store?.creditDays ?? 0),
   alcoholLicensed: store?.alcoholLicensed ?? false,
   note: store?.note ?? '',
@@ -263,7 +263,7 @@ export const StoreForm = ({
     const fields = {
       ...values,
       zoneId: zoneId || null,
-      requestedCreditLimit: values.requestedCreditLimit === '' ? 0 : values.requestedCreditLimit,
+      requestedCreditLimit: minorOf(values.requestedCreditLimit),
     };
 
     if (store) update.mutate({ id: store.id, ...fields });

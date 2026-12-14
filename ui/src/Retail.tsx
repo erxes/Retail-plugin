@@ -7,7 +7,6 @@ import { SettingsPage } from '@/b2b/SettingsPage.tsx';
 import { StoresPage } from '@/b2b/StoresPage.tsx';
 import { B2B_STORE_TYPE, ZONE_TYPE } from '@/b2b/useB2b.tsx';
 import { ZonesPage } from '@/b2b/ZonesPage.tsx';
-import { BranchesPage } from '@/branches/BranchesPage.tsx';
 import { CompaniesPage } from '@/contacts/CompaniesPage.tsx';
 import { AccountsPage } from '@/credit/AccountsPage.tsx';
 import { MovesPage } from '@/credit/MovesPage.tsx';
@@ -25,7 +24,13 @@ import { LoyaltySettingsPage } from '@/loyalty/LoyaltySettingsPage.tsx';
 import { MembersPage } from '@/loyalty/MembersPage.tsx';
 import { COUPON_TYPE, MEMBER_TYPE, VOUCHER_TYPE } from '@/loyalty/useLoyalty.ts';
 import { VouchersPage } from '@/loyalty/VouchersPage.tsx';
+import { PlacementPage } from '@/places/PlacementPage.tsx';
+import { PlacesPage } from '@/places/PlacesPage.tsx';
+import { PLACE_TYPE } from '@/places/usePlaces.ts';
+import { RepsPage } from '@/reps/RepsPage.tsx';
+import { REP_TYPE } from '@/reps/useReps.ts';
 import { PosOrdersPage } from '@/selling/PosOrdersPage.tsx';
+import { TransfersPage } from '@/selling/TransfersPage.tsx';
 import { ReturnsPage } from '@/returns/ReturnsPage.tsx';
 import { RETURN_TYPE } from '@/returns/useReturns.ts';
 import { PosPage } from '@/selling/PosPage.tsx';
@@ -77,6 +82,8 @@ const RECORD_ROUTES = [
   { path: 'loyalty/coupon/:id', contentType: COUPON_TYPE, listPath: paths.coupons },
   { path: 'loyalty/voucher/:id', contentType: VOUCHER_TYPE, listPath: paths.vouchers },
   { path: 'stock/document/:id', contentType: STOCK_DOCUMENT_TYPE, listPath: paths.documents },
+  { path: 'stock/place/:id', contentType: PLACE_TYPE, listPath: paths.places },
+  { path: 'field/rep/:id', contentType: REP_TYPE, listPath: paths.reps },
   {
     path: 'procurement/order/:id',
     contentType: PURCHASE_ORDER_TYPE,
@@ -125,13 +132,16 @@ export const Retail = () => {
         <Route path="loyalty/coupons" element={<CouponsPage />} />
         <Route path="loyalty/vouchers" element={<VouchersPage />} />
         <Route path="stock/balances" element={<BalancesPage />} />
-        <Route path="stock/branches" element={<BranchesPage />} />
+        <Route path="stock/places" element={<PlacesPage />} />
+        <Route path="stock/places/:branchId/products" element={<PlacementPage />} />
+        <Route path="stock/transfers" element={<TransfersPage />} />
         <Route path="stock/documents" element={<StockDocumentsPage />} />
         <Route path="stock/lots" element={<LotsPage />} />
         <Route path="stock/reservations" element={<ReservationsPage />} />
         <Route path="procurement/orders" element={<PurchaseOrdersPage />} />
         <Route path="procurement/reorder" element={<StockLevelsPage />} />
         <Route path="field/visits" element={<VisitsPage />} />
+        <Route path="field/reps" element={<RepsPage />} />
         <Route path="b2b/stores" element={<StoresPage />} />
         <Route path="b2b/approvals" element={<StoresPage pending />} />
         <Route path="b2b/zones" element={<ZonesPage />} />

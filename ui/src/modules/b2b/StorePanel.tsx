@@ -12,6 +12,7 @@ import {
   type TRecordDraftProps,
   type TRecordSlotProps,
   useFormat,
+  useMoney,
 } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -43,7 +44,8 @@ export const StoreTitle = ({ contentId }: TRecordSlotProps) => {
 
 const Account = ({ store }: { store: B2bStore }) => {
   const { t } = useTranslation('retail');
-  const { currency, dateTime } = useFormat();
+  const { dateTime } = useFormat();
+  const money = useMoney();
   const terms = useTermsText();
 
   return (
@@ -55,7 +57,7 @@ const Account = ({ store }: { store: B2bStore }) => {
       </PanelField>
       <PanelField label={t('credit-limit', 'Credit limit')} icon={IconCash}>
         <span className="px-2 text-xs tabular-nums">
-          {currency(store.creditLimit, CURRENCY)} · {terms(store.creditDays)}
+          {money(store.creditLimit, CURRENCY)} · {terms(store.creditDays)}
         </span>
       </PanelField>
       {store.decidedBy && store.decidedAt && (

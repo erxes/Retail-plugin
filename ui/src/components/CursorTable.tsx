@@ -12,6 +12,7 @@ export const CursorTable = <T extends { id: string }>({
   hasNextPage,
   fetchNextPage,
   empty,
+  children,
 }: {
   tableId: string;
   columns: RecordTableColumnDef<T>[];
@@ -22,6 +23,8 @@ export const CursorTable = <T extends { id: string }>({
   hasNextPage: boolean;
   fetchNextPage: () => void;
   empty: ReactNode;
+  /** Inside the table's provider: a bar acting on the selected rows. */
+  children?: ReactNode;
 }) => {
   const { t } = useTranslation('retail');
   const { filter, search } = useListFilterParams();
@@ -45,6 +48,7 @@ export const CursorTable = <T extends { id: string }>({
           </RecordTable.Body>
         </RecordTable>
       </RecordTable.CursorProvider>
+      {children}
       {!loading && rows.length === 0 && (
         <div className="absolute inset-x-0 top-1/4">
           {filter || search ? (

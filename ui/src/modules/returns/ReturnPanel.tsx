@@ -1,6 +1,5 @@
 import { memberQueries, unitQueries } from '@erxes/core-contract/client';
 import {
-  IconBuilding,
   IconBuildingStore,
   IconCash,
   IconCircleCheck,
@@ -16,8 +15,6 @@ import {
 import {
   BranchesInline,
   Button,
-  CompaniesInline,
-  CustomersInline,
   MemberInline,
   PanelField,
   PanelFormLayout,
@@ -35,7 +32,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
-import { contactSearchQueries } from '@/contacts/contactQueries.ts';
+import { BuyerFields } from '@/contacts/BuyerFields.tsx';
 import { ORDER_TYPE } from '@/selling/useOrders.ts';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { useCan } from '~/components/useCan.ts';
@@ -79,29 +76,6 @@ const Who = ({ memberId, at }: { memberId: string; at: Date | null }) => {
   );
 };
 
-const BuyerFields = ({ value }: { value: Return }) => {
-  const { t } = useTranslation('retail');
-
-  return (
-    <>
-      {value.customerId && (
-        <PanelField icon={IconUser} label={t('customer', 'Customer')}>
-          <span className="px-2 text-xs">
-            <CustomersInline customerIds={[value.customerId]} contacts={contactSearchQueries} />
-          </span>
-        </PanelField>
-      )}
-      {value.companyId && (
-        <PanelField icon={IconBuilding} label={t('company', 'Company')}>
-          <span className="px-2 text-xs">
-            <CompaniesInline companyIds={[value.companyId]} contacts={contactSearchQueries} />
-          </span>
-        </PanelField>
-      )}
-    </>
-  );
-};
-
 const ReturnFacts = ({ value }: { value: Return }) => {
   const { t } = useTranslation('retail');
   const { methods } = useReturnLabels();
@@ -128,7 +102,7 @@ const ReturnFacts = ({ value }: { value: Return }) => {
           <BranchesInline units={unitQueries} branchIds={[value.branchId]} />
         </span>
       </PanelField>
-      <BuyerFields value={value} />
+      <BuyerFields customerId={value.customerId} companyId={value.companyId} />
       <PanelField icon={IconCash} label={t('refund-to', 'Refund to')}>
         <span className="px-2 text-xs">{methods[value.refundMethod]}</span>
       </PanelField>

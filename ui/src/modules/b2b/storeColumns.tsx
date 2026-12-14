@@ -27,7 +27,7 @@ import {
   AnchorCell,
   DateCell,
   head,
-  MoneyCell,
+  MinorMoneyCell,
   moreColumn,
   RowMenu,
   TextCell,
@@ -106,13 +106,15 @@ const creditColumns = (t: Translate): RecordTableColumnDef<B2bStore>[] => [
     id: 'requestedCreditLimit',
     header: head(IconCash, t('requested-credit', 'Requested credit')),
     size: 150,
-    cell: ({ row }) => <MoneyCell value={row.original.requestedCreditLimit} currency={CURRENCY} />,
+    cell: ({ row }) => (
+      <MinorMoneyCell value={row.original.requestedCreditLimit} currency={CURRENCY} />
+    ),
   },
   {
     id: 'creditLimit',
     header: head(IconCash, t('credit-limit', 'Credit limit')),
     size: 150,
-    cell: ({ row }) => <MoneyCell value={row.original.creditLimit} currency={CURRENCY} />,
+    cell: ({ row }) => <MinorMoneyCell value={row.original.creditLimit} currency={CURRENCY} />,
   },
   {
     id: 'creditDays',

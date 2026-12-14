@@ -164,20 +164,27 @@ const useReorder = () => {
 
   const reorder = useMutation(
     orpc.stockLevels.reorder.mutationOptions({
-      onSuccess: ({ orders, skipped }) => {
+      onSuccess: ({ orders, transfers, skipped }) => {
         toast({
           variant: 'success',
-          description: t('reordered', {
+          description: t('reordered-with-transfers', {
             orders: orders.length,
+            transfers: transfers.length,
             skipped: skipped.length,
             defaultValue:
-              '{{orders}} purchase orders drafted; {{skipped}} products have no supplier',
+              '{{orders}} purchase orders and {{transfers}} transfers drafted; {{skipped}} products have no supplier or source',
           }),
         });
-        void queryClient.invalidateQueries({ queryKey: orpc.stockLevels.key() });
-        void queryClient.invalidateQueries({ queryKey: orpc.purchaseOrders.key() });
+
+        for (const queryKey of [
+          orpc.stockLevels.key(),
+          orpc.purchaseOrders.key(),
+          orpc.orders.key(),
+        ])
+          void queryClient.invalidateQueries({ queryKey });
 
         if (orders.length > 0) void navigate(paths.purchaseOrders);
+        else if (transfers.length > 0) void navigate(paths.transfers);
       },
       onError: (error) => toast({ variant: 'destructive', description: error.message }),
     }),
@@ -187,7 +194,7 @@ const useReorder = () => {
     void confirm({
       message: t(
         'reorder-confirm',
-        'Draft a purchase order per supplier for every product below its minimum?',
+        'Draft a purchase order per supplier, or a transfer per source, for every product below its minimum?',
       ),
     }).then(() => reorder.mutate({}));
 

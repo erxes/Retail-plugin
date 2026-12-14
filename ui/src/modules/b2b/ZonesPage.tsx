@@ -2,6 +2,7 @@ import { memberQueries, unitQueries } from '@erxes/core-contract/client';
 import {
   IconBuildingStore,
   IconBuildingWarehouse,
+  IconCalendarEvent,
   IconHash,
   IconLicense,
   IconMap2,
@@ -40,7 +41,7 @@ import {
 } from '~/components/columns.tsx';
 import { CursorTable } from '~/components/CursorTable.tsx';
 import { useCan } from '~/components/useCan.ts';
-import { type Zone, ZONE_TYPE, useZones } from './useB2b.tsx';
+import { useWeekdayNames, type Zone, ZONE_TYPE, useZones } from './useB2b.tsx';
 import { useB2bSteps } from './useB2bSteps.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
@@ -71,6 +72,8 @@ const ZoneMenu = ({ row }: { row: Zone }) => {
   );
 };
 
+const DaysCell = ({ days }: { days: number[] }) => <TextCell>{useWeekdayNames()(days)}</TextCell>;
+
 const MemberCell = ({ id }: { id: string | null }) => (
   <RecordTableInlineCell>
     {id && <MemberInline memberId={id} members={memberQueries} />}
@@ -92,6 +95,12 @@ const columnsOf = (t: Translate, open: (zone: Zone) => void): RecordTableColumnD
     header: head(IconMap2, t('name', 'Name')),
     size: 220,
     cell: ({ row }) => <TextCell>{row.original.name}</TextCell>,
+  },
+  {
+    id: 'deliveryDays',
+    header: head(IconCalendarEvent, t('delivery-days', 'Delivery days')),
+    size: 180,
+    cell: ({ row }) => <DaysCell days={row.original.deliveryDays} />,
   },
   {
     id: 'stores',

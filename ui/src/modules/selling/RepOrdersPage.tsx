@@ -14,7 +14,7 @@ export const RepOrdersPage = () => {
         title: t('rep-orders-empty', 'No sales rep orders yet'),
         hint: t(
           'rep-orders-empty-hint',
-          'Orders reps take at stores; a confirmed one takes its goods.',
+          'Orders reps take at stores: the warehouse accepts and picks them, then they ship.',
         ),
       }}
     />
