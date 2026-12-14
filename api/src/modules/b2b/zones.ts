@@ -36,6 +36,16 @@ const Zone = createSelectSchema(zones)
 
 const OptionalId = z.string().trim().min(1).max(100).nullable().default(null);
 
+/** Who works a zone reads it: its name, its days and its vehicle. */
+const ZONE_READERS = [
+  PERMISSIONS.b2bView,
+  PERMISSIONS.orderSell,
+  PERMISSIONS.orderAccept,
+  PERMISSIONS.pickWork,
+  PERMISSIONS.tripManage,
+  PERMISSIONS.tripDrive,
+];
+
 const ZoneFields = z.object({
   code: z.string().trim().min(1).max(40),
   name: z.string().trim().min(1).max(200),
@@ -69,7 +79,7 @@ const codeTaken = async (tx: Tx, code: string, id?: string) => {
   return zone !== undefined && zone.id !== id;
 };
 
-const list = reads(PERMISSIONS.b2bView)
+const list = reads(...ZONE_READERS)
   .route({ method: 'GET', summary: 'List distribution zones by code' })
   .input(
     z.object({ filter: FilterParam.optional(), search: z.string().trim().max(100).optional() }),
@@ -90,7 +100,7 @@ const list = reads(PERMISSIONS.b2bView)
     return { items };
   });
 
-const get = reads(PERMISSIONS.b2bView)
+const get = reads(...ZONE_READERS)
   .route({ method: 'GET', summary: 'Get one distribution zone' })
   .input(z.object({ id: z.string() }))
   .output(Zone)

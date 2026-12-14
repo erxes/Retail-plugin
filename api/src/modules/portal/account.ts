@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { creditMoves, orders } from '#/db/schema.ts';
+import { dayIn, LOCAL_ZONE } from '#/days.ts';
 import { standingOf } from '#/modules/credit/ledger.ts';
 import { customer, StoreId, storeOf } from './base.ts';
 
@@ -87,7 +88,7 @@ const account = customer
     method: 'GET',
     path: '/me/stores/{storeId}/account',
     summary:
-      'The store’s credit: its limit and days, what it owes, what of it is overdue, what it may still buy on credit, and its next payment',
+      'The store’s credit: its limit and days, what it owes, what of it is overdue, what it may still buy on credit, and its next payment: what falls due on the next due day',
   })
   .input(StoreId)
   .output(Account)
@@ -98,10 +99,13 @@ const account = customer
       const { balance, overdue } = await standingOf(tx, store.companyId, now);
       const invoices = invoicesOf(tx, store.companyId, now);
 
-      const [next] = await invoices
-        .rows(invoices.open)
-        .orderBy(...invoices.soonest)
-        .limit(1);
+      const open = await invoices.rows(invoices.open).orderBy(...invoices.soonest);
+      const nextDueAt = open[0]?.dueAt ?? null;
+      const nextDay = nextDueAt && dayIn(nextDueAt, LOCAL_ZONE);
+
+      const dueThatDay = open.filter(
+        (row) => row.dueAt && dayIn(row.dueAt, LOCAL_ZONE) === nextDay,
+      );
 
       return {
         creditLimit: store.creditLimit,
@@ -109,8 +113,10 @@ const account = customer
         balance,
         overdue,
         available: store.creditLimit - balance,
-        nextDueAt: next?.dueAt ?? null,
-        nextDueAmount: next ? next.amount - next.paidAmount : null,
+        nextDueAt,
+        nextDueAmount: nextDueAt
+          ? dueThatDay.reduce((sum, row) => sum + row.amount - row.paidAmount, 0)
+          : null,
       };
     }),
   );

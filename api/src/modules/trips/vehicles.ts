@@ -59,7 +59,13 @@ const checkHome = async (tx: Tx, branchId: string) => {
     throw new ORPCError('BAD_REQUEST', { message: 'A vehicle’s home is a warehouse or a store' });
 };
 
-const list = reads(PERMISSIONS.tripManage, PERMISSIONS.tripDrive, PERMISSIONS.b2bView)
+const list = reads(
+  PERMISSIONS.tripManage,
+  PERMISSIONS.tripDrive,
+  PERMISSIONS.orderAccept,
+  PERMISSIONS.pickWork,
+  PERMISSIONS.b2bView,
+)
   .route({ method: 'GET', summary: 'List delivery vehicles by plate, with their load capacity' })
   .input(z.object({ branchId: z.string().optional(), active: QueryBoolean.optional() }))
   .output(z.object({ items: z.array(Vehicle) }))

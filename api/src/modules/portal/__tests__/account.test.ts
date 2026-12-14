@@ -62,7 +62,7 @@ describe('a shop’s account', () => {
       balance: owed,
       overdue: late.total - 500_000,
       available: 50_000_000 - owed,
-      nextDueAmount: first.total,
+      nextDueAmount: first.total + second.total,
     });
     expect(account.nextDueAt).toEqual(firstDue);
     expect(late.deliveryDate).toBe('2026-01-05');
