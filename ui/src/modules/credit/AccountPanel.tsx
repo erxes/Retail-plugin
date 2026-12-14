@@ -114,16 +114,18 @@ const MoveLine = ({ move, onRemove }: { move: CreditMove; onRemove?: () => void 
 
   return (
     <li className="flex items-center gap-2 py-2">
-      <span className="min-w-0 flex-1 truncate">
-        {reasons[move.reason]}
-        {move.method && <span className="text-muted-foreground"> · {methods[move.method]}</span>}
-        {move.note && <span className="text-muted-foreground"> · {move.note}</span>}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">
+          {reasons[move.reason]}
+          {move.method && <span className="text-muted-foreground"> · {methods[move.method]}</span>}
+          {move.note && <span className="text-muted-foreground"> · {move.note}</span>}
+        </span>
+        <span className="text-muted-foreground">
+          {date(move.occurredAt)}
+          {move.dueAt && ` → ${date(move.dueAt)}`}
+        </span>
       </span>
-      <span className="text-muted-foreground">
-        {date(move.occurredAt)}
-        {move.dueAt && ` → ${date(move.dueAt)}`}
-      </span>
-      <span className="w-28 text-right font-medium tabular-nums">
+      <span className="w-28 shrink-0 text-right font-medium tabular-nums">
         {move.amount > 0 ? '+' : ''}
         {money(move.amount, CURRENCY)}
       </span>

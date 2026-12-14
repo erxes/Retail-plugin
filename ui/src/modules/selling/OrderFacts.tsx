@@ -151,9 +151,13 @@ export const PickingSection = ({ order }: { order: Order }) => {
         <PanelField
           key={list.id}
           icon={IconTruckDelivery}
-          label={<BranchesInline units={unitQueries} branchIds={[list.gateBranchId]} />}
+          label={
+            <span className="block min-w-0 truncate">
+              <BranchesInline units={unitQueries} branchIds={[list.gateBranchId]} />
+            </span>
+          }
         >
-          <span className="flex items-center gap-2 px-2 text-xs tabular-nums">
+          <span className="flex shrink-0 items-center gap-2 px-2 text-xs tabular-nums">
             <Badge variant={list.status === 'done' ? 'success' : 'secondary'}>
               {t(PICK_INFO[list.status].key, PICK_INFO[list.status].label)}
             </Badge>

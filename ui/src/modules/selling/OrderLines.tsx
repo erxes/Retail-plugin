@@ -149,20 +149,23 @@ export const OrderLinesView = ({ order }: { order: Order }) => {
       <ul className="flex flex-col divide-y text-xs">
         {order.lines.map((line) => (
           <li key={line.id} className="flex items-center gap-3 py-2">
-            <ProductsInline
-              productIds={[line.productId]}
-              productQueries={productQueries}
-              className="min-w-0 flex-1"
-            />
-            {line.requestedQuantity !== line.quantity && (
-              <span className="text-destructive tabular-nums">
-                {t('asked', { asked: line.requestedQuantity, defaultValue: 'Asked {{asked}}' })}
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <ProductsInline
+                productIds={[line.productId]}
+                productQueries={productQueries}
+                className="min-w-0"
+              />
+              <span className="text-muted-foreground tabular-nums">
+                {line.quantity} × {money(line.unitPrice, order.currency)}
+                {line.requestedQuantity !== line.quantity && (
+                  <span className="text-destructive">
+                    {' · '}
+                    {t('asked', { asked: line.requestedQuantity, defaultValue: 'Asked {{asked}}' })}
+                  </span>
+                )}
               </span>
-            )}
-            <span className="text-muted-foreground tabular-nums">
-              {line.quantity} × {money(line.unitPrice, order.currency)}
             </span>
-            <span className="w-28 text-right font-medium tabular-nums">
+            <span className="w-28 shrink-0 text-right font-medium tabular-nums">
               {money(line.amount, order.currency)}
             </span>
           </li>
