@@ -11,4 +11,4 @@ coverage/
 .DS_Store
 
 # dev/setup.sh
-dev/secrets/
+dev/secrets
