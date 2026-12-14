@@ -102,6 +102,8 @@ export const CATALOG: CatalogGroup[] = [
           { key: 'module-approvals', label: 'Store approvals', path: paths.approvals },
           { key: 'module-receivables', label: 'Receivables', path: paths.creditAccounts },
           { key: 'module-routing', label: 'Distribution zones', path: paths.zones },
+          { key: 'module-trips', label: 'Delivery trips, filled by zone', path: paths.trips },
+          { key: 'module-fleet', label: 'Vehicles and their capacity', path: paths.vehicles },
         ],
       },
       {
@@ -120,7 +122,10 @@ export const CATALOG: CatalogGroup[] = [
         label: 'E-commerce',
         icon: IconShoppingCart,
         phase: 2,
-        modules: [{ key: 'module-storefront', label: 'Storefront' }],
+        modules: [
+          { key: 'module-storefront', label: 'Storefront' },
+          { key: 'module-shop-orders', label: 'Shop app orders (portal)', path: paths.shopOrders },
+        ],
       },
       {
         key: 'plugin-returns',

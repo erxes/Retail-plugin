@@ -27,6 +27,7 @@ import { sellingRecordTypes } from '@/selling/records.tsx';
 import { placeRecordTypes } from '@/places/records.tsx';
 import { repRecordTypes } from '@/reps/records.tsx';
 import { returnRecordTypes } from '@/returns/records.tsx';
+import { tripRecordTypes } from '@/trips/records.tsx';
 import { registerTranslations } from '~/i18n/i18n.ts';
 import { PLUGIN } from '~/orpc.ts';
 
@@ -90,6 +91,7 @@ export const CONFIG: IUIConfig = {
     { path: 'settings/b2b', label: 'B2B settings', icon: IconSettings },
     { path: 'settings/loyalty', label: 'Loyalty points', icon: IconStar },
     { path: 'settings/ebarimt', label: 'eBarimt', icon: IconFileInvoice },
+    { path: 'settings/vehicles', label: 'Vehicles', icon: IconTruck },
   ],
   recordTypes: [
     ...contactRecordTypes,
@@ -99,6 +101,7 @@ export const CONFIG: IUIConfig = {
     ...creditRecordTypes,
     ...placeRecordTypes,
     ...repRecordTypes,
+    ...tripRecordTypes,
     {
       contentType: PRODUCT_TYPE,
       title: 'Product',

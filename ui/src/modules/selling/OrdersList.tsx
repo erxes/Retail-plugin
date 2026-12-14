@@ -186,7 +186,12 @@ export const OrdersList = ({
 }) => {
   const { t } = useTranslation('retail');
   const { open, openNew } = useOpenRecord();
-  const canAdd = useCan()(kind === 'transfer' ? PERMISSIONS.stockManage : PERMISSIONS.orderSell);
+  const can = useCan();
+
+  // A shop places its own orders in the portal; members add every other kind here.
+  const canAdd =
+    kind !== 'portal' && can(kind === 'transfer' ? PERMISSIONS.stockManage : PERMISSIONS.orderSell);
+
   const { data, isPending, error, hasNextPage, fetchNextPage } = useOrders(kind);
   const rows = data?.pages.flatMap((page) => page.items) ?? [];
 

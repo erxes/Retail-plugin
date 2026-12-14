@@ -136,9 +136,8 @@ const useCustomerModules = () => {
   ];
 };
 
-const useModules = () => {
+const useCatalogModules = () => {
   const { t } = useTranslation('retail');
-  const summary = useRetailSummary().data;
 
   return [
     {
@@ -157,6 +156,15 @@ const useModules = () => {
         { to: paths.companies, label: t('companies', 'Companies') },
       ],
     },
+  ];
+};
+
+const useModules = () => {
+  const { t } = useTranslation('retail');
+  const summary = useRetailSummary().data;
+
+  return [
+    ...useCatalogModules(),
     {
       icon: IconTruck,
       label: t('procurement', 'Procurement'),
@@ -194,6 +202,7 @@ const useModules = () => {
           count: summary?.heldOrders ?? undefined,
         },
         { to: paths.transfers, label: t('transfers', 'Transfers') },
+        { to: paths.trips, label: t('trips', 'Delivery trips') },
         { to: paths.places, label: t('places', 'Warehouses and stores') },
       ],
     },
@@ -204,6 +213,7 @@ const useModules = () => {
         { to: paths.pos, label: t('till', 'Till') },
         { to: paths.posOrders, label: t('pos-orders', 'POS orders') },
         { to: paths.repOrders, label: t('rep-orders', 'Sales rep orders') },
+        { to: paths.shopOrders, label: t('shop-orders', 'Shop orders') },
         {
           to: paths.returns,
           label: t('returns', 'Returns'),

@@ -119,6 +119,9 @@ describe('a delivery trip', () => {
     expect(moved.stops.map((stop) => stop.orderId)).toEqual([more.id, water.id, flour.id]);
 
     const dropped = await client.trips.removeOrder({ id: trip.id, orderId: water.id });
+    const waiting = await client.orders.list({ status: 'accepted', onTrip: false });
+
+    expect(waiting.items.map((order) => order.id)).toEqual([water.id]);
 
     expect(dropped.stops.map((stop) => [stop.position, stop.orderId])).toEqual([
       [1, more.id],

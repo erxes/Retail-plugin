@@ -1,5 +1,6 @@
 {
   "Accept": "Хянах",
+  "Add orders": "Захиалга нэмэх",
   "Adjust": "Тохируулах",
   "B2B settings": "B2B тохиргоо",
   "B2B store": "B2B дэлгүүр",
@@ -9,6 +10,7 @@
   "Customer": "Харилцагч",
   "Decision": "Шийдвэр",
   "Delivery": "Хүргэлт",
+  "Delivery trip": "Рейс",
   "Distribution zone": "Түгээлтийн бүс",
   "eBarimt": "eBarimt",
   "Gift voucher": "Бэлгийн ваучер",
@@ -25,5 +27,7 @@
   "Return": "Буцаалт",
   "Sales rep": "Худалдааны төлөөлөгч",
   "Stock document": "Нөөцийн баримт",
-  "Store visit": "Дэлгүүрийн айлчлал"
+  "Store visit": "Дэлгүүрийн айлчлал",
+  "Vehicle": "Машин",
+  "Vehicles": "Машинууд"
 }

@@ -2,7 +2,7 @@ import { QueryBoolean } from '@erxes/core-contract';
 import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { ORPCError } from '@orpc/server';
-import { and, asc, desc, eq, getTableColumns, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, isNotNull, isNull, not, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import {
@@ -18,7 +18,7 @@ import {
   products,
 } from '#/db/schema.ts';
 import { nextNumber, numberOrNoteMatch } from '#/modules/stock/numbers.ts';
-import { drivesOrder } from '#/modules/trips/stops.ts';
+import { drivesOrder, onOpenTrip } from '#/modules/trips/stops.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { deliveryOf, type OrderKind } from './delivery.ts';
@@ -103,6 +103,12 @@ const readyIs = (ready: boolean | undefined) => {
   return ready
     ? and(eq(orders.status, 'accepted'), isNotNull(orders.readyAt))
     : isNull(orders.readyAt);
+};
+
+const onTripIs = (onTrip: boolean | undefined) => {
+  if (onTrip === undefined) return undefined;
+
+  return onTrip ? onOpenTrip(orders.id) : not(onOpenTrip(orders.id));
 };
 
 export const orderWithLines = async (tx: Tx, id: string) => {
@@ -228,6 +234,7 @@ const list = reads(PERMISSIONS.orderView)
       branchId: z.string().optional(),
       companyId: z.string().optional(),
       ready: QueryBoolean.optional(),
+      onTrip: QueryBoolean.optional(),
       deliveryDate: Day.optional(),
       mine: QueryBoolean.optional(),
       search: z.string().trim().max(200).optional(),
@@ -250,6 +257,7 @@ const list = reads(PERMISSIONS.orderView)
           input.deliveryDate ? eq(orders.deliveryDate, input.deliveryDate) : undefined,
           input.mine ? eq(orders.createdBy, member.userId) : undefined,
           readyIs(input.ready),
+          onTripIs(input.onTrip),
           numberOrNoteMatch(orders.number, orders.note, input.search),
           compileFilter(FILTER_FIELDS, input.filter, { me: member.userId }),
         ),

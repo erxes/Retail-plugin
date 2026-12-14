@@ -87,6 +87,7 @@ export const SettingsNav = () => {
     { to: paths.settings, label: t('b2b-settings', 'B2B settings') },
     { to: paths.loyaltySettings, label: t('loyalty-points', 'Loyalty points') },
     { to: paths.ebarimtSettings, label: t('ebarimt', 'eBarimt') },
+    { to: paths.vehicles, label: t('vehicles', 'Vehicles') },
   ];
 
   return (

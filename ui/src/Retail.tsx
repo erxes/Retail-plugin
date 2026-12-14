@@ -38,6 +38,7 @@ import { PriceListsPage } from '@/selling/PriceListsPage.tsx';
 import { EbarimtSettingsPage } from '@/selling/EbarimtSettingsPage.tsx';
 import { ReceiptsPage } from '@/selling/ReceiptsPage.tsx';
 import { RepOrdersPage } from '@/selling/RepOrdersPage.tsx';
+import { ShopOrdersPage } from '@/selling/ShopOrdersPage.tsx';
 import { ORDER_TYPE, PRICE_LIST_TYPE } from '@/selling/useOrders.ts';
 import { MonthlyReportPage } from '@/reports/MonthlyReportPage.tsx';
 import { MovementReportPage } from '@/reports/MovementReportPage.tsx';
@@ -51,6 +52,10 @@ import { LotsPage } from '@/stock/LotsPage.tsx';
 import { ReservationsPage } from '@/stock/ReservationsPage.tsx';
 import { StockDocumentsPage } from '@/stock/StockDocumentsPage.tsx';
 import { STOCK_DOCUMENT_TYPE } from '@/stock/useStockDocuments.ts';
+import { TripsPage } from '@/trips/TripsPage.tsx';
+import { VehiclesPage } from '@/trips/VehiclesPage.tsx';
+import { TRIP_TYPE } from '@/trips/useTrips.ts';
+import { VEHICLE_TYPE } from '@/trips/useVehicles.ts';
 import { STORE_VISIT_TYPE } from '@/visits/useVisits.tsx';
 import { VisitsPage } from '@/visits/VisitsPage.tsx';
 import { paths } from '~/layout/paths.ts';
@@ -83,6 +88,8 @@ const RECORD_ROUTES = [
   { path: 'loyalty/voucher/:id', contentType: VOUCHER_TYPE, listPath: paths.vouchers },
   { path: 'stock/document/:id', contentType: STOCK_DOCUMENT_TYPE, listPath: paths.documents },
   { path: 'stock/place/:id', contentType: PLACE_TYPE, listPath: paths.places },
+  { path: 'stock/trip/:id', contentType: TRIP_TYPE, listPath: paths.trips },
+  { path: 'settings/vehicle/:id', contentType: VEHICLE_TYPE, listPath: paths.vehicles },
   { path: 'field/rep/:id', contentType: REP_TYPE, listPath: paths.reps },
   {
     path: 'procurement/order/:id',
@@ -124,6 +131,7 @@ export const Retail = () => {
         <Route path="contacts/companies" element={<CompaniesPage />} />
         <Route path="selling/pos" element={<PosPage />} />
         <Route path="selling/rep-orders" element={<RepOrdersPage />} />
+        <Route path="selling/shop-orders" element={<ShopOrdersPage />} />
         <Route path="selling/pos-orders" element={<PosOrdersPage />} />
         <Route path="selling/returns" element={<ReturnsPage />} />
         <Route path="selling/receipts" element={<ReceiptsPage />} />
@@ -135,6 +143,7 @@ export const Retail = () => {
         <Route path="stock/places" element={<PlacesPage />} />
         <Route path="stock/places/:branchId/products" element={<PlacementPage />} />
         <Route path="stock/transfers" element={<TransfersPage />} />
+        <Route path="stock/trips" element={<TripsPage />} />
         <Route path="stock/documents" element={<StockDocumentsPage />} />
         <Route path="stock/lots" element={<LotsPage />} />
         <Route path="stock/reservations" element={<ReservationsPage />} />
@@ -158,6 +167,7 @@ export const Retail = () => {
         <Route path="settings/b2b" element={<SettingsPage />} />
         <Route path="settings/loyalty" element={<LoyaltySettingsPage />} />
         <Route path="settings/ebarimt" element={<EbarimtSettingsPage />} />
+        <Route path="settings/vehicles" element={<VehiclesPage />} />
         {RECORD_ROUTES.map(({ path, contentType, listPath }) => (
           <Route
             key={path}
