@@ -149,6 +149,21 @@ describe('places', () => {
 
     await expect(balanceOf(client, water, drinks)).resolves.toMatchObject({ quantity: 110 });
 
+    const shop = await client.places.open({ kind: 'store', name: 'Танхим' });
+
+    await stockIn(client, shop.branchId, [{ productId: milk, quantity: 5, unitCost: 300_000 }]);
+
+    const moved = await client.stockDocuments.create({
+      kind: 'transfer',
+      branchId: shop.branchId,
+      toBranchId: warehouse.branchId,
+      lines: [{ productId: milk, quantity: 5 }],
+    });
+
+    await client.stockDocuments.post({ id: moved.id });
+    await expect(balanceOf(client, milk, cold)).resolves.toMatchObject({ quantity: 55 });
+    await expect(balanceOf(client, milk, shop.branchId)).resolves.toMatchObject({ quantity: 0 });
+
     const order = await client.orders.create({
       kind: 'rep',
       branchId: warehouse.branchId,
@@ -179,8 +194,8 @@ describe('places', () => {
       restockAt: null,
     });
     expect(row(milk)).toMatchObject({
-      onHand: 50,
-      free: 50,
+      onHand: 55,
+      free: 55,
       gateBranchId: cold,
       restockAt: new Date('2027-02-01T00:00:00Z'),
     });

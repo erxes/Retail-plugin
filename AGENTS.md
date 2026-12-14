@@ -2,35 +2,59 @@
 
 Жижиглэн худалдаа: бараа, нөөц, касс, үнэ, урамшуулал, анализ
 
-erxes Retail, first built for gem.mn (beverages), from the erxes Retail product strategy
-(Phase 1 MVP). Retail owns what Gem sells with, each module with its own tables and logic, as
-sales and core have theirs; branches stay core's units.
+erxes Retail, first built for gem.mn (beverages) and run by Өргил (a distributor with one big
+warehouse split into gates, store halls with tills, and delivery to shops), from the erxes Retail
+product strategy (Phase 1 MVP). Retail owns what they sell with, each module with its own tables and
+logic, as sales and core have theirs; branches stay core's units.
 
-- Products and categories (`api/src/modules/products`). erxes-ui's product pickers read them
-  through `ui/src/modules/products/productQueries.ts`.
+- Places (`api/src/modules/places`): a warehouse, a store or a gate, each a core branch with a row
+  in `retail_places`; a gate is a branch under its warehouse. `places.open` («Агуулах нээх») makes
+  the branch and its gates in core (`units:write`) or takes an existing branch. A product sits at
+  one gate per warehouse (`retail_product_places`). Stock lives at leaf places: a gate, a store, or
+  a warehouse's unplaced goods; a warehouse's stock is its own plus its gates' (`leaves.ts`). Goods
+  coming into a warehouse (a receipt, a transfer in, a return) land at each product's gate
+  (`planOf` in `post.ts`).
+- Products and categories (`api/src/modules/products`), with their weight, pieces in a box, main
+  supplier (a brand rep's scope) and alcohol. erxes-ui's product pickers read them through
+  `ui/src/modules/products/productQueries.ts`.
 - Customers and companies (`api/src/modules/contacts`): suppliers, stores and buyers. erxes-ui's
   contact pickers read them through `ui/src/modules/contacts/contactQueries.ts`. Purchase orders,
   reorder rules, store visits, B2B stores and orders check the company or customer exists.
 - Stock is retail's: stock documents (receipt, issue, transfer, write-off act, count) and the
   ledger of posted moves (`api/src/modules/stock`). Balances come from the ledger.
-- Orders (`api/src/modules/selling`): a till sale (`pos`) or a sales rep's order at a store
-  (`rep`). A draft holds its goods (`reservations.ts`); confirmed and paid take them;
-  returned and cancelled give them back. `syncOrder` (`sync.ts`) brings the stock and points an
-  order holds to what its status wants, through `settle` (`referenced.ts`): what the order has
-  taken so far, by its `referenceType` (`retail.pos_order`, `retail.rep_order`) and
-  `referenceId`, is brought to what it wants now. Running it twice changes nothing. `checkout`
-  rings up and pays a till sale in one step; the payments must come to the total.
+- Orders (`api/src/modules/selling`): a till's (`pos`), a rep's or the office's (`rep`), a shop's
+  own (`portal`), or a place asking a warehouse for goods (`transfer`, to `toBranchId`). `branchId`
+  is where the goods leave from. A draft holds its goods at their gates; `orders.accept` checks
+  free stock (409 `SHORTAGE`) and credit (400 `CREDIT_REFUSED`), cuts or drops lines and makes one
+  pick list per gate; once every list is done the order is ready (`readyAt`); shipped, its goods
+  leave at what was picked and a sale is billed: `paidAt`, the eBarimt receipt, the charge of its
+  total to the shop's credit (`credit`: due after the store's credit days; `cod`: due the delivery
+  day) and earned points; delivered, the cash taken pays the debt back and refused lines come back
+  as a received return; a transfer comes in at its destination. Cancelled and returned give back
+  what it held or took. `syncOrder` (`sync.ts`) brings the stock, points and credit an order has to
+  what its status wants, through `settle` (`referenced.ts`): what the order has taken so far, by
+  its `referenceType` (`retail.<kind>_order`) and `referenceId`, is brought to what it wants now.
+  Running it twice changes nothing. `checkout` rings up a till sale and delivers it in one step;
+  the payments must come to the total. A shop's delivery day is the next one its zone delivers,
+  ordering by 18:00 the day before (`delivery.ts`).
+- Pick lists (`api/src/modules/fulfilment`): a keeper works the lists of the gates they keep, a
+  manager every list; finishing with a short line cuts the order to what was picked, prices it
+  again and publishes `retail.order.cut` to the shop and the order's creator. `fulfilment.board`
+  feeds the warehouse app's board.
+- Reps (`api/src/modules/reps`): a member's rep row names the place their orders leave from, their
+  zones and, for a brand rep, the suppliers whose goods they sell; `catalog.list` keeps a brand
+  rep to those. `reps.today` and `reps.stores` feed the rep app; `me.get` says who is asking.
 - Prices (`prices.ts`): a line's unit price is the lowest of the product's shelf price and what
   active price lists give it in the branch now, from its quantity up. The VAT (10%) is inside the
-  total.
-- eBarimt (`api/src/modules/ebarimt`): with the setting on, a paid order gets its tax receipt from
-  the PosAPI of core's default eBarimt config; a received return replaces it with one for what the
-  buyer keeps, and a returned order takes it back. The order's transaction queues the receipt and
-  the `ebarimt.send` job; it goes out once that commits, and is recorded in core's register.
-- Loyalty (`api/src/modules/loyalty`): a paid order earns its customer a point per
-  `spendPerPoint` of its total and may spend points at `pointValue` each; the balance is the sum
-  of `retail_point_moves`. A coupon takes a percent or an amount off within its dates, minimum and
-  usage limit; a gift voucher pays once, up to its amount.
+  total. Every amount is in minor units, 1/100 MNT.
+- eBarimt (`api/src/modules/ebarimt`): with the setting on, a billed sale gets its tax receipt
+  from the PosAPI of core's default eBarimt config; a received return replaces it with one for what
+  the buyer keeps, and a returned order takes it back. The order's transaction queues the receipt
+  and the `ebarimt.send` job; it goes out once that commits, and is recorded in core's register.
+- Loyalty (`api/src/modules/loyalty`): a shipped sale earns its customer a point per
+  `spendPerPoint` of its total; an accepted one spends its points at `pointValue` each. The balance
+  is the sum of `retail_point_moves`. A coupon takes a percent or an amount off within its dates,
+  minimum and usage limit; a gift voucher pays once, up to its amount.
 - Goods may come in with a lot number and expiry date; goods leaving without one take the lots
   that expire first (`posting.ts`), and `stock.lots` lists what is left, the first to expire
   first.
@@ -39,10 +63,11 @@ sales and core have theirs; branches stay core's units.
   customs) shared by value, until all of it has arrived. Goods turned away at the door (damaged,
   expired, wrong item) count on the line with the reason and are never stocked; the order waits
   for them until it is closed with what arrived.
-- What is free is on hand less what draft orders hold.
+- What is free is on hand less what open orders (draft and accepted) hold.
 - Reorder rules (`api/src/modules/replenishment`) give a product a minimum and a maximum per
-  branch. Once what is free and on order falls below the minimum, `stockLevels.reorder` drafts
-  a purchase order per supplier and branch up to the maximum, at the average cost.
+  place. Once what is free and on order falls below the minimum, `stockLevels.reorder` drafts a
+  purchase order per supplier and place up to the maximum, at the average cost, or a transfer
+  from the place the rule gets its goods from.
 - Store visits (`api/src/modules/visits`) plan a merchandiser's visit to a store with a
   checklist: planned, checked in, ticked, done; or missed.
 - `dashboard.summary` (`api/src/modules/dashboard`) feeds the dashboard page and the sidebar's
@@ -52,10 +77,11 @@ sales and core have theirs; branches stay core's units.
   debt; `insights.dismiss` puts one away for a week. `insights.analytics` feeds the page's
   charts: 28 days of sales by day and hour, ABC classes and days of stock left. The dashboard
   is today's work; the insights page is the analysis.
-- `reports.sales` sums paid orders per day, branch, cashier and product for the sales report.
+- `reports.sales` sums billed sales (shipped, or paid at the till) per day, branch, seller and
+  product for the sales report.
 - `reports.movement` (`api/src/modules/reports`) gives each product's opening, received, out by
-  source (POS, rep orders, other), transfers, acts and closing for a period, from the ledger; the
-  page downloads it as a CSV Excel opens.
+  source (POS, delivered orders, other), transfers (transfer orders too), acts and closing for a
+  period, from the ledger; the page downloads it as a CSV Excel opens.
 - `ui/src/modules/home/catalog.ts` lists the strategy's 17 plugins in the order Gem works, the phase
   Gem puts each to work in, and which modules are built.
 
