@@ -36,11 +36,33 @@ logic, as sales and core have theirs; branches stay core's units.
   its `referenceType` (`retail.<kind>_order`) and `referenceId`, is brought to what it wants now.
   Running it twice changes nothing. `checkout` rings up a till sale and delivers it in one step;
   the payments must come to the total. A shop's delivery day is the next one its zone delivers,
-  ordering by 18:00 the day before (`delivery.ts`).
+  ordering by 18:00 the day before (`delivery.ts`). A line's `gateBranchId` is its pick list's
+  gate, else its product's, else the place itself. `orders.create` takes the app's `clientKey`:
+  sent again by the same member, it answers the order it made. Only a store licensed for alcohol
+  buys it (`totals.ts`).
+- Trips (`api/src/modules/trips`): a vehicle (plate, capacity, usual driver, home warehouse) makes
+  trips from a warehouse on a day; a trip's stops are accepted orders in route order, each order
+  on one trip. Its load is Σ quantity × the product's grams against the vehicle's capacity.
+  `trips.autofill` puts a day's orders on no trip into their zone's trip with the most room, the
+  zones and their orders biggest first, opening a trip on a free vehicle (the zone's own first).
+  Loading ships every stop through `shipOrder` and refuses (409 `NOT_READY`) while one is not
+  picked; a stop is delivered through `deliverOrder`, which stamps it; finishing waits for every
+  order on it to leave the road. Planning takes `lockTrips`. A counter pickup refuses an order on
+  a trip, a cancelled order leaves its planned trip, and a driver (`retail.trip.drive`) works and
+  reads only the trips and orders they drive. A zone names its usual vehicle (`vehicleId`).
+- The shop portal (`api/src/modules/portal`, `/portal/v1`): a customer signed in to a connected
+  portal reaches the stores their B2B access names, owner or staff alike (`base.ts`). A shop
+  orders from its zone's warehouse when that runs the shop portal, else, with no zone warehouse,
+  from the first place that does. It sees its catalog (in stock, low under 20 boxes or 20 pieces
+  without a pack, or out, by what is free), places `portal` drafts through the order code,
+  follows its orders onto their truck (`view.ts` names the branch and the driver through core,
+  the driver only with `users:read`), cancels its drafts, reads issued receipts, and its account
+  and invoices, what it pays going to the first due first.
 - Pick lists (`api/src/modules/fulfilment`): a keeper works the lists of the gates they keep, a
   manager every list; finishing with a short line cuts the order to what was picked, prices it
   again and publishes `retail.order.cut` to the shop and the order's creator. `fulfilment.board`
-  feeds the warehouse app's board.
+  feeds the warehouse app's board: orders per step (picking once a list started), gates, and
+  alerts for shortages, overdue debt and trips loaded past their vehicle.
 - Reps (`api/src/modules/reps`): a member's rep row names the place their orders leave from, their
   zones and, for a brand rep, the suppliers whose goods they sell; `catalog.list` keeps a brand
   rep to those. `reps.today` and `reps.stores` feed the rep app; `me.get` says who is asking.
