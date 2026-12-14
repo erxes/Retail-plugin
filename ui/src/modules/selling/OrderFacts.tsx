@@ -1,4 +1,4 @@
-import { memberQueries, unitQueries } from '@erxes/core-contract/client';
+import { unitQueries } from '@erxes/core-contract/client';
 import {
   IconBuildingStore,
   IconBuildingWarehouse,
@@ -11,18 +11,11 @@ import {
   IconUser,
   IconWallet,
 } from '@tabler/icons-react';
-import {
-  Badge,
-  BranchesInline,
-  MemberInline,
-  PanelField,
-  PanelSection,
-  useFormat,
-  useMoney,
-} from 'erxes-ui';
+import { Badge, BranchesInline, PanelField, PanelSection, useFormat, useMoney } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { BuyerFields } from '@/contacts/BuyerFields.tsx';
 import { OrderStatusBadge, PAYMENT_INFO } from './status.tsx';
+import { TakenBy } from './TakenBy.tsx';
 import { type Order, usePickLists } from './useOrders.ts';
 
 const Branch = ({ id }: { id: string }) => (
@@ -36,7 +29,7 @@ const Stamp = ({ at, by }: { at: Date | null; by?: string | null }) => {
 
   return (
     <span className="flex items-center gap-2 px-2 text-xs">
-      {by && <MemberInline memberId={by} members={memberQueries} />}
+      {by && <TakenBy id={by} />}
       {at && dateTime(at)}
     </span>
   );

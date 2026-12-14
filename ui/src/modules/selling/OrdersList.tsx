@@ -19,7 +19,6 @@ import {
   CustomersInline,
   Empty,
   ListFilter,
-  MemberInline,
   PageContainer,
   PageHeader,
   type RecordTableColumnDef,
@@ -43,6 +42,7 @@ import {
 } from '~/components/columns.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { OrderStatusCell, PAYMENT_INFO, PAYMENTS, STATUS_INFO } from './status.tsx';
+import { TakenBy } from './TakenBy.tsx';
 import {
   ORDER_STATUSES,
   ORDER_TYPE,
@@ -119,7 +119,7 @@ const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnD
     size: 180,
     cell: ({ row }) => (
       <RecordTableInlineCell>
-        <MemberInline memberId={row.original.createdBy} members={memberQueries} />
+        <TakenBy id={row.original.createdBy} />
       </RecordTableInlineCell>
     ),
   },
