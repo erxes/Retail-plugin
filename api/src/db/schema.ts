@@ -22,6 +22,7 @@ export const NUMBER_SERIES = [
   'portal_order',
   'transfer_order',
   'return',
+  'trip',
 ] as const;
 
 const DOCUMENT_NUMBER_INDEX = 'retail_stock_documents_org_number_key';
@@ -197,6 +198,7 @@ export {
 
 export {
   BILL_TYPES,
+  ORDER_CLIENT_KEY,
   ORDER_KINDS,
   ORDER_NUMBER_KEY,
   ORDER_KEPT,
@@ -264,6 +266,17 @@ export {
 export { PICK_LIST_GATE_KEY, PICK_STATUSES, pickLines, pickLists } from './fulfilment.ts';
 
 export { REP_USER_KEY, reps } from './reps.ts';
+
+export { VEHICLE_PLATE_KEY, vehicles } from './vehicles.ts';
+
+export {
+  TRIP_NUMBER_KEY,
+  TRIP_OPEN,
+  TRIP_STATUSES,
+  TRIP_STOP_ORDER_KEY,
+  tripStops,
+  trips,
+} from './trips.ts';
 
 export {
   PURCHASE_STATUSES,

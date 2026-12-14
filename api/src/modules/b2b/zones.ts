@@ -8,6 +8,7 @@ import type { Tx } from '#/db/client.ts';
 import { b2bStores, zones } from '#/db/schema.ts';
 import { reads, writes } from '#/orpc.ts';
 import { numberOrNoteMatch } from '#/modules/stock/numbers.ts';
+import { vehicleOf } from '#/modules/trips/vehicles.ts';
 
 const { orgId: _orgId, ...columns } = getTableColumns(zones);
 
@@ -24,6 +25,7 @@ const withStores = {
 
 const FILTER_FIELDS = {
   'subject.branchId': { type: 'select', expr: zones.branchId },
+  'subject.vehicleId': { type: 'select', expr: zones.vehicleId },
   'subject.managerId': { type: 'member', expr: zones.managerId },
   'subject.driverId': { type: 'member', expr: zones.driverId },
 } satisfies FilterFields;
@@ -38,8 +40,7 @@ const ZoneFields = z.object({
   code: z.string().trim().min(1).max(40),
   name: z.string().trim().min(1).max(200),
   branchId: OptionalId,
-  vehicle: z.string().trim().max(200).default(''),
-  plate: z.string().trim().max(40).default(''),
+  vehicleId: OptionalId,
   managerId: OptionalId,
   driverId: OptionalId,
   deliveryDays: z
@@ -97,13 +98,16 @@ const get = reads(PERMISSIONS.b2bView)
 
 const create = writes(PERMISSIONS.b2bManage)
   .route({
-    summary: 'Add a distribution zone, with the weekdays it gets deliveries (1 Monday … 7 Sunday)',
+    summary:
+      'Add a distribution zone, with its usual vehicle and the weekdays it gets deliveries (1 Monday … 7 Sunday)',
   })
   .errors(zoneErrors)
   .input(ZoneFields)
   .output(Zone)
   .handler(async ({ input, context: { tx, member }, errors }) => {
     if (await codeTaken(tx, input.code)) throw errors.CODE_TAKEN();
+
+    if (input.vehicleId) await vehicleOf(tx, input.vehicleId);
 
     const [created] = await tx
       .insert(zones)
@@ -124,6 +128,8 @@ const update = writes(PERMISSIONS.b2bManage)
     await zoneOf(tx, id);
 
     if (await codeTaken(tx, fields.code, id)) throw errors.CODE_TAKEN();
+
+    if (fields.vehicleId) await vehicleOf(tx, fields.vehicleId);
 
     await tx.update(zones).set(fields).where(eq(zones.id, id));
 

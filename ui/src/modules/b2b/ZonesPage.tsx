@@ -4,7 +4,6 @@ import {
   IconBuildingWarehouse,
   IconCalendarEvent,
   IconHash,
-  IconLicense,
   IconMap2,
   IconPlus,
   IconSteeringWheel,
@@ -40,6 +39,7 @@ import {
   useEditAction,
 } from '~/components/columns.tsx';
 import { CursorTable } from '~/components/CursorTable.tsx';
+import { useVehicle, vehicleLabel } from '@/trips/useVehicles.ts';
 import { useCan } from '~/components/useCan.ts';
 import { useWeekdayNames, type Zone, ZONE_TYPE, useZones } from './useB2b.tsx';
 import { useB2bSteps } from './useB2bSteps.ts';
@@ -73,6 +73,12 @@ const ZoneMenu = ({ row }: { row: Zone }) => {
 };
 
 const DaysCell = ({ days }: { days: number[] }) => <TextCell>{useWeekdayNames()(days)}</TextCell>;
+
+const VehicleCell = ({ id }: { id: string | null }) => {
+  const vehicle = useVehicle(id ?? '').data;
+
+  return <TextCell>{vehicle ? vehicleLabel(vehicle) : ''}</TextCell>;
+};
 
 const MemberCell = ({ id }: { id: string | null }) => (
   <RecordTableInlineCell>
@@ -123,14 +129,8 @@ const columnsOf = (t: Translate, open: (zone: Zone) => void): RecordTableColumnD
   {
     id: 'vehicle',
     header: head(IconTruck, t('vehicle', 'Vehicle')),
-    size: 140,
-    cell: ({ row }) => <TextCell>{row.original.vehicle}</TextCell>,
-  },
-  {
-    id: 'plate',
-    header: head(IconLicense, t('plate', 'Plate')),
-    size: 110,
-    cell: ({ row }) => <TextCell muted>{row.original.plate}</TextCell>,
+    size: 200,
+    cell: ({ row }) => <VehicleCell id={row.original.vehicleId} />,
   },
   {
     id: 'managerId',
@@ -209,7 +209,7 @@ export const ZonesPage = () => {
               <Empty.Description>
                 {t(
                   'zones-empty-hint',
-                  'Add the zones Gem delivers to, each with its warehouse, truck and driver.',
+                  'Add the zones Gem delivers to, each with its warehouse, usual vehicle and driver.',
                 )}
               </Empty.Description>
             </Empty.Header>

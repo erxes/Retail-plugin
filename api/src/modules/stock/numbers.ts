@@ -18,6 +18,7 @@ const PREFIX: Record<Series, string> = {
   portal_order: 'ДЗ',
   transfer_order: 'ШЗ',
   return: 'БЦ',
+  trip: 'РС',
 };
 
 const LOOKALIKES: Record<string, string> = {

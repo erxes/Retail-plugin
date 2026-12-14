@@ -1,6 +1,8 @@
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { ORPCError } from '@orpc/server';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
+import { b2bStores, products } from '#/db/schema.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { activeCompanyOf } from '#/modules/contacts/companies.ts';
 import { activeCustomerOf } from '#/modules/contacts/customers.ts';
@@ -40,6 +42,32 @@ const pricedLines = async (tx: Tx, kind: OrderKind, input: OrderFields) => {
   });
 };
 
+/** Only a store licensed for alcohol buys it. */
+const checkAlcohol = async (tx: Tx, companyId: string, input: OrderFields) => {
+  const [store] = await tx
+    .select({ alcoholLicensed: b2bStores.alcoholLicensed })
+    .from(b2bStores)
+    .where(eq(b2bStores.companyId, companyId));
+
+  if (!store || store.alcoholLicensed) return;
+
+  const [alcohol] = await tx
+    .select({ name: products.name })
+    .from(products)
+    .where(
+      and(
+        inArray(
+          products.id,
+          input.lines.map((line) => line.productId),
+        ),
+        eq(products.alcohol, true),
+      ),
+    )
+    .limit(1);
+
+  if (alcohol) throw invalid(`${alcohol.name} is alcohol: only a licensed store buys it`);
+};
+
 const checkBuyer = async (tx: Tx, input: OrderFields) => {
   if (input.customerId) await activeCustomerOf(tx, input.customerId);
 
@@ -47,6 +75,8 @@ const checkBuyer = async (tx: Tx, input: OrderFields) => {
 
   if (input.billType === 'company' && !company?.registerNumber)
     throw invalid('A company bill needs a company with a register number');
+
+  if (input.companyId) await checkAlcohol(tx, input.companyId, input);
 };
 
 export const totalsOf = async (

@@ -21,8 +21,6 @@ import { PERMISSIONS } from '#/permissions.ts';
 
 type Order = Awaited<ReturnType<typeof orderWithLines>>;
 
-type Line = Order['lines'][number];
-
 const { orgId: _orgId, ...listColumns } = getTableColumns(pickLists);
 
 const linesCount = (where: string) =>
@@ -108,15 +106,10 @@ export const pickListWithLines = async (tx: Tx, id: string) => {
 };
 
 /** One pick list per gate the order's goods are at, each with its lines. */
-export const makePickLists = async (
-  tx: Tx,
-  orgId: string,
-  order: Order,
-  leafOf: (line: Line) => string,
-) => {
+export const makePickLists = async (tx: Tx, orgId: string, order: Order) => {
   const byGate = Map.groupBy(
     order.lines.filter((line) => line.quantity > 0),
-    leafOf,
+    (line) => line.gateBranchId,
   );
 
   const made = await tx

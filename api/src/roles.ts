@@ -163,13 +163,8 @@ export const PERMISSION_SETS = [
   {
     key: 'driver',
     label: 'Driver',
-    description: 'Drives their trips, delivers orders and takes the cash',
-    permissions: [
-      PERMISSIONS.productView,
-      PERMISSIONS.contactView,
-      PERMISSIONS.orderView,
-      PERMISSIONS.tripDrive,
-    ],
+    description: 'Drives their trips: sees the orders on them, delivers them and takes the cash',
+    permissions: [PERMISSIONS.productView, PERMISSIONS.contactView, PERMISSIONS.tripDrive],
   },
   {
     key: 'sales_manager',

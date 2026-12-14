@@ -10,10 +10,13 @@ import {
   products,
   stockMoves,
   stockReservations,
+  TRIP_OPEN,
+  trips,
 } from '#/db/schema.ts';
 import { standingExprs } from '#/modules/credit/ledger.ts';
 import { inPlace } from '#/modules/places/leaves.ts';
 import { named, placeOf, placesUnder } from '#/modules/places/places.ts';
+import { tripRows } from '#/modules/trips/rows.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -29,6 +32,7 @@ const Alert = z.object({
 const Board = z.object({
   draft: z.number(),
   accepted: z.number(),
+  picking: z.number(),
   ready: z.number(),
   shipped: z.number(),
   delivered: z.number(),
@@ -42,11 +46,14 @@ type Alert = z.infer<typeof Alert>;
 
 const counted = (where: string) => sql`count(*) filter (where ${sql.raw(where)})`.mapWith(Number);
 
+const STARTED = `exists (select 1 from retail_pick_lists list where list.order_id = retail_orders.id and list.status <> 'open')`;
+
 const countsOf = async (tx: Tx, branchId: string, date: string) => {
   const [row] = await tx
     .select({
       draft: counted(`status = 'draft'`),
-      accepted: counted(`status = 'accepted' and ready_at is null`),
+      accepted: counted(`status = 'accepted' and ready_at is null and not ${STARTED}`),
+      picking: counted(`status = 'accepted' and ready_at is null and ${STARTED}`),
       ready: counted(`status = 'accepted' and ready_at is not null`),
       shipped: counted(`status = 'shipped'`),
       delivered:
@@ -57,7 +64,7 @@ const countsOf = async (tx: Tx, branchId: string, date: string) => {
     .from(orders)
     .where(eq(orders.branchId, branchId));
 
-  return row ?? { draft: 0, accepted: 0, ready: 0, shipped: 0, delivered: 0 };
+  return row ?? { draft: 0, accepted: 0, picking: 0, ready: 0, shipped: 0, delivered: 0 };
 };
 
 const gatesOf = async (tx: Tx, orgId: string, branchId: string) => {
@@ -171,11 +178,36 @@ const overdue = async (tx: Tx, branchId: string): Promise<Alert[]> => {
   }));
 };
 
+const GRAMS_PER_KG = 1000;
+
+const kilograms = (grams: number) => Math.round(grams / GRAMS_PER_KG).toLocaleString('en-US');
+
+/** The day's open trips loaded past their vehicle's capacity. */
+const overloads = async (tx: Tx, branchId: string, date: string): Promise<Alert[]> =>
+  (
+    await tripRows(tx).where(
+      and(
+        eq(trips.branchId, branchId),
+        eq(trips.date, date),
+        inArray(trips.status, [...TRIP_OPEN]),
+      ),
+    )
+  )
+    .filter((trip) => trip.loadGrams > trip.capacityKg * GRAMS_PER_KG)
+    .map((trip) => ({
+      kind: 'overload' as const,
+      orderId: null,
+      tripId: trip.id,
+      companyId: null,
+      title: trip.plate,
+      detail: `${kilograms(trip.loadGrams)} / ${trip.capacityKg.toLocaleString('en-US')} kg`,
+    }));
+
 const board = reads(PERMISSIONS.orderAccept, PERMISSIONS.orderView)
   .route({
     method: 'GET',
     summary:
-      'A warehouse’s board: orders per step (delivered on the day), pick lists per gate and what needs a look',
+      'A warehouse’s board: orders per step (delivered on the day), pick lists per gate and what needs a look: shortages, overdue debt and trips loaded past their vehicle',
   })
   .input(z.object({ branchId: z.string(), date: z.iso.date().optional() }))
   .output(Board)
@@ -185,7 +217,11 @@ const board = reads(PERMISSIONS.orderAccept, PERMISSIONS.orderView)
     return {
       ...(await countsOf(tx, input.branchId, date)),
       gates: await gatesOf(tx, member.orgId, input.branchId),
-      alerts: [...(await shortages(tx, input.branchId)), ...(await overdue(tx, input.branchId))],
+      alerts: [
+        ...(await shortages(tx, input.branchId)),
+        ...(await overdue(tx, input.branchId)),
+        ...(await overloads(tx, input.branchId, date)),
+      ],
     };
   });
 

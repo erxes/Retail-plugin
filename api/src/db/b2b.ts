@@ -1,5 +1,6 @@
 import { bigint, boolean, index, integer, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { id, table } from './table.ts';
+import { vehicles } from './vehicles.ts';
 
 export const ZONE_CODE_KEY = 'retail_zones_org_code_key';
 
@@ -11,8 +12,7 @@ export const zones = table(
     code: text().notNull(),
     name: text().notNull(),
     branchId: text(),
-    vehicle: text().notNull().default(''),
-    plate: text().notNull().default(''),
+    vehicleId: text().references(() => vehicles.id, { onDelete: 'set null' }),
     managerId: text(),
     driverId: text(),
     deliveryDays: integer().array().notNull().default([]),

@@ -13,8 +13,6 @@ describe('distribution zones', () => {
     const zone = await manager.zones.create({
       code: 'СБД-1',
       name: 'Сүхбаатар 1-р бүс',
-      vehicle: 'Porter',
-      plate: '1234 УБА',
       driverId: 'user-driver',
     });
 
@@ -22,6 +20,9 @@ describe('distribution zones', () => {
     await expect(manager.zones.create({ code: 'СБД-1', name: 'Again' })).rejects.toMatchObject({
       code: 'CODE_TAKEN',
     });
+    await expect(
+      manager.zones.create({ code: 'СБД-9', name: 'No truck', vehicleId: 'no-such-vehicle' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
     const other = await manager.zones.create({ code: 'ХУД-2', name: 'Хан-Уул 2' });
 

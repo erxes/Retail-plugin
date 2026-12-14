@@ -76,12 +76,12 @@ export const PERMISSION_LIST = [
   { action: PERMISSIONS.pickWork, label: 'Pick orders at the gates they keep', group: 'Warehouse' },
   {
     action: PERMISSIONS.tripManage,
-    label: 'Plan delivery trips and load them',
+    label: 'Keep the delivery vehicles, plan trips and load them',
     group: 'Warehouse',
   },
   {
     action: PERMISSIONS.tripDrive,
-    label: 'Drive delivery trips: deliver orders and take their cash',
+    label: 'Drive delivery trips: see their orders, deliver them and take their cash',
     group: 'Warehouse',
   },
   {

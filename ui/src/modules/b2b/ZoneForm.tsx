@@ -3,7 +3,6 @@ import {
   IconBuildingWarehouse,
   IconCalendarEvent,
   IconHash,
-  IconLicense,
   IconMap2,
   IconSteeringWheel,
   IconTruck,
@@ -18,6 +17,7 @@ import {
   SelectMember,
   ToggleGroup,
 } from 'erxes-ui';
+import { VehicleSelect } from '@/trips/VehicleSelect.tsx';
 import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -29,8 +29,7 @@ interface ZoneValues {
   code: string;
   name: string;
   branchId: string;
-  vehicle: string;
-  plate: string;
+  vehicleId: string;
   managerId: string;
   driverId: string;
   deliveryDays: string[];
@@ -142,20 +141,25 @@ const DeliveryRows = ({ control }: { control: Control<ZoneValues> }) => {
           </PanelFormRow>
         )}
       />
-      <PanelFormRow label={t('vehicle', 'Vehicle')} icon={IconTruck} htmlFor="zone-vehicle">
-        <Controller
-          control={control}
-          name="vehicle"
-          render={({ field }) => <Input id="zone-vehicle" {...field} />}
-        />
-      </PanelFormRow>
-      <PanelFormRow label={t('plate', 'Plate')} icon={IconLicense} htmlFor="zone-plate">
-        <Controller
-          control={control}
-          name="plate"
-          render={({ field }) => <Input id="zone-plate" {...field} />}
-        />
-      </PanelFormRow>
+      <Controller
+        control={control}
+        name="vehicleId"
+        render={({ field }) => (
+          <PanelFormRow
+            label={t('vehicle', 'Vehicle')}
+            icon={IconTruck}
+            htmlFor="zone-vehicle"
+            hint={t('zone-vehicle-hint', 'Its usual vehicle: filling trips by zone takes it first')}
+          >
+            <VehicleSelect
+              id="zone-vehicle"
+              value={field.value}
+              onChange={field.onChange}
+              empty={t('no-vehicle', 'None')}
+            />
+          </PanelFormRow>
+        )}
+      />
       {member('managerId', t('zone-manager', 'Manager'), IconUserStar)}
       {member('driverId', t('driver', 'Driver'), IconSteeringWheel)}
     </>
@@ -181,8 +185,7 @@ export const ZoneForm = ({
       code: zone?.code ?? '',
       name: zone?.name ?? '',
       branchId: zone?.branchId ?? '',
-      vehicle: zone?.vehicle ?? '',
-      plate: zone?.plate ?? '',
+      vehicleId: zone?.vehicleId ?? '',
       managerId: zone?.managerId ?? '',
       driverId: zone?.driverId ?? '',
       deliveryDays: (zone?.deliveryDays ?? []).map(String),
@@ -198,18 +201,21 @@ export const ZoneForm = ({
   const update = useMutation(orpc.zones.update.mutationOptions({ onSuccess }));
   const { error, isPending } = zone ? update : create;
 
-  const save = form.handleSubmit(({ branchId, managerId, driverId, deliveryDays, ...values }) => {
-    const fields = {
-      ...values,
-      deliveryDays: deliveryDays.map(Number),
-      branchId: branchId || null,
-      managerId: managerId || null,
-      driverId: driverId || null,
-    };
+  const save = form.handleSubmit(
+    ({ branchId, vehicleId, managerId, driverId, deliveryDays, ...values }) => {
+      const fields = {
+        ...values,
+        deliveryDays: deliveryDays.map(Number),
+        branchId: branchId || null,
+        vehicleId: vehicleId || null,
+        managerId: managerId || null,
+        driverId: driverId || null,
+      };
 
-    if (zone) update.mutate({ id: zone.id, ...fields });
-    else create.mutate(fields);
-  });
+      if (zone) update.mutate({ id: zone.id, ...fields });
+      else create.mutate(fields);
+    },
+  );
 
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>

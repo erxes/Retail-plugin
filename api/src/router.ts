@@ -40,6 +40,11 @@ import { receiptProcedures } from '#/modules/ebarimt/receipts.ts';
 import { returnProcedures } from '#/modules/returns/returns.ts';
 import { returnStepProcedures } from '#/modules/returns/steps.ts';
 import { reorderProcedures } from '#/modules/replenishment/reorder.ts';
+import { autofillProcedures } from '#/modules/trips/autofill.ts';
+import { planProcedures } from '#/modules/trips/plan.ts';
+import { runProcedures } from '#/modules/trips/run.ts';
+import { tripProcedures } from '#/modules/trips/trips.ts';
+import { vehicleProcedures } from '#/modules/trips/vehicles.ts';
 import { balanceProcedures } from '#/modules/stock/balances.ts';
 import { documentProcedures } from '#/modules/stock/documents.ts';
 import { postProcedures } from '#/modules/stock/post.ts';
@@ -55,6 +60,8 @@ export const router = {
   reps: { ...repProcedures, ...repDayProcedures },
   fulfilment: boardProcedures,
   pickLists: { ...pickListProcedures, ...pickingProcedures },
+  vehicles: vehicleProcedures,
+  trips: { ...tripProcedures, ...planProcedures, ...autofillProcedures, ...runProcedures },
   products: productProcedures,
   productCategories: categoryProcedures,
   customers: customerProcedures,

@@ -63,3 +63,72 @@ export const pickAll = async (
     await client.pickLists.finish({ id: list.id, packages: 1 });
   }, Promise.resolve());
 };
+
+/**
+ * Мөрөн агуулах with one gate and weighed goods in stock: water at 6 kg a pack of 12, flour at
+ * 25 kg a sack.
+ */
+export const depot = async (client: Client) => {
+  const warehouse = await client.places.open({
+    kind: 'warehouse',
+    name: 'Мөрөн агуулах',
+    gates: [{ name: 'Хүнс' }],
+  });
+
+  const [gate = ''] = warehouse.gates.map((one) => one.branchId);
+
+  const water = await client.products.create({
+    code: 'water',
+    name: 'Цэвэр ус 0.5л',
+    price: 78_000,
+    packSize: 12,
+    weightGrams: 500,
+  });
+
+  const flour = await client.products.create({
+    code: 'flour',
+    name: 'Гурил 25кг',
+    price: 4_500_000,
+    weightGrams: 25_000,
+  });
+
+  await client.productPlaces.set({
+    warehouseBranchId: warehouse.branchId,
+    gateBranchId: gate,
+    productIds: [water.id, flour.id],
+  });
+  await stockIn(client, warehouse.branchId, [
+    { productId: water.id, quantity: 1200, unitCost: 50_000 },
+    { productId: flour.id, quantity: 100, unitCost: 3_000_000 },
+  ]);
+
+  return { branchId: warehouse.branchId, gate, water: water.id, flour: flour.id };
+};
+
+export type Depot = Awaited<ReturnType<typeof depot>>;
+
+/** A shop's order for a day, accepted and, unless `ready` is false, picked in full. */
+export const acceptedOrder = async (
+  client: Client,
+  at: Depot,
+  order: { companyId: string; lines: { productId: string; quantity: number }[] },
+  {
+    date = '2027-03-10',
+    ready = true,
+    payment = 'cod',
+  }: { date?: string; ready?: boolean; payment?: 'cod' | 'credit' } = {},
+) => {
+  const draft = await client.orders.create({
+    kind: 'rep',
+    branchId: at.branchId,
+    deliveryDate: date,
+    payment,
+    ...order,
+  });
+
+  await client.orders.accept({ id: draft.id });
+
+  if (ready) await pickAll(client, draft.id);
+
+  return draft;
+};

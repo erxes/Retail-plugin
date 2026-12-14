@@ -6,6 +6,7 @@ import type { Tx } from '#/db/client.ts';
 import { orders, pickLists, returns } from '#/db/schema.ts';
 import { type AfterCommit, receiptForPaid, receiptsBack } from '#/modules/ebarimt/orders.ts';
 import { voucherPayment } from '#/modules/loyalty/vouchers.ts';
+import { leavePlannedTrip } from '#/modules/trips/stops.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { createDraft, lockedOrder, orderErrors, orderWithLines } from './orders.ts';
@@ -152,7 +153,7 @@ const returnOrder = writes(PERMISSIONS.orderReturn)
 const cancel = writes(PERMISSIONS.orderSell, PERMISSIONS.orderAccept, PERMISSIONS.orderReturn)
   .route({
     summary:
-      'Cancel a draft or accepted order: what it held is free again and its pick lists go. Its creator cancels a draft; a manager any',
+      'Cancel a draft or accepted order: what it held is free again, its pick lists go and it leaves its planned trip. Its creator cancels a draft; a manager any',
   })
   .errors(orderErrors)
   .input(z.object({ id: z.string() }))
@@ -170,6 +171,7 @@ const cancel = writes(PERMISSIONS.orderSell, PERMISSIONS.orderAccept, PERMISSION
       });
 
     await tx.delete(pickLists).where(eq(pickLists.orderId, input.id));
+    await leavePlannedTrip(tx, input.id);
 
     return moveTo(tx, member.orgId, { id: input.id, from: status }, 'cancelled', {
       closedAt: new Date(),

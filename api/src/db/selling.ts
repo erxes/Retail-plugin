@@ -43,6 +43,9 @@ const quantity = () => numeric({ precision: 18, scale: 3, mode: 'number' });
 
 export const ORDER_NUMBER_KEY = 'retail_orders_org_number_key';
 
+/** An app's own id for an order it sends, so sending it again makes no second order. */
+export const ORDER_CLIENT_KEY = 'retail_orders_org_creator_client_key';
+
 export const orders = table(
   'orders',
   {
@@ -74,6 +77,7 @@ export const orders = table(
     deliveryDate: date({ mode: 'string' }),
     payment: text({ enum: PAYMENTS }),
     note: text().notNull().default(''),
+    clientKey: text(),
     createdBy: text().notNull(),
     // Retired: the flow has no confirm step any more; kept in the table, read by nothing.
     confirmedAt: timestamp({ withTimezone: true }),
@@ -93,6 +97,7 @@ export const orders = table(
   (t) => [
     index('retail_orders_org_created_idx').on(t.orgId, t.createdAt.desc(), t.id.desc()),
     uniqueIndex(ORDER_NUMBER_KEY).on(t.orgId, t.number),
+    uniqueIndex(ORDER_CLIENT_KEY).on(t.orgId, t.createdBy, t.clientKey),
     index('retail_orders_org_paid_idx').on(t.orgId, t.paidAt),
     index('retail_orders_org_customer_idx').on(t.orgId, t.customerId),
     index('retail_orders_org_company_idx').on(t.orgId, t.companyId),

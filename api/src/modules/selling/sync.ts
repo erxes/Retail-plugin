@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { ORPCError } from '@orpc/server';
 import type { Tx } from '#/db/client.ts';
-import { coupons, ORDER_KEPT, ORDER_SHIPPED, pickLines, pickLists } from '#/db/schema.ts';
+import { coupons, ORDER_KEPT, ORDER_SHIPPED } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
 import { settleCredit } from '#/modules/credit/ledger.ts';
 import { couponDiscount } from '#/modules/loyalty/coupons.ts';
@@ -42,25 +42,6 @@ const among = (statuses: readonly Status[], status: Status | undefined) =>
 const holds = (status: Status) => status === 'draft' || status === 'accepted';
 
 const shipped = (status: Status) => among(ORDER_SHIPPED, status);
-
-/** Where each line's goods are: its pick list's gate, else where the product sits now. */
-export const lineLeaves = async (tx: Tx, order: Order) => {
-  const picked = await tx
-    .select({ orderLineId: pickLines.orderLineId, gateBranchId: pickLists.gateBranchId })
-    .from(pickLines)
-    .innerJoin(pickLists, eq(pickLists.id, pickLines.pickListId))
-    .where(eq(pickLists.orderId, order.id));
-
-  const gates = new Map(picked.map((row) => [row.orderLineId, row.gateBranchId]));
-
-  const leafOf = await leavesOf(
-    tx,
-    order.branchId,
-    order.lines.map((line) => line.productId),
-  );
-
-  return (line: Line) => gates.get(line.id) ?? leafOf(line.productId);
-};
 
 const goodsOf = (lines: Line[], leafOf: (line: Line) => string, sign = 1): Wanted[] =>
   [
@@ -116,7 +97,7 @@ const checkCoupon = async (tx: Tx, order: Order, from: Status | undefined) => {
 export const syncOrder = async (tx: Tx, orgId: string, order: Order, from?: Status) => {
   const reference = referenceOf(order);
   const note = `${NOTES[order.kind]} ${order.number}`;
-  const goods = goodsOf(order.lines, await lineLeaves(tx, order));
+  const goods = goodsOf(order.lines, (line) => line.gateBranchId);
 
   await checkCoupon(tx, order, from);
   await lockLedger(tx, orgId);

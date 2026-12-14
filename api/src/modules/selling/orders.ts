@@ -2,11 +2,23 @@ import { QueryBoolean } from '@erxes/core-contract';
 import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { ORPCError } from '@orpc/server';
-import { and, asc, desc, eq, getTableColumns, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { coupons, ORDER_KINDS, ORDER_STATUSES, orderLines, orders } from '#/db/schema.ts';
+import {
+  companies,
+  coupons,
+  ORDER_KINDS,
+  ORDER_STATUSES,
+  orderLines,
+  orders,
+  pickLines,
+  pickLists,
+  productPlaces,
+  products,
+} from '#/db/schema.ts';
 import { nextNumber, numberOrNoteMatch } from '#/modules/stock/numbers.ts';
+import { drivesOrder } from '#/modules/trips/stops.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { deliveryOf, type OrderKind } from './delivery.ts';
@@ -17,6 +29,35 @@ import { totalsOf } from './totals.ts';
 const { orgId: _orgId, confirmedAt: _retired, ...columns } = getTableColumns(orders);
 
 const { orgId: _lineOrg, orderId: _orderId, ...lineColumns } = getTableColumns(orderLines);
+
+const orderRows = (tx: Tx) =>
+  tx
+    .select({ ...columns, companyName: companies.primaryName })
+    .from(orders)
+    .leftJoin(companies, eq(companies.id, orders.companyId));
+
+/** Where a line's goods leave from: its pick list's gate, else its product's, else the place. */
+const lineGate = (branchId: string) =>
+  sql<string>`coalesce(
+    (select ${pickLists.gateBranchId} from ${pickLines} join ${pickLists} on ${pickLists.id} = ${pickLines.pickListId} where ${pickLines.orderLineId} = ${orderLines.id} limit 1),
+    (select ${productPlaces.gateBranchId} from ${productPlaces} where ${productPlaces.warehouseBranchId} = ${branchId} and ${productPlaces.productId} = ${orderLines.productId}),
+    ${branchId})`;
+
+const linesOf = (tx: Tx, order: { id: string; branchId: string }) =>
+  tx
+    .select({
+      ...lineColumns,
+      gateBranchId: lineGate(order.branchId),
+      code: products.code,
+      name: products.name,
+      unit: products.unit,
+      packSize: products.packSize,
+      weightGrams: products.weightGrams,
+    })
+    .from(orderLines)
+    .innerJoin(products, eq(products.id, orderLines.productId))
+    .where(eq(orderLines.orderId, order.id))
+    .orderBy(asc(orderLines.position));
 
 const FILTER_FIELDS = {
   'subject.status': { type: 'select', expr: orders.status },
@@ -65,15 +106,11 @@ const readyIs = (ready: boolean | undefined) => {
 };
 
 export const orderWithLines = async (tx: Tx, id: string) => {
-  const [order] = await tx.select(columns).from(orders).where(eq(orders.id, id));
+  const [order] = await orderRows(tx).where(eq(orders.id, id));
 
   if (!order) throw notFound();
 
-  const lines = await tx
-    .select(lineColumns)
-    .from(orderLines)
-    .where(eq(orderLines.orderId, id))
-    .orderBy(asc(orderLines.position));
+  const lines = await linesOf(tx, order);
 
   const [coupon] = order.couponId
     ? await tx.select({ code: coupons.code }).from(coupons).where(eq(coupons.id, order.couponId))
@@ -138,10 +175,23 @@ const fill = async (
   return order;
 };
 
+/** The order a member already sent with this client key, if any. */
+const sentBefore = async (tx: Tx, userId: string, clientKey: string | null) => {
+  if (!clientKey) return null;
+
+  const [sent] = await tx
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.createdBy, userId), eq(orders.clientKey, clientKey)));
+
+  return sent ? orderWithLines(tx, sent.id) : null;
+};
+
 export const createDraft = async (
   tx: Tx,
   member: Pick<PluginMember, 'orgId' | 'userId' | 'can'>,
   { kind, ...input }: OrderFields & { kind: OrderKind },
+  clientKey: string | null = null,
 ) => {
   const number = await nextNumber(tx, member.orgId, SERIES[kind]);
 
@@ -152,13 +202,19 @@ export const createDraft = async (
       number,
       kind,
       branchId: input.branchId,
+      clientKey,
       createdBy: member.userId,
     })
+    .onConflictDoNothing({ target: [orders.orgId, orders.createdBy, orders.clientKey] })
     .returning({ id: orders.id });
 
-  if (!created) throw new ORPCError('INTERNAL_SERVER_ERROR');
+  if (created) return fill(tx, member, { orderId: created.id, kind }, input);
 
-  return fill(tx, member, { orderId: created.id, kind }, input);
+  const sent = await sentBefore(tx, member.userId, clientKey);
+
+  if (!sent) throw new ORPCError('INTERNAL_SERVER_ERROR');
+
+  return sent;
 };
 
 const Day = z.iso.date();
@@ -170,6 +226,7 @@ const list = reads(PERMISSIONS.orderView)
       kind: z.enum(ORDER_KINDS).optional(),
       status: z.enum(ORDER_STATUSES).optional(),
       branchId: z.string().optional(),
+      companyId: z.string().optional(),
       ready: QueryBoolean.optional(),
       deliveryDate: Day.optional(),
       mine: QueryBoolean.optional(),
@@ -183,14 +240,13 @@ const list = reads(PERMISSIONS.orderView)
   .handler(async ({ input, context: { tx, member } }) => {
     const offset = input.cursor ?? 0;
 
-    const rows = await tx
-      .select(columns)
-      .from(orders)
+    const rows = await orderRows(tx)
       .where(
         and(
           input.kind ? eq(orders.kind, input.kind) : undefined,
           input.status ? eq(orders.status, input.status) : undefined,
           input.branchId ? eq(orders.branchId, input.branchId) : undefined,
+          input.companyId ? eq(orders.companyId, input.companyId) : undefined,
           input.deliveryDate ? eq(orders.deliveryDate, input.deliveryDate) : undefined,
           input.mine ? eq(orders.createdBy, member.userId) : undefined,
           readyIs(input.ready),
@@ -208,23 +264,34 @@ const list = reads(PERMISSIONS.orderView)
     };
   });
 
-const get = reads(PERMISSIONS.orderView)
-  .route({ method: 'GET', summary: 'Get one order with its lines' })
+const get = reads(PERMISSIONS.orderView, PERMISSIONS.tripDrive)
+  .route({
+    method: 'GET',
+    summary:
+      'Get one order with its lines, their gates and products. A driver gets the orders on their trips',
+  })
   .input(z.object({ id: z.string() }))
   .output(OrderWithLines)
-  .handler(async ({ input, context: { tx } }) => orderWithLines(tx, input.id));
+  .handler(async ({ input, context: { tx, member } }) => {
+    if (!member.can(PERMISSIONS.orderView) && !(await drivesOrder(tx, input.id, member.userId)))
+      throw new ORPCError('FORBIDDEN', { message: 'A driver sees the orders on their trips' });
+
+    return orderWithLines(tx, input.id);
+  });
 
 const create = writes(PERMISSIONS.orderSell, PERMISSIONS.stockManage)
   .route({
     summary:
-      'Start a draft order; it holds its goods at their gates. A transfer asks a warehouse for goods',
+      'Start a draft order; it holds its goods at their gates. A transfer asks a warehouse for goods. Sent again with the same clientKey, it answers the order it made',
   })
   .input(OrderInput)
   .output(OrderWithLines)
-  .handler(async ({ input, context: { tx, member } }) => {
+  .handler(async ({ input: { clientKey = null, ...input }, context: { tx, member } }) => {
     mayWork(member, input.kind);
 
-    return createDraft(tx, member, input);
+    return (
+      (await sentBefore(tx, member.userId, clientKey)) ?? createDraft(tx, member, input, clientKey)
+    );
   });
 
 const update = writes(PERMISSIONS.orderSell, PERMISSIONS.stockManage)

@@ -11,7 +11,7 @@ import { cutLines } from './cuts.ts';
 import { lockedOrder, orderErrors, orderWithLines } from './orders.ts';
 import { OrderWithLines } from './schemas.ts';
 import { moveTo } from './steps.ts';
-import { lineLeaves, referenceOf } from './sync.ts';
+import { referenceOf } from './sync.ts';
 
 type Order = Awaited<ReturnType<typeof orderWithLines>>;
 
@@ -32,17 +32,13 @@ const acceptErrors = {
 };
 
 /** The lines that ask more of their gate than is free there, other orders' holds left out. */
-const shortLines = async (
-  tx: Tx,
-  order: Order,
-  leafOf: (line: Order['lines'][number]) => string,
-) => {
+const shortLines = async (tx: Tx, order: Order) => {
   const asking = order.lines.filter((line) => line.quantity > 0);
-  const groups = Map.groupBy(asking, (line) => `${leafOf(line)}/${line.productId}`);
+  const groups = Map.groupBy(asking, (line) => `${line.gateBranchId}/${line.productId}`);
 
   const freeOf = await freeAt(
     tx,
-    asking.map((line) => ({ branchId: leafOf(line), productId: line.productId })),
+    asking.map((line) => ({ branchId: line.gateBranchId, productId: line.productId })),
     referenceOf(order),
   );
 
@@ -51,7 +47,7 @@ const shortLines = async (
 
     if (!first) return [];
 
-    const { free } = freeOf({ branchId: leafOf(first), productId: first.productId });
+    const { free } = freeOf({ branchId: first.gateBranchId, productId: first.productId });
     const asked = lines.reduce((sum, line) => sum + line.quantity, 0);
 
     return asked > free
@@ -93,8 +89,7 @@ const accept = writes(PERMISSIONS.orderAccept)
 
     await lockLedger(tx, member.orgId);
 
-    const leafOf = await lineLeaves(tx, order);
-    const short = await shortLines(tx, order, leafOf);
+    const short = await shortLines(tx, order);
 
     if (short.length > 0) throw errors.SHORTAGE({ data: { lines: short } });
 
@@ -106,7 +101,7 @@ const accept = writes(PERMISSIONS.orderAccept)
         at: new Date(),
       });
 
-    await makePickLists(tx, member.orgId, order, leafOf);
+    await makePickLists(tx, member.orgId, order);
 
     return moveTo(tx, member.orgId, { id: input.id, from: 'draft' }, 'accepted', {
       acceptedAt: new Date(),
