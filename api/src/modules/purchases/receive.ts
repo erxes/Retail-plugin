@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
-import type { Tx } from '#/db/client.ts';
+import { inTurn, type Tx } from '#/db/client.ts';
 import { purchaseOrderLines, purchaseOrders, purchaseRejections } from '#/db/schema.ts';
 import { writes } from '#/orpc.ts';
 import { lockLedger } from '#/modules/stock/post.ts';
@@ -135,18 +135,16 @@ const recordDelivery = async (
 
   if (rejections.length > 0) await tx.insert(purchaseRejections).values(rejections);
 
-  await Promise.all(
-    arrivedOf(input).map((line) =>
-      tx
-        .update(purchaseOrderLines)
-        .set({
-          receivedQuantity: sql`${purchaseOrderLines.receivedQuantity} + ${line.quantity}`,
-          rejectedQuantity: sql`${purchaseOrderLines.rejectedQuantity} + ${line.rejected}`,
-        })
-        .where(
-          sql`${purchaseOrderLines.orderId} = ${orderId} and ${purchaseOrderLines.productId} = ${line.productId}`,
-        ),
-    ),
+  await inTurn(arrivedOf(input), (line) =>
+    tx
+      .update(purchaseOrderLines)
+      .set({
+        receivedQuantity: sql`${purchaseOrderLines.receivedQuantity} + ${line.quantity}`,
+        rejectedQuantity: sql`${purchaseOrderLines.rejectedQuantity} + ${line.rejected}`,
+      })
+      .where(
+        sql`${purchaseOrderLines.orderId} = ${orderId} and ${purchaseOrderLines.productId} = ${line.productId}`,
+      ),
   );
 
   const after = await orderWithLines(tx, orderId);

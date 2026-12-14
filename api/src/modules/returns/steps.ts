@@ -1,5 +1,6 @@
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { and, eq, sql } from 'drizzle-orm';
+import type { AfterCommit } from '#/modules/ebarimt/orders.ts';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { returnLines, returns } from '#/db/schema.ts';
@@ -74,7 +75,9 @@ const refundedOn = async (tx: Tx, orderId: string) => {
   return row?.amount ?? 0;
 };
 
-const restock = async (tx: Tx, member: PluginMember, order: Order, received: Received) => {
+type Member = Pick<PluginMember, 'orgId' | 'userId'>;
+
+const restock = async (tx: Tx, member: Member, order: Order, received: Received) => {
   const goods = [
     ...Map.groupBy(
       received.lines.filter((line) => line.restock),
@@ -94,8 +97,62 @@ const restock = async (tx: Tx, member: PluginMember, order: Order, received: Rec
     documentDate: new Date(),
     note: `Return ${received.number}`,
     userId: member.userId,
-    lines: await linesBack(tx, referenceOf(order), order.branchId, goods),
+    lines: await linesBack(tx, referenceOf(order), goods),
   });
+};
+
+/**
+ * An approved return arrives: goods back into stock at their gates, money back to the buyer,
+ * points taken back and a new eBarimt receipt for what they keep.
+ */
+export const receiveReturn = async (
+  tx: Tx,
+  { member, afterCommit }: { member: Member; afterCommit: AfterCommit },
+  id: string,
+  orderId: string,
+) => {
+  const now = new Date();
+
+  await tx
+    .update(returns)
+    .set({ status: 'received', receivedBy: member.userId, receivedAt: now })
+    .where(eq(returns.id, id));
+
+  const received = await returnWithLines(tx, id);
+  const order = await orderWithLines(tx, orderId);
+  const refund = { returnId: received.id, number: received.number, userId: member.userId };
+
+  await restock(tx, member, order, received);
+
+  if (received.refundMethod === 'credit' && order.companyId)
+    await refundCredit(tx, member.orgId, {
+      ...refund,
+      companyId: order.companyId,
+      amount: received.amount,
+      at: now,
+    });
+
+  if (order.customerId) {
+    const pointsTaken = await takeBackPoints(tx, member.orgId, {
+      ...refund,
+      orderId,
+      customerId: order.customerId,
+      total: order.total,
+      pointsSpent: order.pointsSpent,
+      refunded: await refundedOn(tx, orderId),
+    });
+
+    await tx.update(returns).set({ pointsTaken }).where(eq(returns.id, id));
+  }
+
+  await receiptForKept(tx, afterCommit, {
+    orgId: member.orgId,
+    userId: member.userId,
+    order,
+    key: `${orderId}:return:${id}`,
+  });
+
+  return returnWithLines(tx, id);
 };
 
 const receive = writes(PERMISSIONS.orderReturn)
@@ -113,50 +170,9 @@ const receive = writes(PERMISSIONS.orderReturn)
 
     if (status !== 'approved') throw errors.NOT_APPROVED();
 
-    if ((await lockedOrder(tx, orderId)).status !== 'paid') throw errors.NOT_PAID();
+    if ((await lockedOrder(tx, orderId)).status !== 'delivered') throw errors.NOT_DELIVERED();
 
-    const now = new Date();
-
-    await tx
-      .update(returns)
-      .set({ status: 'received', receivedBy: member.userId, receivedAt: now })
-      .where(eq(returns.id, input.id));
-
-    const received = await returnWithLines(tx, input.id);
-    const order = await orderWithLines(tx, orderId);
-    const refund = { returnId: received.id, number: received.number, userId: member.userId };
-
-    await restock(tx, member, order, received);
-
-    if (received.refundMethod === 'credit' && order.companyId)
-      await refundCredit(tx, member.orgId, {
-        ...refund,
-        companyId: order.companyId,
-        amount: received.amount,
-        at: now,
-      });
-
-    if (order.customerId) {
-      const pointsTaken = await takeBackPoints(tx, member.orgId, {
-        ...refund,
-        orderId,
-        customerId: order.customerId,
-        total: order.total,
-        pointsSpent: order.pointsSpent,
-        refunded: await refundedOn(tx, orderId),
-      });
-
-      await tx.update(returns).set({ pointsTaken }).where(eq(returns.id, input.id));
-    }
-
-    await receiptForKept(tx, afterCommit, {
-      orgId: member.orgId,
-      userId: member.userId,
-      order,
-      key: `${orderId}:return:${input.id}`,
-    });
-
-    return returnWithLines(tx, input.id);
+    return receiveReturn(tx, { member, afterCommit }, input.id, orderId);
   });
 
 export const returnStepProcedures = { approve, reject, receive };

@@ -1,13 +1,13 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
-import { orders } from '#/db/schema.ts';
+import { ORDER_SHIPPED, orders } from '#/db/schema.ts';
 import { lastDays, localDay, withinDays } from '#/days.ts';
-import { inBranch } from './stock.ts';
+import { inPlace } from '#/modules/places/leaves.ts';
 
 export const paidWithin = (zone: string, days: number, branchId?: string) =>
   and(
-    eq(orders.status, 'paid'),
-    inBranch(orders.branchId, branchId),
+    inArray(orders.status, [...ORDER_SHIPPED]),
+    inPlace(orders.branchId, branchId),
     withinDays(orders.paidAt, zone, days),
   );
 

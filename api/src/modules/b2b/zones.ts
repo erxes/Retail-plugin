@@ -42,6 +42,11 @@ const ZoneFields = z.object({
   plate: z.string().trim().max(40).default(''),
   managerId: OptionalId,
   driverId: OptionalId,
+  deliveryDays: z
+    .array(z.number().int().min(1).max(7))
+    .max(7)
+    .default([])
+    .transform((days) => [...new Set(days)].toSorted((a, b) => a - b)),
 });
 
 const zoneErrors = {
@@ -91,7 +96,9 @@ const get = reads(PERMISSIONS.b2bView)
   .handler(async ({ input, context: { tx } }) => zoneOf(tx, input.id));
 
 const create = writes(PERMISSIONS.b2bManage)
-  .route({ summary: 'Add a distribution zone' })
+  .route({
+    summary: 'Add a distribution zone, with the weekdays it gets deliveries (1 Monday … 7 Sunday)',
+  })
   .errors(zoneErrors)
   .input(ZoneFields)
   .output(Zone)

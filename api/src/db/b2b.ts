@@ -26,6 +26,7 @@ export const zones = table(
     plate: text().notNull().default(''),
     managerId: text(),
     driverId: text(),
+    deliveryDays: integer().array().notNull().default([]),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()

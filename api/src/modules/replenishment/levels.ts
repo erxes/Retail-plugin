@@ -4,27 +4,40 @@ import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
-import { purchaseOrderLines, purchaseOrders, stockLevels, stockMoves } from '#/db/schema.ts';
+import {
+  orderLines,
+  orders,
+  purchaseOrderLines,
+  purchaseOrders,
+  stockLevels,
+  stockMoves,
+  stockReservations,
+} from '#/db/schema.ts';
 import { activeCompanyOf } from '#/modules/contacts/companies.ts';
+import { withinPlace } from '#/modules/places/leaves.ts';
+import { placeOf } from '#/modules/places/places.ts';
 import { productMatches } from '#/modules/products/products.ts';
 import { reads, writes } from '#/orpc.ts';
-import { reservedOf } from '#/modules/stock/reservations.ts';
 
 const { orgId: _orgId, ...columns } = getTableColumns(stockLevels);
 
 const onHand =
-  sql`(select coalesce(sum(moved.quantity), 0) from ${stockMoves} moved where moved.product_id = ${stockLevels}.product_id and moved.branch_id = ${stockLevels}.branch_id)`.mapWith(
+  sql`(select coalesce(sum(moved.quantity), 0) from ${stockMoves} moved where moved.product_id = ${stockLevels}.product_id and ${withinPlace(sql`moved.branch_id`, sql`${stockLevels}.branch_id`)})`.mapWith(
     Number,
   );
 
-const reserved = reservedOf(stockLevels);
+const reserved =
+  sql`(select coalesce(sum(held.quantity), 0) from ${stockReservations} held where held.product_id = ${stockLevels}.product_id and ${withinPlace(sql`held.branch_id`, sql`${stockLevels}.branch_id`)})`.mapWith(
+    Number,
+  );
 
 const available = sql`(${onHand} - ${reserved})`.mapWith(Number);
 
-const onOrder =
-  sql`(select coalesce(sum(line.quantity - line.received_quantity), 0) from ${purchaseOrderLines} line join ${purchaseOrders} po on po.id = line.order_id where po.status in ('draft', 'ordered') and po.branch_id = ${stockLevels}.branch_id and line.product_id = ${stockLevels}.product_id)`.mapWith(
-    Number,
-  );
+const purchased = sql`(select coalesce(sum(line.quantity - line.received_quantity), 0) from ${purchaseOrderLines} line join ${purchaseOrders} po on po.id = line.order_id where po.status in ('draft', 'ordered') and po.branch_id = ${stockLevels}.branch_id and line.product_id = ${stockLevels}.product_id)`;
+
+const transferred = sql`(select coalesce(sum(line.quantity), 0) from ${orderLines} line join ${orders} asked on asked.id = line.order_id where asked.kind = 'transfer' and asked.status in ('draft', 'accepted', 'shipped') and asked.to_branch_id = ${stockLevels}.branch_id and line.product_id = ${stockLevels}.product_id)`;
+
+const onOrder = sql`(${purchased} + ${transferred})`.mapWith(Number);
 
 const position = sql`(${available} + ${onOrder})`;
 
@@ -39,6 +52,7 @@ const FILTER_FIELDS = {
   'subject.productId': { type: 'product', expr: stockLevels.productId },
   'subject.branchId': { type: 'select', expr: stockLevels.branchId },
   'subject.supplierId': { type: 'company', expr: stockLevels.supplierId },
+  'subject.sourceBranchId': { type: 'select', expr: stockLevels.sourceBranchId },
   'subject.belowMin': { type: 'boolean', expr: sql`(${toOrder} > 0)` },
 } satisfies FilterFields;
 
@@ -59,10 +73,15 @@ const LevelInput = z
     minQuantity: z.number().min(0),
     maxQuantity: z.number().min(0),
     supplierId: Id.nullish(),
+    sourceBranchId: Id.nullish(),
   })
   .refine((level) => level.maxQuantity >= level.minQuantity, {
     message: 'The maximum is at least the minimum',
     path: ['maxQuantity'],
+  })
+  .refine((level) => level.sourceBranchId !== level.branchId, {
+    message: 'A place gets its goods from another one',
+    path: ['sourceBranchId'],
   });
 
 const list = reads(PERMISSIONS.stockView)
@@ -114,13 +133,23 @@ const get = reads(PERMISSIONS.stockView)
   });
 
 const set = writes(PERMISSIONS.stockManage)
-  .route({ summary: 'Set a product’s reorder rule in a branch' })
+  .route({
+    summary:
+      'Set a product’s reorder rule in a place: from a supplier, or from another place it gets its goods from',
+  })
   .input(LevelInput)
   .output(StockLevel)
   .handler(async ({ input, context: { tx, member } }) => {
-    const fields = { ...input, supplierId: input.supplierId ?? null, updatedBy: member.userId };
+    const fields = {
+      ...input,
+      supplierId: input.supplierId ?? null,
+      sourceBranchId: input.sourceBranchId ?? null,
+      updatedBy: member.userId,
+    };
 
     if (fields.supplierId) await activeCompanyOf(tx, fields.supplierId);
+
+    if (fields.sourceBranchId) await placeOf(tx, fields.sourceBranchId);
 
     const [saved] = await tx
       .insert(stockLevels)

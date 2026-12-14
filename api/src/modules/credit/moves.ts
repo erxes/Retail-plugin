@@ -14,7 +14,7 @@ import { companyMatches, companyOf } from '#/modules/contacts/companies.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { lockCredit, standingOf } from './ledger.ts';
+import { lockCredit, standingOf, takeRepayment } from './ledger.ts';
 
 const { orgId: _orgId, ...columns } = getTableColumns(creditMoves);
 
@@ -95,25 +95,8 @@ const repay = writes(PERMISSIONS.creditManage)
   .output(CreditMove)
   .handler(async ({ input, context: { tx, member } }) => {
     await companyOf(tx, input.companyId);
-    await lockCredit(tx, input.companyId);
 
-    if (input.amount > (await standingOf(tx, input.companyId)).balance)
-      throw refused('The repayment is more than the company owes');
-
-    const [created] = await tx
-      .insert(creditMoves)
-      .values({
-        ...input,
-        amount: -input.amount,
-        orgId: member.orgId,
-        reason: 'repayment',
-        createdBy: member.userId,
-      })
-      .returning(columns);
-
-    if (!created) throw new ORPCError('INTERNAL_SERVER_ERROR');
-
-    return created;
+    return moveOf(tx, await takeRepayment(tx, member.orgId, { ...input, userId: member.userId }));
   });
 
 const adjust = writes(PERMISSIONS.creditManage)

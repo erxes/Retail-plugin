@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
+import { fakeCore } from '#/test/core.ts';
 import { type Client, clientAs, companyIn, productIn } from '#/test/member.ts';
+
+fakeCore();
 
 const stocked = async (client: Client, productId: string, branchId: string, quantity: number) => {
   const draft = await client.stockDocuments.create({
@@ -95,6 +98,44 @@ describe('reorder rules', () => {
       'water warehouse 0 0 0 0 40',
     ]);
     await expect(client.stockLevels.reorder({})).resolves.toMatchObject({ orders: [] });
+  });
+
+  it('drafts a transfer from the place a rule names, and counts it as on order', async () => {
+    const client = clientAs('org-reorder-transfer');
+    const warehouse = await client.places.open({ kind: 'warehouse', name: 'Агуулах' });
+    const store = await client.places.open({ kind: 'store', name: 'Танхим' });
+    const cola = await productIn(client, 'cola', 300_000);
+
+    const rule = {
+      productId: cola,
+      branchId: store.branchId,
+      minQuantity: 10,
+      maxQuantity: 40,
+      sourceBranchId: warehouse.branchId,
+    };
+
+    await stocked(client, cola, warehouse.branchId, 100);
+    await client.stockLevels.set(rule);
+    await expect(
+      client.stockLevels.set({ ...rule, sourceBranchId: store.branchId }),
+    ).rejects.toMatchObject({ status: 400 });
+
+    const placed = await client.stockLevels.reorder({});
+
+    expect(placed).toMatchObject({
+      orders: [],
+      transfers: [{ number: 'ШЗ-000001' }],
+      skipped: [],
+    });
+    await expect(client.orders.get({ id: placed.transfers[0]?.id ?? '' })).resolves.toMatchObject({
+      kind: 'transfer',
+      status: 'draft',
+      branchId: warehouse.branchId,
+      toBranchId: store.branchId,
+      lines: [{ productId: cola, quantity: 40 }],
+    });
+    await expect(rules(client)).resolves.toEqual([`${cola} ${store.branchId} 0 0 0 40 0`]);
+    await expect(client.stockLevels.reorder({})).resolves.toMatchObject({ transfers: [] });
   });
 
   it('keeps one rule per product and branch, and refuses a maximum under the minimum', async () => {

@@ -4,6 +4,7 @@ import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
 import { stockDocuments, stockMoves } from '#/db/schema.ts';
+import { inPlace } from '#/modules/places/leaves.ts';
 import { productMatches } from '#/modules/products/products.ts';
 import { reads } from '#/orpc.ts';
 import { quantitySum, valueSum } from './ledger.ts';
@@ -80,7 +81,7 @@ const balances = reads(PERMISSIONS.stockView)
       .from(stockMoves)
       .where(
         and(
-          input.branchId ? eq(stockMoves.branchId, input.branchId) : undefined,
+          inPlace(stockMoves.branchId, input.branchId),
           input.productIds?.length ? inArray(stockMoves.productId, input.productIds) : undefined,
           compileFilter(FILTER_FIELDS, input.filter),
           productMatches(stockMoves.productId, input.search),
@@ -123,7 +124,7 @@ const moves = reads(PERMISSIONS.stockView)
       .where(
         and(
           input.productId ? eq(stockMoves.productId, input.productId) : undefined,
-          input.branchId ? eq(stockMoves.branchId, input.branchId) : undefined,
+          inPlace(stockMoves.branchId, input.branchId),
         ),
       )
       .orderBy(desc(stockMoves.movedAt), desc(stockMoves.id))

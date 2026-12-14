@@ -1,16 +1,21 @@
 import { ORPCError } from '@orpc/server';
 import { type AnyColumn, and, asc, eq, lt, or, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { TimeZone } from '#/days.ts';
+import { addDays, startOfDay, TimeZone } from '#/days.ts';
 import { products, stockDocuments, stockMoves } from '#/db/schema.ts';
-import { inBranch } from '#/modules/dashboard/stock.ts';
+import { inPlace } from '#/modules/places/leaves.ts';
+import { SALE_REFERENCES, TRANSFER_REFERENCE } from '#/modules/selling/sync.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { ofDocument } from './stock.ts';
 
-const POS = 'retail.pos_order';
+const [POS = '', ...DELIVERED] = SALE_REFERENCES;
 
-const REP = 'retail.rep_order';
+const among = (source: SQL, references: string[]) =>
+  sql`${source} in (${sql.join(
+    references.map((reference) => sql`${reference}`),
+    sql`, `,
+  )})`;
 
 const sumOf = (value: AnyColumn | SQL, where: SQL) =>
   sql`coalesce(sum(${value}) filter (where ${where}), 0)`.mapWith(Number);
@@ -41,7 +46,7 @@ export const movement = reads(PERMISSIONS.stockView)
   .route({
     method: 'GET',
     summary:
-      'Stock movement by product for a period, in units and at cost: opening, received, out (POS, rep orders, other issues), transfers, adjustments and closing',
+      'Stock movement by product for a period, in units and at cost: opening, received, out (POS, delivered orders, other issues), transfers, adjustments and closing',
   })
   .input(
     z.object({
@@ -57,19 +62,20 @@ export const movement = reads(PERMISSIONS.stockView)
       throw new ORPCError('BAD_REQUEST', { message: 'The period starts after it ends' });
     }
 
-    const start = sql`(${from}::date)::timestamp at time zone ${timeZone}`;
-    const end = sql`(${to}::date + 1)::timestamp at time zone ${timeZone}`;
+    const start = startOfDay(from, timeZone);
+    const end = startOfDay(addDays(to, 1), timeZone);
     const { quantity, unitCost, movedAt } = stockMoves;
     const { kind } = stockDocuments;
     const source = sql`coalesce(${stockDocuments.referenceType}, 'manual')`;
     const before = sql`${movedAt} < ${start}`;
     const during = sql`${movedAt} >= ${start}`;
-    const fromSales = sql`${source} in (${POS}, ${REP})`;
+    const fromSales = among(source, SALE_REFERENCES);
+    const ordered = sql`${source} = ${TRANSFER_REFERENCE}`;
     const out = sql`-${quantity}`;
     const value = sql`${quantity} * ${unitCost}`;
-    const receivedIn = sql`${during} and ${kind} = 'receipt' and not ${fromSales}`;
-    const otherOutIn = sql`${during} and ${kind} = 'issue' and not ${fromSales}`;
-    const transferIn = sql`${during} and ${kind} = 'transfer'`;
+    const receivedIn = sql`${during} and ${kind} = 'receipt' and not ${fromSales} and not ${ordered}`;
+    const otherOutIn = sql`${during} and ${kind} = 'issue' and not ${fromSales} and not ${ordered}`;
+    const transferIn = sql`${during} and (${kind} = 'transfer' or ${ordered})`;
     const adjustedIn = sql`${during} and ${kind} in ('adjustment', 'count')`;
 
     return tx
@@ -82,9 +88,12 @@ export const movement = reads(PERMISSIONS.stockView)
         received: sumOf(quantity, receivedIn),
         receivedValue: sumOf(value, receivedIn),
         pos: sumOf(out, sql`${during} and ${source} = ${POS}`),
-        orders: sumOf(out, sql`${during} and ${source} = ${REP}`),
+        orders: sumOf(out, sql`${during} and ${among(source, DELIVERED)}`),
         otherOut: sumOf(out, otherOutIn),
-        outValue: sumOf(sql`-${value}`, sql`${during} and (${fromSales} or ${kind} = 'issue')`),
+        outValue: sumOf(
+          sql`-${value}`,
+          sql`${during} and (${fromSales} or (${kind} = 'issue' and not ${ordered}))`,
+        ),
         transferred: sumOf(quantity, transferIn),
         transferredValue: sumOf(value, transferIn),
         adjusted: sumOf(quantity, adjustedIn),
@@ -95,7 +104,7 @@ export const movement = reads(PERMISSIONS.stockView)
       .from(stockMoves)
       .innerJoin(stockDocuments, ofDocument)
       .leftJoin(products, eq(products.id, stockMoves.productId))
-      .where(and(lt(movedAt, end), inBranch(stockMoves.branchId, branchId)))
+      .where(and(lt(movedAt, end), inPlace(stockMoves.branchId, branchId)))
       .groupBy(stockMoves.productId, products.name, products.code)
       .having(
         or(

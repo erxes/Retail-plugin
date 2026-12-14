@@ -1,3 +1,4 @@
+import type { PluginMember } from '@erxes/plugin-sdk';
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
@@ -5,6 +6,7 @@ import type { Tx } from '#/db/client.ts';
 import { companies, products, stockLevels, stockMoves } from '#/db/schema.ts';
 import { writes } from '#/orpc.ts';
 import { createOrder } from '#/modules/purchases/orders.ts';
+import { createDraft } from '#/modules/selling/orders.ts';
 import { averageCost, quantitySum, valueSum } from '#/modules/stock/ledger.ts';
 import { levelColumns } from './levels.ts';
 
@@ -92,15 +94,96 @@ const Placed = z.object({ id: z.string(), number: z.string() });
 
 type Placed = z.infer<typeof Placed>;
 
+type DueRule = Awaited<ReturnType<typeof dueRules>>[number];
+
+/** One draft transfer per source and place, of what each rule lacks. */
+const askTransfers = async (tx: Tx, member: PluginMember, rules: DueRule[]) => {
+  const live = new Set(
+    rules.length
+      ? (
+          await tx
+            .select({ id: products.id })
+            .from(products)
+            .where(
+              and(
+                inArray(
+                  products.id,
+                  rules.map((rule) => rule.productId),
+                ),
+                eq(products.status, 'active'),
+              ),
+            )
+        ).map((row) => row.id)
+      : [],
+  );
+
+  const groups = Map.groupBy(
+    rules.filter((rule) => live.has(rule.productId)),
+    (rule) => `${rule.sourceBranchId}/${rule.branchId}`,
+  );
+
+  const skipped = rules.filter((rule) => !live.has(rule.productId)).map((rule) => rule.id);
+
+  const placed = await [...groups.values()].reduce<Promise<Placed[]>>(async (done, same) => {
+    const asked = await done;
+    const [first] = same;
+
+    if (!first?.sourceBranchId) return asked;
+
+    const order = await createDraft(tx, member, {
+      kind: 'transfer',
+      branchId: first.sourceBranchId,
+      toBranchId: first.branchId,
+      customerId: null,
+      companyId: null,
+      billType: 'person',
+      deliveryDate: null,
+      payment: null,
+      couponCode: null,
+      pointsSpent: 0,
+      note: 'Reorder',
+      lines: same.map((rule) => ({
+        productId: rule.productId,
+        quantity: rule.toOrder,
+        discount: 0,
+      })),
+    });
+
+    return [...asked, { id: order.id, number: order.number }];
+  }, Promise.resolve([]));
+
+  return { placed, skipped };
+};
+
 const reorder = writes(PERMISSIONS.purchaseManage)
-  .route({ summary: 'Draft purchase orders for the products below their minimum' })
+  .route({
+    summary:
+      'Draft purchase orders, or transfers from the place a rule names, for the products below their minimum',
+  })
   .input(z.object({ ids: z.array(z.string()).min(1).max(500).optional() }))
-  .output(z.object({ orders: z.array(Placed), skipped: z.array(z.string()) }))
+  .output(
+    z.object({
+      orders: z.array(Placed),
+      transfers: z.array(Placed),
+      skipped: z.array(z.string()),
+    }),
+  )
   .handler(async ({ input, context: { tx, member } }) => {
     const due = await dueRules(tx, input.ids);
-    const ready = await orderable(tx, due);
+    const fromPlaces = due.filter((rule) => rule.sourceBranchId);
+    const transfers = await askTransfers(tx, member, fromPlaces);
+
+    const ready = await orderable(
+      tx,
+      due.filter((rule) => !rule.sourceBranchId),
+    );
+
     const costs = await unitCosts(tx, ready);
-    const skipped = due.filter((rule) => !ready.includes(rule)).map((rule) => rule.id);
+
+    const skipped = [
+      ...transfers.skipped,
+      ...due.filter((rule) => !rule.sourceBranchId && !ready.includes(rule)).map((rule) => rule.id),
+    ];
 
     const groups = Map.groupBy(ready, (rule) => `${rule.supplierId}/${rule.branchId}`);
 
@@ -124,7 +207,7 @@ const reorder = writes(PERMISSIONS.purchaseManage)
       return [...placed, order];
     }, Promise.resolve([]));
 
-    return { orders, skipped };
+    return { orders, transfers: transfers.placed, skipped };
   });
 
 export const reorderProcedures = { reorder };

@@ -1,7 +1,15 @@
 import { ORPCError } from '@orpc/server';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
-import { b2bStores, creditMoves } from '#/db/schema.ts';
+import { addDays, dayIn, LOCAL_ZONE, startOfDay } from '#/days.ts';
+import {
+  b2bStores,
+  creditMoves,
+  ORDER_SHIPPED,
+  type orders,
+  type PAYMENTS,
+  type REPAYMENT_METHODS,
+} from '#/db/schema.ts';
 import { settingsOf } from '#/modules/b2b/settings.ts';
 import { toMinor } from '#/money.ts';
 
@@ -32,17 +40,9 @@ export const standingOf = async (tx: Tx, companyId: string, at = new Date()) => 
   return row ?? { balance: 0, overdue: 0 };
 };
 
-export interface CreditOrder {
-  id: string;
-  number: string;
-  status: string;
-  companyId: string | null;
-  creditAmount: number;
-  paidAt: Date | null;
-  createdBy: string;
-}
+type Payment = (typeof PAYMENTS)[number];
 
-const termsOf = async (tx: Tx, companyId: string) => {
+const termsOf = async (tx: Tx, companyId: string, payment: Payment | null) => {
   const [store] = await tx
     .select({
       status: b2bStores.status,
@@ -52,14 +52,63 @@ const termsOf = async (tx: Tx, companyId: string) => {
     .from(b2bStores)
     .where(eq(b2bStores.companyId, companyId));
 
-  if (!store || store.status !== 'active' || store.creditLimit <= 0)
-    throw refused('The company has no credit: approve it as a B2B store with a limit');
+  const noCredit = 'The company has no credit: approve it as a B2B store with a limit';
+
+  if (store?.status !== 'active')
+    throw refused(payment === 'cod' ? 'Cash on delivery is for an approved B2B store' : noCredit);
+
+  if (payment !== 'cod' && store.creditLimit <= 0) throw refused(noCredit);
 
   return { limit: toMinor(store.creditLimit), days: store.creditDays };
 };
 
+/**
+ * Whether a company may owe `amount` more: an overdue one is refused while `blockOverdueCredit`
+ * is on, and credit stays within the limit. Cash on delivery is credit due that day, outside
+ * the limit.
+ */
+export const checkCredit = async (
+  tx: Tx,
+  {
+    companyId,
+    amount,
+    payment,
+    at,
+  }: { companyId: string; amount: number; payment: Payment | null; at: Date },
+) => {
+  const terms = await termsOf(tx, companyId, payment);
+  const standing = await standingOf(tx, companyId, at);
+
+  if (standing.overdue > 0 && (await settingsOf(tx)).blockOverdueCredit)
+    throw refused('The company has overdue debt: it buys for cash until it pays');
+
+  if (payment !== 'cod' && standing.balance + amount > terms.limit)
+    throw refused('The order goes over the company’s credit limit');
+
+  return terms;
+};
+
+export type CreditOrder = Pick<
+  typeof orders.$inferSelect,
+  | 'id'
+  | 'number'
+  | 'status'
+  | 'companyId'
+  | 'creditAmount'
+  | 'payment'
+  | 'deliveryDate'
+  | 'paidAt'
+  | 'createdBy'
+>;
+
+const dueOf = (order: CreditOrder, paidAt: Date, days: number) =>
+  order.payment === 'cod'
+    ? startOfDay(addDays(order.deliveryDate ?? dayIn(paidAt, LOCAL_ZONE), 1), LOCAL_ZONE)
+    : new Date(paidAt.getTime() + days * DAY_MS);
+
+/** A shipped order charges its credit once; the charge goes when the order is undone. */
 export const settleCredit = async (tx: Tx, orgId: string, order: CreditOrder) => {
-  const wants = order.status === 'paid' && order.creditAmount > 0;
+  const wants = ORDER_SHIPPED.some((status) => status === order.status) && order.creditAmount > 0;
 
   if (!order.companyId) {
     if (wants) throw refused('Only a company buys on credit');
@@ -68,21 +117,24 @@ export const settleCredit = async (tx: Tx, orgId: string, order: CreditOrder) =>
   }
 
   await lockCredit(tx, order.companyId);
-  await tx
-    .delete(creditMoves)
-    .where(and(eq(creditMoves.orderId, order.id), eq(creditMoves.reason, 'charge')));
+
+  const charge = and(eq(creditMoves.orderId, order.id), eq(creditMoves.reason, 'charge'));
+  const [charged] = await tx.select({ amount: creditMoves.amount }).from(creditMoves).where(charge);
+
+  if (charged?.amount === order.creditAmount && wants) return;
+
+  await tx.delete(creditMoves).where(charge);
 
   if (!wants) return;
 
-  const terms = await termsOf(tx, order.companyId);
   const paidAt = order.paidAt ?? new Date();
-  const standing = await standingOf(tx, order.companyId, paidAt);
 
-  if (standing.overdue > 0 && (await settingsOf(tx)).blockOverdueCredit)
-    throw refused('The company has overdue debt: it buys for cash until it pays');
-
-  if (standing.balance + order.creditAmount > terms.limit)
-    throw refused('The order goes over the company’s credit limit');
+  const terms = await checkCredit(tx, {
+    companyId: order.companyId,
+    amount: order.creditAmount,
+    payment: order.payment,
+    at: paidAt,
+  });
 
   await tx.insert(creditMoves).values({
     orgId,
@@ -90,11 +142,43 @@ export const settleCredit = async (tx: Tx, orgId: string, order: CreditOrder) =>
     reason: 'charge',
     amount: order.creditAmount,
     orderId: order.id,
-    dueAt: new Date(paidAt.getTime() + terms.days * DAY_MS),
+    dueAt: dueOf(order, paidAt, terms.days),
     note: order.number,
     occurredAt: paidAt,
     createdBy: order.createdBy,
   });
+};
+
+export interface Repayment {
+  companyId: string;
+  amount: number;
+  method: (typeof REPAYMENT_METHODS)[number];
+  occurredAt: Date;
+  note: string;
+  userId: string;
+}
+
+/** Money a company pays back; it pays the oldest debt first and never more than it owes. */
+export const takeRepayment = async (tx: Tx, orgId: string, { userId, ...repayment }: Repayment) => {
+  await lockCredit(tx, repayment.companyId);
+
+  if (repayment.amount > (await standingOf(tx, repayment.companyId)).balance)
+    throw refused('The repayment is more than the company owes');
+
+  const [created] = await tx
+    .insert(creditMoves)
+    .values({
+      ...repayment,
+      amount: -repayment.amount,
+      orgId,
+      reason: 'repayment',
+      createdBy: userId,
+    })
+    .returning({ id: creditMoves.id });
+
+  if (!created) throw new ORPCError('INTERNAL_SERVER_ERROR');
+
+  return created.id;
 };
 
 export interface CreditRefund {

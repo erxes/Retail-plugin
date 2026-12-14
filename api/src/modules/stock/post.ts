@@ -1,10 +1,11 @@
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
-import type { Tx } from '#/db/client.ts';
+import { inTurn, type Tx } from '#/db/client.ts';
 import { stockDocuments, stockLines, stockMoves } from '#/db/schema.ts';
 import { writes } from '#/orpc.ts';
 import { documentErrors, documentWithLines, lockedDraft } from './documents.ts';
+import { leavesOf } from '#/modules/places/leaves.ts';
 import { stockOf } from './ledger.ts';
 import { planPosting, type Plan } from './posting.ts';
 import { Shortage, StockDocumentWithLines } from './schemas.ts';
@@ -14,16 +15,23 @@ type Draft = Awaited<ReturnType<typeof documentWithLines>>;
 export const lockLedger = (tx: Tx, orgId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`retail_stock:${orgId}`}))`);
 
-export const planOf = async (tx: Tx, draft: Draft) =>
-  planPosting(
-    draft,
+/**
+ * Goods coming into a warehouse land at each product's gate; `exact` posts them at the branch
+ * named, as an order's own moves do.
+ */
+export const planOf = async (tx: Tx, draft: Draft, exact = false) => {
+  const productIds = draft.lines.map((line) => line.productId);
+  const incoming = draft.toBranchId ?? draft.branchId;
+  const routed = !exact && (draft.kind === 'receipt' || draft.kind === 'transfer');
+
+  const landing = routed ? await leavesOf(tx, incoming, productIds) : () => incoming;
+
+  return planPosting(
+    { ...draft, landing },
     draft.lines,
-    await stockOf(
-      tx,
-      draft.branchId,
-      draft.lines.map((line) => line.productId),
-    ),
+    await stockOf(tx, draft.branchId, productIds),
   );
+};
 
 export const writePosting = async (
   tx: Tx,
@@ -31,10 +39,8 @@ export const writePosting = async (
   draft: Draft,
   plan: Plan,
 ) => {
-  await Promise.all(
-    plan.counted.map(({ lineId, systemQuantity }) =>
-      tx.update(stockLines).set({ systemQuantity }).where(eq(stockLines.id, lineId)),
-    ),
+  await inTurn(plan.counted, ({ lineId, systemQuantity }) =>
+    tx.update(stockLines).set({ systemQuantity }).where(eq(stockLines.id, lineId)),
   );
 
   if (plan.moves.length > 0)

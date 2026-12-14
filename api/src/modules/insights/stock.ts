@@ -2,12 +2,11 @@ import { and, asc, type Column, desc, eq, inArray, isNotNull, sql } from 'drizzl
 import type { Tx } from '#/db/client.ts';
 import { withinDays } from '#/days.ts';
 import { stockDocuments, stockMoves } from '#/db/schema.ts';
-import { inBranch } from '#/modules/dashboard/stock.ts';
+import { inPlace } from '#/modules/places/leaves.ts';
+import { SALE_REFERENCES } from '#/modules/selling/sync.ts';
 import { quantitySum, valueSum } from '#/modules/stock/ledger.ts';
 import { toMinor } from '#/money.ts';
 import { type Insight, insightOf } from './schemas.ts';
-
-const SALES = ['retail.pos_order', 'retail.rep_order'];
 
 const WINDOW = 14;
 
@@ -40,7 +39,7 @@ const seriesOf = (rows: { daysAgo: number; value: number }[]) => {
 
 const fromSales = and(
   eq(stockDocuments.id, stockMoves.documentId),
-  inArray(stockDocuments.referenceType, SALES),
+  inArray(stockDocuments.referenceType, SALE_REFERENCES),
 );
 
 const dailySales = (tx: Tx, zone: string, branchId?: string) =>
@@ -54,7 +53,7 @@ const dailySales = (tx: Tx, zone: string, branchId?: string) =>
     .from(stockMoves)
     .innerJoin(stockDocuments, fromSales)
     .where(
-      and(inBranch(stockMoves.branchId, branchId), withinDays(stockMoves.movedAt, zone, WINDOW)),
+      and(inPlace(stockMoves.branchId, branchId), withinDays(stockMoves.movedAt, zone, WINDOW)),
     )
     .groupBy(sql`1, 2, 3`);
 
@@ -66,7 +65,7 @@ const onHand = async (tx: Tx, productIds: string[], branchId?: string) => {
       quantity: quantitySum,
     })
     .from(stockMoves)
-    .where(and(inBranch(stockMoves.branchId, branchId), inArray(stockMoves.productId, productIds)))
+    .where(and(inPlace(stockMoves.branchId, branchId), inArray(stockMoves.productId, productIds)))
     .groupBy(stockMoves.branchId, stockMoves.productId);
 
   return new Map(rows.map((row) => [`${row.branchId}/${row.productId}`, row.quantity]));
@@ -140,7 +139,7 @@ const expiring = async (tx: Tx, branchId?: string): Promise<Insight[]> => {
     .from(stockMoves)
     .where(
       and(
-        inBranch(stockMoves.branchId, branchId),
+        inPlace(stockMoves.branchId, branchId),
         isNotNull(stockMoves.lotNumber),
         sql`${stockMoves.expiresAt} < now() + make_interval(days => ${EXPIRING_DAYS})`,
       ),
@@ -172,7 +171,7 @@ const expiring = async (tx: Tx, branchId?: string): Promise<Insight[]> => {
 
 const slowMovers = async (tx: Tx, branchId?: string): Promise<Insight[]> => {
   const recentSale = sql`${stockMoves.movedAt} >= now() - make_interval(days => ${SLOW_DAYS}) and ${stockDocuments.referenceType} in (${sql.join(
-    SALES.map((type) => sql`${type}`),
+    SALE_REFERENCES.map((type) => sql`${type}`),
     sql`, `,
   )})`;
 
@@ -184,7 +183,7 @@ const slowMovers = async (tx: Tx, branchId?: string): Promise<Insight[]> => {
     })
     .from(stockMoves)
     .innerJoin(stockDocuments, eq(stockDocuments.id, stockMoves.documentId))
-    .where(inBranch(stockMoves.branchId, branchId))
+    .where(inPlace(stockMoves.branchId, branchId))
     .groupBy(stockMoves.branchId, stockMoves.productId)
     .having(
       and(

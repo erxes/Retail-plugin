@@ -9,17 +9,15 @@ import { and, count, desc, eq, getTableColumns, ilike, inArray, ne, or } from 'd
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { COUPON_KINDS, COUPON_STATUSES, coupons, orders } from '#/db/schema.ts';
+import { COUPON_KINDS, COUPON_STATUSES, coupons, ORDER_KEPT, orders } from '#/db/schema.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
 const { orgId: _orgId, ...columns } = getTableColumns(coupons);
 
-export const HOLDING = ['confirmed', 'paid'] as const;
-
 const usedOf = (tx: Tx) =>
-  tx.$count(orders, and(eq(orders.couponId, coupons.id), inArray(orders.status, [...HOLDING])));
+  tx.$count(orders, and(eq(orders.couponId, coupons.id), inArray(orders.status, [...ORDER_KEPT])));
 
 const Coupon = createSelectSchema(coupons).omit({ orgId: true }).extend({ used: z.number() });
 
@@ -119,7 +117,7 @@ export const couponDiscount = async (
       orders,
       and(
         eq(orders.couponId, coupon.id),
-        inArray(orders.status, [...HOLDING]),
+        inArray(orders.status, [...ORDER_KEPT]),
         ne(orders.id, orderId),
       ),
     );

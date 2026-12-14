@@ -1,7 +1,8 @@
-import { and, asc, type Column, desc, eq, gt, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import { lastDays, localDay, withinDays } from '#/days.ts';
 import { stockDocuments, stockLevels, stockMoves } from '#/db/schema.ts';
+import { inPlace } from '#/modules/places/leaves.ts';
 import { levelColumns } from '#/modules/replenishment/levels.ts';
 import { quantitySum, valueSum } from '#/modules/stock/ledger.ts';
 
@@ -10,9 +11,6 @@ const EXPIRING_DAYS = 30;
 export const CHART_DAYS = 14;
 
 const TOP = 6;
-
-export const inBranch = (column: Column, branchId?: string) =>
-  branchId ? eq(column, branchId) : undefined;
 
 const balances = (tx: Tx, branchId?: string) =>
   tx
@@ -23,7 +21,7 @@ const balances = (tx: Tx, branchId?: string) =>
       value: valueSum.as('value'),
     })
     .from(stockMoves)
-    .where(inBranch(stockMoves.branchId, branchId))
+    .where(inPlace(stockMoves.branchId, branchId))
     .groupBy(stockMoves.productId, stockMoves.branchId)
     .as('balance');
 
@@ -88,7 +86,7 @@ const lots = (tx: Tx, branchId?: string) =>
     .from(stockMoves)
     .where(
       and(
-        inBranch(stockMoves.branchId, branchId),
+        inPlace(stockMoves.branchId, branchId),
         isNotNull(stockMoves.lotNumber),
         isNotNull(stockMoves.expiresAt),
         lt(stockMoves.expiresAt, sql`now() + make_interval(days => ${EXPIRING_DAYS})`),
@@ -125,10 +123,7 @@ export const movesByDay = async (tx: Tx, zone: string, branchId?: string) => {
     })
     .from(stockMoves)
     .where(
-      and(
-        inBranch(stockMoves.branchId, branchId),
-        withinDays(stockMoves.movedAt, zone, CHART_DAYS),
-      ),
+      and(inPlace(stockMoves.branchId, branchId), withinDays(stockMoves.movedAt, zone, CHART_DAYS)),
     )
     .groupBy(sql`1`);
 
@@ -138,7 +133,7 @@ export const movesByDay = async (tx: Tx, zone: string, branchId?: string) => {
 };
 
 export const dueRules = async (tx: Tx, branchId?: string) => {
-  const due = and(inBranch(stockLevels.branchId, branchId), gt(levelColumns.toOrder, 0));
+  const due = and(inPlace(stockLevels.branchId, branchId), gt(levelColumns.toOrder, 0));
 
   const rules = await tx
     .select({
@@ -172,6 +167,6 @@ export const recentDocuments = (tx: Tx, branchId?: string) =>
       postedAt: sql<Date>`${stockDocuments.postedAt}`.mapWith(stockDocuments.postedAt),
     })
     .from(stockDocuments)
-    .where(and(inBranch(stockDocuments.branchId, branchId), eq(stockDocuments.status, 'posted')))
+    .where(and(inPlace(stockDocuments.branchId, branchId), eq(stockDocuments.status, 'posted')))
     .orderBy(desc(stockDocuments.postedAt))
     .limit(TOP);

@@ -10,22 +10,24 @@ import { and, count, desc, eq, getTableColumns, ilike, inArray, ne, sql } from '
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { orders, VOUCHER_STATUSES, vouchers } from '#/db/schema.ts';
+import { ORDER_KEPT, orders, VOUCHER_STATUSES, vouchers } from '#/db/schema.ts';
 import { activeCustomerOf } from '#/modules/contacts/customers.ts';
-import { HOLDING } from '#/modules/loyalty/coupons.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
 const { orgId: _orgId, ...columns } = getTableColumns(vouchers);
 
-const holding = inArray(orders.status, [...HOLDING]);
+const holding = inArray(orders.status, [...ORDER_KEPT]);
 
 const withOrder = {
   ...columns,
   orderId: sql<
     string | null
-  >`(select spent.id from ${orders} spent where spent.voucher_id = ${vouchers}.id and spent.status in ('confirmed', 'paid') limit 1)`,
+  >`(select spent.id from ${orders} spent where spent.voucher_id = ${vouchers}.id and spent.status in (${sql.join(
+    ORDER_KEPT.map((status) => sql`${status}`),
+    sql`, `,
+  )}) limit 1)`,
 };
 
 const Voucher = createSelectSchema(vouchers)

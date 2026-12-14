@@ -14,15 +14,13 @@ export const STOCK_KINDS = ['receipt', 'issue', 'transfer', 'adjustment', 'count
 
 export const STOCK_STATUSES = ['draft', 'posted'] as const;
 
-export const PURCHASE_STATUSES = ['draft', 'ordered', 'received', 'cancelled'] as const;
-
-export const REJECT_REASONS = ['damaged', 'expired', 'wrong_item', 'other'] as const;
-
 export const NUMBER_SERIES = [
   ...STOCK_KINDS,
   'purchase_order',
   'pos_order',
   'rep_order',
+  'portal_order',
+  'transfer_order',
   'return',
 ] as const;
 
@@ -30,13 +28,7 @@ const DOCUMENT_NUMBER_INDEX = 'retail_stock_documents_org_number_key';
 
 const LINE_PRODUCT_LOT_KEY = 'retail_stock_lines_document_product_lot_key';
 
-const PURCHASE_NUMBER_INDEX = 'retail_purchase_orders_org_number_key';
-
-const PURCHASE_LINE_PRODUCT_INDEX = 'retail_purchase_order_lines_order_product_key';
-
 const quantity = () => numeric({ precision: 18, scale: 3, mode: 'number' });
-
-const money = () => numeric({ precision: 18, scale: 2, mode: 'number' });
 
 const unitCost = () => numeric({ precision: 18, scale: 6, mode: 'number' });
 
@@ -124,70 +116,6 @@ export const documentCounters = table(
   (t) => [primaryKey({ name: 'retail_document_counters_pkey', columns: [t.orgId, t.kind] })],
 );
 
-export const purchaseOrders = table(
-  'purchase_orders',
-  {
-    id: id(),
-    orgId: text().notNull(),
-    number: text().notNull(),
-    status: text({ enum: PURCHASE_STATUSES }).notNull().default('draft'),
-    supplierId: text().notNull(),
-    branchId: text().notNull(),
-    expectedAt: timestamp({ withTimezone: true }),
-    note: text().notNull().default(''),
-    createdBy: text().notNull(),
-    orderedBy: text(),
-    orderedAt: timestamp({ withTimezone: true }),
-    receivedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (t) => [
-    index('retail_purchase_orders_org_created_idx').on(t.orgId, t.createdAt.desc(), t.id.desc()),
-    uniqueIndex(PURCHASE_NUMBER_INDEX).on(t.orgId, t.number),
-  ],
-);
-
-export const purchaseOrderLines = table(
-  'purchase_order_lines',
-  {
-    id: id(),
-    orgId: text().notNull(),
-    orderId: text()
-      .notNull()
-      .references(() => purchaseOrders.id, { onDelete: 'cascade' }),
-    position: integer().notNull(),
-    productId: text().notNull(),
-    quantity: quantity().notNull(),
-    unitCost: money().notNull().default(0),
-    receivedQuantity: quantity().notNull().default(0),
-    rejectedQuantity: quantity().notNull().default(0),
-    rejectReason: text({ enum: REJECT_REASONS }),
-  },
-  (t) => [uniqueIndex(PURCHASE_LINE_PRODUCT_INDEX).on(t.orderId, t.productId)],
-);
-
-export const purchaseRejections = table(
-  'purchase_rejections',
-  {
-    id: id(),
-    orgId: text().notNull(),
-    orderId: text()
-      .notNull()
-      .references(() => purchaseOrders.id, { onDelete: 'cascade' }),
-    productId: text().notNull(),
-    quantity: quantity().notNull(),
-    reason: text({ enum: REJECT_REASONS }).notNull(),
-    note: text().notNull().default(''),
-    rejectedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    createdBy: text().notNull(),
-  },
-  (t) => [index('retail_purchase_rejections_org_order_idx').on(t.orgId, t.orderId, t.rejectedAt)],
-);
-
 export const STOCK_LEVEL_KEY = 'retail_stock_levels_org_product_branch_key';
 
 export const stockLevels = table(
@@ -200,6 +128,7 @@ export const stockLevels = table(
     minQuantity: quantity().notNull(),
     maxQuantity: quantity().notNull(),
     supplierId: text(),
+    sourceBranchId: text(),
     updatedBy: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
@@ -270,9 +199,12 @@ export {
   BILL_TYPES,
   ORDER_KINDS,
   ORDER_NUMBER_KEY,
+  ORDER_KEPT,
+  ORDER_SHIPPED,
   ORDER_STATUSES,
   orderLines,
   orders,
+  PAYMENTS,
   PRICE_ITEM_KEY,
   PRICE_LIST_STATUSES,
   priceListItems,
@@ -320,3 +252,23 @@ export {
   RECEIPT_KINDS,
   RECEIPT_STATUSES,
 } from './ebarimt.ts';
+
+export {
+  PLACE_BRANCH_KEY,
+  PLACE_KINDS,
+  PRODUCT_PLACE_KEY,
+  places,
+  productPlaces,
+} from './places.ts';
+
+export { PICK_LIST_GATE_KEY, PICK_STATUSES, pickLines, pickLists } from './fulfilment.ts';
+
+export { REP_USER_KEY, reps } from './reps.ts';
+
+export {
+  PURCHASE_STATUSES,
+  purchaseOrderLines,
+  purchaseOrders,
+  purchaseRejections,
+  REJECT_REASONS,
+} from './purchases.ts';

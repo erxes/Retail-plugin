@@ -25,3 +25,23 @@ export const lastDays = (zone: string, days: number) => {
     new Date(today - (days - 1 - index) * DAY_MS).toISOString().slice(0, 10),
   );
 };
+
+/** Gem's and Өргил's days: delivery days, cut-offs, today's board and a rep's day. */
+export const LOCAL_ZONE = 'Asia/Ulaanbaatar';
+
+export const addDays = (day: string, days: number) =>
+  new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
+
+/** 1 Monday … 7 Sunday, as zones keep their delivery days. */
+export const isoWeekday = (day: string) => new Date(Date.parse(day)).getUTCDay() || 7;
+
+export const hourIn = (at: Date, zone: string) =>
+  Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(
+      at,
+    ),
+  );
+
+/** The start of a local day, as a moment. */
+export const startOfDay = (day: string, zone: string) =>
+  sql`(${day}::date)::timestamp at time zone ${zone}`;

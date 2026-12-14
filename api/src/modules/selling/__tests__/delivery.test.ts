@@ -1,0 +1,173 @@
+import { sql } from 'drizzle-orm';
+import { describe, expect, it } from 'vite-plus/test';
+import { z } from 'zod';
+import { withOrg } from '#/db/client.ts';
+import { fakeCore } from '#/test/core.ts';
+import { balanceOf, type Client, clientAs, sorted, storeIn } from '#/test/member.ts';
+import { pickAll, type Stocked, stockedWarehouse } from '#/test/warehouse.ts';
+
+fakeCore();
+
+const DAY_MS = 86_400_000;
+
+const jobsOf = (orgId: string) =>
+  withOrg(orgId, async (tx) =>
+    z
+      .array(z.object({ name: z.string() }))
+      .parse((await tx.execute(sql`select name from test_core_jobs`)).rows),
+  );
+
+const shippedTo = async (
+  client: Client,
+  at: Stocked,
+  fields: Partial<Parameters<Client['orders']['create']>[0]>,
+  picked: Record<string, number> = {},
+) => {
+  const order = await client.orders.create({
+    kind: 'rep',
+    branchId: at.branchId,
+    lines: [
+      { productId: at.water, quantity: 6 },
+      { productId: at.milk, quantity: 4 },
+    ],
+    ...fields,
+  });
+
+  await client.orders.accept({ id: order.id });
+  await pickAll(client, order.id, picked);
+
+  return client.orders.ship({ id: order.id });
+};
+
+describe('shipping', () => {
+  it('ships a ready order from its gates at what was picked, and bills it', async () => {
+    const orgId = 'org-ship';
+    const client = clientAs(orgId);
+    const at = await stockedWarehouse(client);
+    const shop = await storeIn(client, 'Хүслэн маркет', { creditLimit: 500_000, creditDays: 14 });
+    const buyer = await client.customers.create({ firstName: 'Бат' });
+
+    await client.settings.set({ ebarimt: true, spendPerPoint: 100_000 });
+
+    const draft = await client.orders.create({
+      kind: 'rep',
+      branchId: at.branchId,
+      companyId: shop,
+      customerId: buyer.id,
+      payment: 'credit',
+      lines: [{ productId: at.milk, quantity: 1 }],
+    });
+
+    await client.orders.accept({ id: draft.id });
+    await expect(client.orders.ship({ id: draft.id })).rejects.toMatchObject({
+      code: 'NOT_READY',
+    });
+    await client.orders.cancel({ id: draft.id });
+
+    const shipped = await shippedTo(
+      client,
+      at,
+      { companyId: shop, customerId: buyer.id, payment: 'credit' },
+      { [at.water]: 5 },
+    );
+
+    const total = 5 * 780_000 + 4 * 450_000;
+
+    expect(shipped).toMatchObject({ status: 'shipped', total, creditAmount: total, cashAmount: 0 });
+    expect(shipped.paidAt).toBeInstanceOf(Date);
+    expect(shipped.shippedAt).toEqual(shipped.paidAt);
+    await expect(balanceOf(client, at.water, at.drinks)).resolves.toMatchObject({ quantity: 1 });
+    await expect(balanceOf(client, at.milk, at.cold)).resolves.toMatchObject({ quantity: 16 });
+    await expect(client.stock.reservations({})).resolves.toMatchObject({ items: [] });
+    await expect(client.receipts.list({ referenceId: shipped.id })).resolves.toMatchObject({
+      data: [{ kind: 'put', number: shipped.number }],
+    });
+    await expect(jobsOf(orgId)).resolves.toEqual([{ name: 'ebarimt.send' }]);
+    await expect(client.points.balance({ customerId: buyer.id })).resolves.toMatchObject({
+      balance: Math.floor(total / 100_000),
+    });
+
+    const { data } = await client.credit.moves({ companyId: shop });
+
+    expect(data).toMatchObject([{ reason: 'charge', amount: total, orderId: shipped.id }]);
+    expect(data[0]?.dueAt?.getTime()).toBe((shipped.paidAt?.getTime() ?? 0) + 14 * DAY_MS);
+    await expect(client.orders.ship({ id: shipped.id })).rejects.toMatchObject({
+      code: 'WRONG_STATUS',
+    });
+  });
+
+  it('charges cash on delivery to the end of the delivery day', async () => {
+    const client = clientAs('org-ship-cod');
+    const at = await stockedWarehouse(client);
+    const shop = await storeIn(client, 'Сэлэнгэ хүнс');
+
+    const shipped = await shippedTo(client, at, { companyId: shop, deliveryDate: '2027-03-10' });
+
+    expect(shipped).toMatchObject({ payment: 'cod', deliveryDate: '2027-03-10' });
+    await expect(client.credit.moves({ companyId: shop })).resolves.toMatchObject({
+      data: [{ reason: 'charge', dueAt: new Date('2027-03-11T00:00:00+08:00') }],
+    });
+  });
+});
+
+describe('delivering', () => {
+  it('turns the cash collected into a repayment and refused lines into a return to their gate', async () => {
+    const client = clientAs('org-deliver');
+    const at = await stockedWarehouse(client);
+    const shop = await storeIn(client, 'Нараа', { creditLimit: 500_000, creditDays: 30 });
+    const shipped = await shippedTo(client, at, { companyId: shop, payment: 'credit' });
+    const [water] = shipped.lines;
+
+    const delivered = await client.orders.deliver({
+      id: shipped.id,
+      collected: 1_000_000,
+      refused: [{ lineId: water?.id ?? '', quantity: 1, reason: 'damaged' }],
+    });
+
+    expect(delivered.status).toBe('delivered');
+    expect(delivered.deliveredAt).toBeInstanceOf(Date);
+    await expect(client.returns.list({ orderId: shipped.id })).resolves.toMatchObject({
+      data: [{ status: 'received', refundMethod: 'credit', amount: 780_000, quantity: 1 }],
+    });
+    await expect(balanceOf(client, at.water, at.drinks)).resolves.toMatchObject({ quantity: 1 });
+
+    const { data } = await client.credit.moves({ companyId: shop });
+
+    expect(sorted(data.map((move) => [move.reason, move.amount, move.method]))).toEqual(
+      sorted([
+        ['charge', shipped.total, null],
+        ['repayment', -1_000_000, 'cash'],
+        ['return', -780_000, null],
+      ]),
+    );
+    await expect(client.credit.get({ companyId: shop })).resolves.toMatchObject({
+      balance: shipped.total - 780_000 - 1_000_000,
+    });
+    await expect(client.orders.deliver({ id: shipped.id })).rejects.toMatchObject({
+      code: 'WRONG_STATUS',
+    });
+    await expect(client.orders.return({ id: shipped.id })).rejects.toMatchObject({
+      code: 'HAS_RETURNS',
+    });
+  });
+
+  it('takes the whole order in cash from a buyer without credit', async () => {
+    const client = clientAs('org-deliver-cash');
+    const at = await stockedWarehouse(client);
+    const shipped = await shippedTo(client, at, {});
+
+    expect(shipped).toMatchObject({ payment: null, cashAmount: shipped.total, creditAmount: 0 });
+    await expect(
+      client.orders.deliver({ id: shipped.id, collected: shipped.total - 1 }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      client.orders.deliver({ id: shipped.id, collected: shipped.total }),
+    ).resolves.toMatchObject({ status: 'delivered' });
+
+    const returned = await client.orders.return({ id: shipped.id });
+
+    expect(returned.status).toBe('returned');
+    expect(returned.closedAt).toBeInstanceOf(Date);
+    await expect(balanceOf(client, at.water, at.drinks)).resolves.toMatchObject({ quantity: 6 });
+  });
+});

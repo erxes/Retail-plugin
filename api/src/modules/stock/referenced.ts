@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import type { Tx } from '#/db/client.ts';
+import { inTurn, type Tx } from '#/db/client.ts';
 import { stockDocuments, stockMoves } from '#/db/schema.ts';
 import { documentWithLines, insertLines } from './documents.ts';
 import { nextNumber } from './numbers.ts';
@@ -40,7 +40,7 @@ export const documentsOf = (tx: Tx, { referenceType, referenceId }: Reference) =
     )
     .orderBy(stockDocuments.createdAt);
 
-export const postReferenced = async (tx: Tx, orgId: string, input: ReferencedDocument) => {
+const post = async (tx: Tx, orgId: string, input: ReferencedDocument, exact: boolean) => {
   const { lines, userId, ...fields } = input;
   const number = await nextNumber(tx, orgId, fields.kind);
 
@@ -54,13 +54,18 @@ export const postReferenced = async (tx: Tx, orgId: string, input: ReferencedDoc
   await insertLines(tx, orgId, created.id, lines);
 
   const draft = await documentWithLines(tx, created.id);
-  const plan = await planOf(tx, draft);
+  const plan = await planOf(tx, draft, exact);
 
   await writePosting(tx, { orgId, userId }, draft, plan);
 
   return { documentId: created.id, number, shortages: plan.shortages };
 };
 
+/** Posts a document for a record; goods coming into a warehouse land at their gates. */
+export const postReferenced = (tx: Tx, orgId: string, input: ReferencedDocument) =>
+  post(tx, orgId, input, false);
+
+/** What a record wants of a product at a branch: taken out (more than 0) or brought in (less). */
 export interface Wanted {
   branchId: string;
   productId: string;
@@ -92,6 +97,9 @@ const takenBy = (tx: Tx, { referenceType, referenceId }: Reference) =>
 
 type Taken = Awaited<ReturnType<typeof takenBy>>;
 
+const sumOf = (lines: LineRow[]) => lines.reduce((sum, line) => sum + line.quantity, 0);
+
+/** Lines for up to `quantity`, from the lots and costs of what was taken. */
 const giveBack = (taken: Taken, quantity: number) => {
   const lines: LineRow[] = [];
   let left = quantity;
@@ -114,37 +122,47 @@ const giveBack = (taken: Taken, quantity: number) => {
   return lines;
 };
 
+/** One line per product and lot, as a document keeps them. */
+const merged = (lines: LineRow[]) =>
+  [...Map.groupBy(lines, (line) => `${line.productId}/${line.lotNumber ?? ''}`).values()].flatMap(
+    (same) => {
+      const [first] = same;
+      const quantity = sumOf(same);
+      const value = same.reduce((sum, line) => sum + line.quantity * line.unitCost, 0);
+
+      return first ? [{ ...first, quantity, unitCost: quantity > 0 ? value / quantity : 0 }] : [];
+    },
+  );
+
+/**
+ * Lines that bring `quantity` of a product in: what was taken here first, then what left
+ * elsewhere (a transfer's source) with its lots and costs, then the rest at no cost.
+ */
+const comingIn = (here: Taken, elsewhere: Taken, productId: string, quantity: number) => {
+  const back = giveBack(here, quantity);
+  const carried = giveBack(elsewhere, quantity - sumOf(back));
+  const rest = quantity - sumOf(back) - sumOf(carried);
+
+  return [...back, ...carried, ...(rest > 0 ? [{ productId, quantity: rest, unitCost: 0 }] : [])];
+};
+
 export const linesBack = async (
   tx: Tx,
   reference: Reference,
-  branchId: string,
   goods: { productId: string; quantity: number }[],
 ) => {
-  const taken = (await takenBy(tx, reference)).filter((row) => row.branchId === branchId);
+  const taken = (await takenBy(tx, reference)).filter((row) => row.quantity > 0);
 
-  return goods.flatMap(({ productId, quantity }) => {
-    const lines = giveBack(
-      taken.filter((row) => row.productId === productId && row.quantity > 0),
-      quantity,
-    );
-
-    const short = quantity - lines.reduce((sum, line) => sum + line.quantity, 0);
-    const open = lines.find((line) => !line.lotNumber);
-
-    if (short <= 0) return lines;
-
-    return open
-      ? lines.map((line) =>
-          line === open
-            ? {
-                ...line,
-                quantity: line.quantity + short,
-                unitCost: (line.unitCost * line.quantity) / (line.quantity + short),
-              }
-            : line,
-        )
-      : [...lines, { productId, quantity: short, unitCost: 0 }];
-  });
+  return merged(
+    goods.flatMap(({ productId, quantity }) =>
+      comingIn(
+        taken.filter((row) => row.productId === productId),
+        [],
+        productId,
+        quantity,
+      ),
+    ),
+  );
 };
 
 const keyOf = (row: { branchId: string; productId: string }) => `${row.branchId}/${row.productId}`;
@@ -152,7 +170,7 @@ const keyOf = (row: { branchId: string; productId: string }) => `${row.branchId}
 const differences = (wanted: Wanted[], taken: Taken) => {
   const takenByKey = Map.groupBy(taken, keyOf);
   const wantedByKey = new Map(wanted.map((row) => [keyOf(row), row]));
-  const branches = new Map<string, { out: LineRow[]; back: LineRow[] }>();
+  const branches = new Map<string, { out: LineRow[]; back: LineRow[]; arriving: boolean }>();
 
   for (const id of new Set([...wantedByKey.keys(), ...takenByKey.keys()])) {
     const rows = takenByKey.get(id) ?? [];
@@ -162,12 +180,17 @@ const differences = (wanted: Wanted[], taken: Taken) => {
 
     const { branchId, productId } = first;
     const takenSoFar = rows.reduce((sum, row) => sum + row.quantity, 0);
-    const diff = (wantedByKey.get(id)?.quantity ?? 0) - takenSoFar;
-    const branch = branches.get(branchId) ?? { out: [], back: [] };
+    const wants = wantedByKey.get(id)?.quantity ?? 0;
+    const diff = wants - takenSoFar;
+    const branch = branches.get(branchId) ?? { out: [], back: [], arriving: wants < 0 };
+
+    const elsewhere = taken.filter(
+      (row) => row.productId === productId && row.branchId !== branchId && row.quantity > 0,
+    );
 
     if (diff > 0) branch.out.push({ productId, quantity: diff, unitCost: 0 });
 
-    if (diff < 0) branch.back.push(...giveBack(rows, -diff));
+    if (diff < 0) branch.back.push(...merged(comingIn(rows, elsewhere, productId, -diff)));
 
     branches.set(branchId, branch);
   }
@@ -175,6 +198,10 @@ const differences = (wanted: Wanted[], taken: Taken) => {
   return branches;
 };
 
+/**
+ * Brings what a record has taken, by its reference, to what it wants now, at exactly the
+ * branches it names. Running it twice changes nothing.
+ */
 export const settle = async (
   tx: Tx,
   orgId: string,
@@ -184,16 +211,22 @@ export const settle = async (
   const reference = { referenceType: fields.referenceType, referenceId: fields.referenceId };
   const branches = differences(wanted, await takenBy(tx, reference));
 
-  const documents = [...branches].flatMap(([branchId, { out, back }]) => [
+  const documents = [...branches].flatMap(([branchId, { out, back, arriving }]) => [
     ...(out.length > 0 ? [{ ...fields, kind: 'issue' as const, branchId, note, lines: out }] : []),
     ...(back.length > 0
-      ? [{ ...fields, kind: 'receipt' as const, branchId, note: `${note} returned`, lines: back }]
+      ? [
+          {
+            ...fields,
+            kind: 'receipt' as const,
+            branchId,
+            note: arriving ? note : `${note} returned`,
+            lines: back,
+          },
+        ]
       : []),
   ]);
 
-  const posted = await Promise.all(
-    documents.map((document) => postReferenced(tx, orgId, document)),
-  );
+  const posted = await inTurn(documents, (document) => post(tx, orgId, document, true));
 
   return posted.flatMap((one) => one.shortages);
 };

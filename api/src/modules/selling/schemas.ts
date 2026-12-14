@@ -1,8 +1,8 @@
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
-import { BILL_TYPES, ORDER_KINDS, orderLines, orders } from '#/db/schema.ts';
+import { BILL_TYPES, orderLines, orders, PAYMENTS } from '#/db/schema.ts';
 
-export const Order = createSelectSchema(orders).omit({ orgId: true });
+export const Order = createSelectSchema(orders).omit({ orgId: true, confirmedAt: true });
 
 const OrderLine = createSelectSchema(orderLines).omit({ orgId: true, orderId: true });
 
@@ -22,13 +22,20 @@ const LineInput = z.object({
   discount: z.number().int().min(0).default(0),
 });
 
-type LineInput = z.infer<typeof LineInput>;
-
 export const OrderFields = z.object({
   branchId: Id,
+  toBranchId: nullableId,
   customerId: nullableId,
   companyId: nullableId,
   billType: z.enum(BILL_TYPES).default('person'),
+  deliveryDate: z.iso
+    .date()
+    .nullish()
+    .transform((day) => day ?? null),
+  payment: z
+    .enum(PAYMENTS)
+    .nullish()
+    .transform((payment) => payment ?? null),
   lines: z.array(LineInput).min(1).max(500),
   couponCode: z
     .string()
@@ -40,7 +47,10 @@ export const OrderFields = z.object({
   note: z.string().trim().max(2000).default(''),
 });
 
-export const OrderInput = OrderFields.extend({ kind: z.enum(ORDER_KINDS) });
+export type OrderFields = z.infer<typeof OrderFields>;
+
+/** The kinds members start; a shop's own `portal` orders come through the portal. */
+export const OrderInput = OrderFields.extend({ kind: z.enum(['rep', 'pos', 'transfer']) });
 
 export type OrderInput = z.infer<typeof OrderInput>;
 

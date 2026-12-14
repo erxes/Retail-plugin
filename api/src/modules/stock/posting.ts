@@ -6,6 +6,8 @@ interface PostedDocument {
   kind: StockKind;
   branchId: string;
   toBranchId: string | null;
+  /** Where each product's incoming goods land: its gate, when they come into a warehouse. */
+  landing: (productId: string) => string;
 }
 
 type PostedLine = Pick<
@@ -130,15 +132,20 @@ export const planPosting = (document: PostedDocument, lines: PostedLine[], stock
 
     const moves = movesOf(line, change, unitCost, stock);
 
-    plan.moves.push(...moves.map((move) => ({ ...move, branchId: document.branchId })));
+    const branchId =
+      document.kind === 'receipt' ? document.landing(line.productId) : document.branchId;
+
+    plan.moves.push(...moves.map((move) => ({ ...move, branchId })));
 
     keep(stock, line, change, unitCost);
 
-    const { toBranchId } = document;
-
-    if (toBranchId)
+    if (document.toBranchId)
       plan.moves.push(
-        ...moves.map((move) => ({ ...move, branchId: toBranchId, quantity: -move.quantity })),
+        ...moves.map((move) => ({
+          ...move,
+          branchId: document.landing(line.productId),
+          quantity: -move.quantity,
+        })),
       );
   }
 

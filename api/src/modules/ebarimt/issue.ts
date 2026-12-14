@@ -1,7 +1,7 @@
 import type { EbarimtSettings } from '@erxes/core-contract';
 import { and, desc, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import { type Tx, withOrg } from '#/db/client.ts';
-import { ebarimtReceipts, orders } from '#/db/schema.ts';
+import { ebarimtReceipts, ORDER_SHIPPED, orders } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
 import { orderWithLines } from '#/modules/selling/orders.ts';
 import { type Buyer, buildReceipt } from './build.ts';
@@ -68,11 +68,11 @@ const previousOf = async (tx: Tx, receipt: Receipt) => {
 const saleOf = (orgId: string, receipt: Receipt) =>
   withOrg(orgId, async (tx) => {
     const [found] = await tx
-      .select({ status: orders.status })
+      .select({ status: orders.status, paidAt: orders.paidAt })
       .from(orders)
       .where(eq(orders.id, receipt.referenceId));
 
-    if (found?.status !== 'paid') return null;
+    if (!found?.paidAt || !ORDER_SHIPPED.some((status) => status === found.status)) return null;
 
     const order = await orderWithLines(tx, receipt.referenceId);
 
@@ -158,7 +158,7 @@ export const issueReceipt = async (orgId: string, receipt: Receipt): Promise<Out
     if (!sale)
       return await settle(orgId, receipt.id, {
         status: 'cancelled',
-        error: 'The order is no longer paid',
+        error: 'The order is no longer billed: it was cancelled or taken back',
       });
 
     const config = pickConfig(configs);

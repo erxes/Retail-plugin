@@ -1,12 +1,37 @@
-import { bigint, index, integer, numeric, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  date,
+  index,
+  integer,
+  numeric,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import { zones } from './b2b.ts';
 import { companies, customers } from './contacts.ts';
 import { coupons, vouchers } from './loyalty.ts';
 import { products } from './products.ts';
 import { id, table } from './table.ts';
 
-export const ORDER_KINDS = ['pos', 'rep'] as const;
+export const ORDER_KINDS = ['pos', 'rep', 'portal', 'transfer'] as const;
 
-export const ORDER_STATUSES = ['draft', 'confirmed', 'paid', 'returned', 'cancelled'] as const;
+export const ORDER_STATUSES = [
+  'draft',
+  'accepted',
+  'shipped',
+  'delivered',
+  'cancelled',
+  'returned',
+] as const;
+
+/** Past draft and not undone: the order has its coupon and spends its points. */
+export const ORDER_KEPT = ['accepted', 'shipped', 'delivered'] as const;
+
+/** Its goods have left stock and it is billed: `paidAt`, eBarimt, credit and earned points. */
+export const ORDER_SHIPPED = ['shipped', 'delivered'] as const;
+
+export const PAYMENTS = ['credit', 'cod'] as const;
 
 export const BILL_TYPES = ['person', 'company'] as const;
 
@@ -27,6 +52,7 @@ export const orders = table(
     kind: text({ enum: ORDER_KINDS }).notNull(),
     status: text({ enum: ORDER_STATUSES }).notNull().default('draft'),
     branchId: text().notNull(),
+    toBranchId: text(),
     customerId: text().references(() => customers.id, { onDelete: 'restrict' }),
     companyId: text().references(() => companies.id, { onDelete: 'restrict' }),
     currency: text().notNull().default('MNT'),
@@ -44,10 +70,19 @@ export const orders = table(
     voucherId: text().references(() => vouchers.id, { onDelete: 'restrict' }),
     voucherAmount: minor().notNull().default(0),
     billType: text({ enum: BILL_TYPES }).notNull().default('person'),
+    zoneId: text().references(() => zones.id, { onDelete: 'set null' }),
+    deliveryDate: date({ mode: 'string' }),
+    payment: text({ enum: PAYMENTS }),
     note: text().notNull().default(''),
     createdBy: text().notNull(),
+    // Retired: the flow has no confirm step any more; kept in the table, read by nothing.
     confirmedAt: timestamp({ withTimezone: true }),
+    acceptedAt: timestamp({ withTimezone: true }),
+    acceptedBy: text(),
+    readyAt: timestamp({ withTimezone: true }),
+    shippedAt: timestamp({ withTimezone: true }),
     paidAt: timestamp({ withTimezone: true }),
+    deliveredAt: timestamp({ withTimezone: true }),
     closedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
@@ -61,6 +96,7 @@ export const orders = table(
     index('retail_orders_org_paid_idx').on(t.orgId, t.paidAt),
     index('retail_orders_org_customer_idx').on(t.orgId, t.customerId),
     index('retail_orders_org_company_idx').on(t.orgId, t.companyId),
+    index('retail_orders_org_branch_status_idx').on(t.orgId, t.branchId, t.status),
   ],
 );
 
@@ -77,6 +113,7 @@ export const orderLines = table(
       .notNull()
       .references(() => products.id, { onDelete: 'restrict' }),
     quantity: quantity().notNull(),
+    requestedQuantity: quantity().notNull(),
     unitPrice: minor().notNull(),
     discount: minor().notNull().default(0),
     amount: minor().notNull(),

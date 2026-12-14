@@ -28,6 +28,7 @@ import {
   CONTACT_STATUSES,
   creditMoves,
   orders,
+  products,
   purchaseOrders,
   stockLevels,
   storeVisits,
@@ -72,7 +73,10 @@ const CompanyFields = z.object({
 
 const companyErrors = {
   REGISTER_TAKEN: { status: 409, message: 'Another company has this register number' },
-  IN_USE: { status: 409, message: 'Orders, stock or visits name this company: archive it instead' },
+  IN_USE: {
+    status: 409,
+    message: 'Orders, stock, products or visits name this company: archive it instead',
+  },
 };
 
 export const companyOf = async (tx: Tx, id: string) => {
@@ -218,6 +222,7 @@ const usedBy = (tx: Tx, id: string) =>
   tx
     .select({
       supplies: exists(tx.select().from(purchaseOrders).where(eq(purchaseOrders.supplierId, id))),
+      brands: exists(tx.select().from(products).where(eq(products.supplierId, id))),
       restocks: exists(tx.select().from(stockLevels).where(eq(stockLevels.supplierId, id))),
       visited: exists(tx.select().from(storeVisits).where(eq(storeVisits.storeId, id))),
       store: exists(tx.select().from(b2bStores).where(eq(b2bStores.companyId, id))),

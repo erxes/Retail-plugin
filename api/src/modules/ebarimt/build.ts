@@ -1,8 +1,6 @@
 import type { EbarimtSettings } from '@erxes/core-contract';
-import { dayIn } from '#/days.ts';
+import { dayIn, LOCAL_ZONE } from '#/days.ts';
 import type { BUYER_TYPES, PRODUCT_UNITS } from '#/db/schema.ts';
-
-const ULAANBAATAR = 'Asia/Ulaanbaatar';
 
 const toTugrik = (minor: number) => Math.round(minor) / 100;
 
@@ -97,8 +95,8 @@ export const buildReceipt = ({ config, lines, buyer, ...input }: ReceiptInput) =
     { code: 'CASH', amount: totals.totalAmount - card - transfer },
   ].filter((payment) => payment.amount > 0);
 
-  const paidOn = dayIn(input.paidAt, ULAANBAATAR);
-  const today = dayIn(input.today, ULAANBAATAR);
+  const paidOn = dayIn(input.paidAt, LOCAL_ZONE);
+  const today = dayIn(input.today, LOCAL_ZONE);
 
   const earlier =
     buyer.buyerType === 'B2B_RECEIPT' &&

@@ -15,6 +15,8 @@ const PREFIX: Record<Series, string> = {
   purchase_order: 'ХА',
   pos_order: 'ПО',
   rep_order: 'БЗ',
+  portal_order: 'ДЗ',
+  transfer_order: 'ШЗ',
   return: 'БЦ',
 };
 

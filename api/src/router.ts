@@ -15,6 +15,17 @@ import { moveProcedures } from '#/modules/credit/moves.ts';
 import { couponProcedures } from '#/modules/loyalty/coupons.ts';
 import { pointProcedures } from '#/modules/loyalty/points.ts';
 import { voucherProcedures } from '#/modules/loyalty/vouchers.ts';
+import { catalogProcedures } from '#/modules/catalog/catalog.ts';
+import { boardProcedures } from '#/modules/fulfilment/board.ts';
+import { pickListProcedures } from '#/modules/fulfilment/lists.ts';
+import { pickingProcedures } from '#/modules/fulfilment/picking.ts';
+import { meProcedures } from '#/modules/me/me.ts';
+import { placeProcedures } from '#/modules/places/places.ts';
+import { productPlaceProcedures } from '#/modules/places/productPlaces.ts';
+import { repDayProcedures } from '#/modules/reps/day.ts';
+import { repProcedures } from '#/modules/reps/reps.ts';
+import { acceptProcedures } from '#/modules/selling/accept.ts';
+import { deliveryProcedures } from '#/modules/selling/deliver.ts';
 import { sellingOrderProcedures } from '#/modules/selling/orders.ts';
 import { priceListProcedures } from '#/modules/selling/priceLists.ts';
 import { quoteProcedures } from '#/modules/selling/prices.ts';
@@ -37,11 +48,23 @@ import { visitProcedures } from '#/modules/visits/visits.ts';
 import { workProcedures } from '#/modules/visits/work.ts';
 
 export const router = {
+  me: meProcedures,
+  places: placeProcedures,
+  productPlaces: productPlaceProcedures,
+  catalog: catalogProcedures,
+  reps: { ...repProcedures, ...repDayProcedures },
+  fulfilment: boardProcedures,
+  pickLists: { ...pickListProcedures, ...pickingProcedures },
   products: productProcedures,
   productCategories: categoryProcedures,
   customers: customerProcedures,
   companies: companyProcedures,
-  orders: { ...sellingOrderProcedures, ...stepProcedures },
+  orders: {
+    ...sellingOrderProcedures,
+    ...acceptProcedures,
+    ...deliveryProcedures,
+    ...stepProcedures,
+  },
   returns: { ...returnProcedures, ...returnStepProcedures },
   receipts: receiptProcedures,
   prices: quoteProcedures,

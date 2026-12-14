@@ -1,10 +1,10 @@
 import { ORPCError } from '@orpc/server';
-import { type AnyColumn, and, count, desc, eq, gte, lt, type SQL, sql } from 'drizzle-orm';
+import { type AnyColumn, and, count, desc, eq, gte, inArray, lt, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { localDay, TimeZone } from '#/days.ts';
-import { orderLines, orders, returnLines, returns } from '#/db/schema.ts';
-import { inBranch } from '#/modules/dashboard/stock.ts';
+import { addDays, localDay, startOfDay, TimeZone } from '#/days.ts';
+import { ORDER_SHIPPED, orderLines, orders, returnLines, returns } from '#/db/schema.ts';
+import { inPlace } from '#/modules/places/leaves.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -51,10 +51,10 @@ const Day = z.iso.date();
 
 const paidIn = (from: string, to: string, zone: string, branchId?: string) =>
   and(
-    eq(orders.status, 'paid'),
-    gte(orders.paidAt, sql`(${from}::date)::timestamp at time zone ${zone}`),
-    lt(orders.paidAt, sql`(${to}::date + 1)::timestamp at time zone ${zone}`),
-    inBranch(orders.branchId, branchId),
+    inArray(orders.status, [...ORDER_SHIPPED]),
+    gte(orders.paidAt, startOfDay(from, zone)),
+    lt(orders.paidAt, startOfDay(addDays(to, 1), zone)),
+    inPlace(orders.branchId, branchId),
   );
 
 const productsSold = (tx: Tx, where: SQL | undefined) => {
@@ -78,7 +78,7 @@ const sales = reads(PERMISSIONS.orderView)
   .route({
     method: 'GET',
     summary:
-      'Paid sales for a period: totals, VAT, payments and discounts, by day, branch, cashier and product',
+      'Sales billed in a period (shipped, or paid at the till): totals, VAT, payments and discounts, by day, branch, seller and product',
   })
   .input(
     z.object({

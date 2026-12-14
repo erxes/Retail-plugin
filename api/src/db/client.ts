@@ -21,3 +21,15 @@ export const withOrg = <T>(orgId: string, fn: (tx: Tx) => Promise<T>) =>
 
     return fn(tx);
   });
+
+/** Runs `work` on each item in turn, so one transaction's queries never overlap. */
+export const inTurn = async <T, R>(items: T[], work: (item: T) => Promise<R>) => {
+  const results: R[] = [];
+
+  await items.reduce(async (done, item) => {
+    await done;
+    results.push(await work(item));
+  }, Promise.resolve());
+
+  return results;
+};

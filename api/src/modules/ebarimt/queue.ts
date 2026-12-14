@@ -1,6 +1,6 @@
 import { enqueueJob } from '@erxes/plugin-sdk';
 import { and, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
-import type { Tx } from '#/db/client.ts';
+import { inTurn, type Tx } from '#/db/client.ts';
 import { ebarimtReceipts } from '#/db/schema.ts';
 import { referenceOf } from '#/modules/selling/sync.ts';
 import { keepsAny, keptLines, type Order } from './sale.ts';
@@ -108,7 +108,7 @@ export const queueReturns = async (tx: Tx, orgId: string, { order, key, userId }
     .onConflictDoNothing()
     .returning({ id: ebarimtReceipts.id });
 
-  await Promise.all(made.map(({ id }) => queueJob(tx, orgId, id)));
+  await inTurn(made, ({ id }) => queueJob(tx, orgId, id));
 
   const all = await tx
     .select({ id: ebarimtReceipts.id })

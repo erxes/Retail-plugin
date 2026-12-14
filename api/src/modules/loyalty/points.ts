@@ -4,7 +4,7 @@ import { count, desc, eq, getTableColumns, ilike, or, sql, sum } from 'drizzle-o
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { customers, pointMoves, returns } from '#/db/schema.ts';
+import { customers, ORDER_KEPT, ORDER_SHIPPED, pointMoves, returns } from '#/db/schema.ts';
 import { settingsOf } from '#/modules/b2b/settings.ts';
 import { customerOf } from '#/modules/contacts/customers.ts';
 import { reads, writes } from '#/orpc.ts';
@@ -51,7 +51,7 @@ export interface PointsOrder {
 export const settlePoints = async (tx: Tx, orgId: string, order: PointsOrder) => {
   await tx.delete(pointMoves).where(eq(pointMoves.orderId, order.id));
 
-  const holds = order.status === 'confirmed' || order.status === 'paid';
+  const holds = ORDER_KEPT.some((status) => status === order.status);
 
   if (!order.customerId || !holds) {
     if (order.pointsSpent > 0 && !order.customerId) throw refused('Points need a customer');
@@ -69,7 +69,9 @@ export const settlePoints = async (tx: Tx, orgId: string, order: PointsOrder) =>
   const { spendPerPoint } = await settingsOf(tx);
 
   const earned =
-    order.status === 'paid' && spendPerPoint > 0 ? Math.floor(order.total / spendPerPoint) : 0;
+    ORDER_SHIPPED.some((status) => status === order.status) && spendPerPoint > 0
+      ? Math.floor(order.total / spendPerPoint)
+      : 0;
 
   const base = { orgId, customerId, orderId: order.id, createdBy: order.createdBy };
 

@@ -44,7 +44,7 @@ const FILTER_FIELDS = {
 
 export const returnErrors = {
   NOT_REQUESTED: { status: 409, message: 'Only a requested return changes or is deleted' },
-  NOT_PAID: { status: 409, message: 'Only goods of a paid order come back' },
+  NOT_DELIVERED: { status: 409, message: 'Only goods of a delivered sale come back' },
   NOT_ON_ORDER: { status: 400, message: 'A line is not on the order' },
   TOO_MANY: {
     status: 409,
@@ -162,7 +162,8 @@ const creditRefunded = async (tx: Tx, orderId: string, exceptReturnId?: string) 
 };
 
 const pricedLines = async (tx: Tx, order: Order, input: ReturnFields, exceptReturnId?: string) => {
-  if (order.status !== 'paid') throw new ORPCError('NOT_PAID', returnErrors.NOT_PAID);
+  if (order.status !== 'delivered' || order.kind === 'transfer')
+    throw new ORPCError('NOT_DELIVERED', returnErrors.NOT_DELIVERED);
 
   if (input.refundMethod === 'credit' && (!order.companyId || order.creditAmount === 0))
     throw new ORPCError('NO_CREDIT', returnErrors.NO_CREDIT);
@@ -286,7 +287,7 @@ const returnable = reads(PERMISSIONS.orderView)
     }));
   });
 
-const createReturn = async (
+export const createReturn = async (
   tx: Tx,
   member: Pick<PluginMember, 'orgId' | 'userId'>,
   { orderId, ...fields }: ReturnInput,
@@ -316,7 +317,7 @@ const createReturn = async (
 };
 
 const create = writes(PERMISSIONS.orderSell)
-  .route({ summary: 'Ask to return goods of a paid order' })
+  .route({ summary: 'Ask to return goods of a delivered order' })
   .errors(returnErrors)
   .input(ReturnInput)
   .output(ReturnWithLines)

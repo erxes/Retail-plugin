@@ -2,7 +2,7 @@ import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import { creditMoves, orders, returnLines, returns } from '#/db/schema.ts';
 import { standingExprs } from '#/modules/credit/ledger.ts';
-import { inBranch } from '#/modules/dashboard/stock.ts';
+import { inPlace } from '#/modules/places/leaves.ts';
 import { toMinor } from '#/money.ts';
 import { type Insight, insightOf } from './schemas.ts';
 
@@ -24,7 +24,7 @@ const returnReason = async (tx: Tx, branchId?: string): Promise<Insight[]> => {
     .where(
       and(
         ne(returns.status, 'rejected'),
-        inBranch(orders.branchId, branchId),
+        inPlace(orders.branchId, branchId),
         sql`${returns.createdAt} >= now() - make_interval(days => ${RETURN_DAYS})`,
       ),
     )

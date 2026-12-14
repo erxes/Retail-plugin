@@ -3,18 +3,24 @@ import { ORPCError } from '@orpc/server';
 import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { orders, returns } from '#/db/schema.ts';
+import { orders, pickLists, returns } from '#/db/schema.ts';
 import { type AfterCommit, receiptForPaid, receiptsBack } from '#/modules/ebarimt/orders.ts';
 import { voucherPayment } from '#/modules/loyalty/vouchers.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { createDraft, lockedOrder, orderErrors, orderWithLines } from './orders.ts';
-import { OrderInput, OrderWithLines, PaymentInput } from './schemas.ts';
+import { OrderFields, OrderWithLines, PaymentInput } from './schemas.ts';
 import { syncOrder } from './sync.ts';
 
 type Status = (typeof orders.$inferSelect)['status'];
 
-const moveTo = async (
+export interface Step {
+  member: Pick<PluginMember, 'orgId' | 'userId'>;
+  afterCommit: AfterCommit;
+}
+
+/** Moves an order to a status with its stamps, then brings its stock, points and credit along. */
+export const moveTo = async (
   tx: Tx,
   orgId: string,
   { id, from }: { id: string; from: Status },
@@ -35,20 +41,12 @@ const moveTo = async (
 
 const invalid = (message: string) => new ORPCError('BAD_REQUEST', { message });
 
-const payOrder = async (
+const payAtTill = async (
   tx: Tx,
-  {
-    member,
-    afterCommit,
-  }: { member: Pick<PluginMember, 'orgId' | 'userId'>; afterCommit: AfterCommit },
+  { member, afterCommit }: Step,
   id: string,
   { voucherCode, ...payment }: PaymentInput,
 ) => {
-  const { status } = await lockedOrder(tx, id);
-
-  if (status !== 'draft' && status !== 'confirmed')
-    throw new ORPCError('WRONG_STATUS', { status: 409, message: orderErrors.WRONG_STATUS.message });
-
   const order = await orderWithLines(tx, id);
 
   const voucher = voucherCode
@@ -75,54 +73,33 @@ const payOrder = async (
 
   const now = new Date();
 
-  const paidOrder = await moveTo(tx, member.orgId, { id, from: status }, 'paid', {
+  const sold = await moveTo(tx, member.orgId, { id, from: 'draft' }, 'delivered', {
     ...payment,
     cashAmount,
     ...voucher,
     paidAt: now,
-    confirmedAt: order.confirmedAt ?? now,
+    shippedAt: now,
+    deliveredAt: now,
   });
 
   await receiptForPaid(tx, afterCommit, {
     orgId: member.orgId,
     userId: member.userId,
-    order: paidOrder,
+    order: sold,
     key: `${id}:paid`,
   });
 
-  return paidOrder;
+  return sold;
 };
 
-const confirm = writes(PERMISSIONS.orderSell)
-  .route({ summary: 'Confirm a draft rep order: its goods leave stock, to be paid later' })
-  .errors(orderErrors)
-  .input(z.object({ id: z.string() }))
-  .output(OrderWithLines)
-  .handler(async ({ input, context: { tx, member }, errors }) => {
-    if ((await lockedOrder(tx, input.id)).status !== 'draft') throw errors.NOT_DRAFT();
-
-    return moveTo(tx, member.orgId, { id: input.id, from: 'draft' }, 'confirmed', {
-      confirmedAt: new Date(),
-    });
-  });
-
-const pay = writes(PERMISSIONS.orderSell)
-  .route({ summary: 'Take the payment for a draft or confirmed order' })
-  .errors(orderErrors)
-  .input(PaymentInput.extend({ id: z.string() }))
-  .output(OrderWithLines)
-  .handler(async ({ input: { id, ...payment }, context: { tx, member, afterCommit } }) =>
-    payOrder(tx, { member, afterCommit }, id, payment),
-  );
-
 const checkout = writes(PERMISSIONS.orderSell)
-  .route({ summary: 'Ring up a sale and take its payment in one step' })
-  .input(OrderInput.extend({ payment: PaymentInput }))
+  .route({ summary: 'Ring up a till sale and take its payment: it is delivered in one step' })
+  .input(OrderFields.extend({ kind: z.literal('pos').default('pos'), payment: PaymentInput }))
   .output(OrderWithLines)
   .handler(async ({ input: { payment, ...input }, context: { tx, member, afterCommit } }) => {
-    const draft = await createDraft(tx, member, input);
+    const draft = await createDraft(tx, member, { ...input, payment: null });
 
-    return payOrder(tx, { member, afterCommit }, draft.id, payment);
+    return payAtTill(tx, { member, afterCommit }, draft.id, payment);
   });
 
 const returnErrors = {
@@ -145,17 +122,20 @@ const hasReturns = async (tx: Tx, orderId: string) =>
 const returnOrder = writes(PERMISSIONS.orderReturn)
   .route({
     summary:
-      'Take a paid order back: its goods return to stock, its points go, its eBarimt receipts are returned',
+      'Take a shipped or delivered sale back whole: its goods return to stock, its points and charge go, its eBarimt receipts are returned',
   })
   .errors(returnErrors)
   .input(z.object({ id: z.string() }))
   .output(OrderWithLines)
   .handler(async ({ input, context: { tx, member, afterCommit }, errors }) => {
-    if ((await lockedOrder(tx, input.id)).status !== 'paid') throw errors.WRONG_STATUS();
+    const { status, kind } = await lockedOrder(tx, input.id);
+
+    if ((status !== 'shipped' && status !== 'delivered') || kind === 'transfer')
+      throw errors.WRONG_STATUS();
 
     if (await hasReturns(tx, input.id)) throw errors.HAS_RETURNS();
 
-    const order = await moveTo(tx, member.orgId, { id: input.id, from: 'paid' }, 'returned', {
+    const order = await moveTo(tx, member.orgId, { id: input.id, from: status }, 'returned', {
       closedAt: new Date(),
     });
 
@@ -169,19 +149,31 @@ const returnOrder = writes(PERMISSIONS.orderReturn)
     return order;
   });
 
-const cancel = writes(PERMISSIONS.orderReturn)
-  .route({ summary: 'Cancel an unpaid order: what it held or took comes back' })
+const cancel = writes(PERMISSIONS.orderSell, PERMISSIONS.orderAccept, PERMISSIONS.orderReturn)
+  .route({
+    summary:
+      'Cancel a draft or accepted order: what it held is free again and its pick lists go. Its creator cancels a draft; a manager any',
+  })
   .errors(orderErrors)
   .input(z.object({ id: z.string() }))
   .output(OrderWithLines)
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    const { status } = await lockedOrder(tx, input.id);
+    const { status, createdBy } = await lockedOrder(tx, input.id);
 
-    if (status !== 'draft' && status !== 'confirmed') throw errors.WRONG_STATUS();
+    if (status !== 'draft' && status !== 'accepted') throw errors.WRONG_STATUS();
+
+    const manages = member.can(PERMISSIONS.orderAccept) || member.can(PERMISSIONS.orderReturn);
+
+    if (!manages && (status !== 'draft' || createdBy !== member.userId))
+      throw new ORPCError('FORBIDDEN', {
+        message: 'A manager cancels an accepted order, or a draft someone else made',
+      });
+
+    await tx.delete(pickLists).where(eq(pickLists.orderId, input.id));
 
     return moveTo(tx, member.orgId, { id: input.id, from: status }, 'cancelled', {
       closedAt: new Date(),
     });
   });
 
-export const stepProcedures = { confirm, pay, checkout, return: returnOrder, cancel };
+export const stepProcedures = { checkout, return: returnOrder, cancel };

@@ -9,7 +9,7 @@ import {
   stockReservations,
   storeVisits,
 } from '#/db/schema.ts';
-import { inBranch } from './stock.ts';
+import { inPlace } from '#/modules/places/leaves.ts';
 
 const awaitedValue = sql`(select coalesce(sum((line.quantity - line.received_quantity) * line.unit_cost), 0) from ${purchaseOrderLines} line where line.order_id = ${purchaseOrders}.id)`;
 
@@ -18,7 +18,7 @@ const startOfToday = (zone: string) =>
 
 export const purchases = async (tx: Tx, zone: string, branchId?: string) => {
   const overdue = sql`${purchaseOrders.expectedAt} < ${startOfToday(zone)}`;
-  const where = inBranch(purchaseOrders.branchId, branchId);
+  const where = inPlace(purchaseOrders.branchId, branchId);
 
   const [counts] = await tx
     .select({
@@ -60,7 +60,7 @@ export const held = async (tx: Tx, branchId?: string) => {
       orders: countDistinct(stockReservations.referenceId),
     })
     .from(stockReservations)
-    .where(inBranch(stockReservations.branchId, branchId));
+    .where(inPlace(stockReservations.branchId, branchId));
 
   return row ?? { quantity: 0, orders: 0 };
 };
@@ -100,7 +100,7 @@ export const openReturns = async (tx: Tx, branchId?: string) => {
     .from(returns)
     .innerJoin(orders, eq(orders.id, returns.orderId))
     .where(
-      and(inArray(returns.status, ['requested', 'approved']), inBranch(orders.branchId, branchId)),
+      and(inArray(returns.status, ['requested', 'approved']), inPlace(orders.branchId, branchId)),
     );
 
   return row?.count ?? 0;

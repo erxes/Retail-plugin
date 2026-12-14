@@ -7,15 +7,24 @@ import { activeCustomerOf } from '#/modules/contacts/customers.ts';
 import { couponDiscount } from '#/modules/loyalty/coupons.ts';
 import { pointsDiscount } from '#/modules/loyalty/points.ts';
 import { pricesOf } from './prices.ts';
-import type { OrderInput } from './schemas.ts';
+import type { OrderKind } from './delivery.ts';
+import type { OrderFields } from './schemas.ts';
 
 const VAT_PERCENT = 10;
 
 const invalid = (message: string) => new ORPCError('BAD_REQUEST', { message });
 
-const vatOf = (total: number) => Math.round((total * VAT_PERCENT) / (100 + VAT_PERCENT));
+export const vatOf = (total: number) => Math.round((total * VAT_PERCENT) / (100 + VAT_PERCENT));
 
-const pricedLines = async (tx: Tx, input: Omit<OrderInput, 'kind'>) => {
+const pricedLines = async (tx: Tx, kind: OrderKind, input: OrderFields) => {
+  if (kind === 'transfer')
+    return input.lines.map((line, position) => {
+      if (line.unitPrice !== undefined || line.discount > 0)
+        throw invalid('A transfer’s lines carry no price');
+
+      return { ...line, position, unitPrice: 0, amount: 0 };
+    });
+
   const quoted = await pricesOf(tx, input.branchId, input.lines);
 
   return input.lines.map((line, position) => {
@@ -31,7 +40,7 @@ const pricedLines = async (tx: Tx, input: Omit<OrderInput, 'kind'>) => {
   });
 };
 
-const checkBuyer = async (tx: Tx, input: Omit<OrderInput, 'kind'>) => {
+const checkBuyer = async (tx: Tx, input: OrderFields) => {
   if (input.customerId) await activeCustomerOf(tx, input.customerId);
 
   const company = input.companyId ? await activeCompanyOf(tx, input.companyId) : null;
@@ -43,8 +52,8 @@ const checkBuyer = async (tx: Tx, input: Omit<OrderInput, 'kind'>) => {
 export const totalsOf = async (
   tx: Tx,
   member: Pick<PluginMember, 'can'>,
-  orderId: string,
-  input: Omit<OrderInput, 'kind'>,
+  { orderId, kind }: { orderId: string; kind: OrderKind },
+  input: OrderFields,
 ) => {
   if (
     input.lines.some((line) => line.unitPrice !== undefined) &&
@@ -54,7 +63,7 @@ export const totalsOf = async (
 
   await checkBuyer(tx, input);
 
-  const lines = await pricedLines(tx, input);
+  const lines = await pricedLines(tx, kind, input);
   const subtotal = lines.reduce((sum, line) => sum + line.amount, 0);
 
   const coupon = input.couponCode

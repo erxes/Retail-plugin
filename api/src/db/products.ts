@@ -3,11 +3,13 @@ import {
   boolean,
   foreignKey,
   index,
+  integer,
   text,
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import { companies } from './contacts.ts';
 import { id, table } from './table.ts';
 
 export const PRODUCT_STATUSES = ['active', 'archived'] as const;
@@ -58,6 +60,10 @@ export const products = table(
     currency: text().notNull().default('MNT'),
     classificationCode: text(),
     cityTax: boolean().notNull().default(false),
+    weightGrams: integer(),
+    packSize: integer(),
+    supplierId: text().references(() => companies.id, { onDelete: 'restrict' }),
+    alcohol: boolean().notNull().default(false),
     status: text({ enum: PRODUCT_STATUSES }).notNull().default('active'),
     description: text().notNull().default(''),
     createdBy: text().notNull(),
@@ -74,5 +80,6 @@ export const products = table(
       .on(t.orgId, t.barcode)
       .where(sql`${t.barcode} is not null`),
     index('retail_products_org_category_idx').on(t.orgId, t.categoryId),
+    index('retail_products_org_supplier_idx').on(t.orgId, t.supplierId),
   ],
 );

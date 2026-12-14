@@ -32,6 +32,7 @@ import {
   stockLines,
   stockReservations,
 } from '#/db/schema.ts';
+import { activeCompanyOf } from '#/modules/contacts/companies.ts';
 import { categoryOf } from '#/modules/products/categories.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
@@ -46,6 +47,8 @@ const FILTER_FIELDS = {
   'subject.status': { type: 'select', expr: products.status },
   'subject.unit': { type: 'select', expr: products.unit },
   'subject.price': { type: 'number', expr: products.price },
+  'subject.supplierId': { type: 'company', expr: products.supplierId },
+  'subject.alcohol': { type: 'boolean', expr: products.alcohol },
   'subject.createdAt': { type: 'date', expr: products.createdAt },
 } satisfies FilterFields;
 
@@ -71,6 +74,22 @@ const ProductFields = z.object({
     .or(z.literal(''))
     .transform((code) => code || null),
   cityTax: z.boolean().default(false),
+  weightGrams: z
+    .number()
+    .int()
+    .min(0)
+    .max(10_000_000)
+    .nullish()
+    .transform((grams) => grams ?? null),
+  packSize: z
+    .number()
+    .int()
+    .min(2)
+    .max(10_000)
+    .nullish()
+    .transform((size) => size ?? null),
+  supplierId: Id.nullish().transform((id) => id ?? null),
+  alcohol: z.boolean().default(false),
   description: z.string().trim().max(5000).default(''),
 });
 
@@ -213,6 +232,8 @@ const create = writes(PERMISSIONS.productManage)
 
     if (input.categoryId) await categoryOf(tx, input.categoryId);
 
+    if (input.supplierId) await activeCompanyOf(tx, input.supplierId);
+
     const [created] = await tx
       .insert(products)
       .values({ ...input, orgId: member.orgId, createdBy: member.userId })
@@ -238,6 +259,8 @@ const update = writes(PERMISSIONS.productManage)
     if (taken.barcode) throw errors.BARCODE_TAKEN();
 
     if (fields.categoryId) await categoryOf(tx, fields.categoryId);
+
+    if (fields.supplierId) await activeCompanyOf(tx, fields.supplierId);
 
     await tx.update(products).set(fields).where(eq(products.id, id));
 

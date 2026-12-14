@@ -3,9 +3,13 @@ import { createRouterClient } from '@orpc/server';
 import { PERMISSIONS } from '#/permissions.ts';
 import { router } from '#/router.ts';
 
-export const clientAs = (orgId: string, permissions: string[] = Object.values(PERMISSIONS)) => {
+export const clientAs = (
+  orgId: string,
+  permissions: string[] = Object.values(PERMISSIONS),
+  userId = `user-${orgId}`,
+) => {
   const member: PluginMember = {
-    userId: `user-${orgId}`,
+    userId,
     orgId,
     role: 'member',
     permissions,
@@ -33,3 +37,38 @@ export const productIn = async (client: Client, code: string, price = 0) =>
 
 export const companyIn = async (client: Client, primaryName: string, registerNumber?: string) =>
   (await client.companies.create({ primaryName, registerNumber })).id;
+
+/** Goods into a place, posted: into a warehouse they land at their gates. */
+export const stockIn = async (
+  client: Client,
+  branchId: string,
+  lines: { productId: string; quantity: number; unitCost?: number }[],
+) => {
+  const draft = await client.stockDocuments.create({ kind: 'receipt', branchId, lines });
+
+  return client.stockDocuments.post({ id: draft.id });
+};
+
+/** A company approved as a B2B store, with credit when a limit is given. */
+export const storeIn = async (
+  client: Client,
+  name: string,
+  { creditLimit = 0, creditDays = 0, zoneId = null }: StoreTerms = {},
+) => {
+  const companyId = await companyIn(client, name);
+  const store = await client.b2bStores.create({ companyId, zoneId });
+
+  await client.b2bStores.approve({ id: store.id, creditLimit, creditDays });
+
+  return companyId;
+};
+
+interface StoreTerms {
+  creditLimit?: number;
+  creditDays?: 0 | 14 | 30 | 45;
+  zoneId?: string | null;
+}
+
+/** Rows in one order, to compare lists whose order the query leaves open. */
+export const sorted = <T>(rows: T[]) =>
+  rows.toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));

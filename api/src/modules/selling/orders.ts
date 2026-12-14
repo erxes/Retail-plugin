@@ -1,31 +1,36 @@
+import { QueryBoolean } from '@erxes/core-contract';
 import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { ORPCError } from '@orpc/server';
-import { and, asc, count, desc, eq, getTableColumns } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, isNotNull, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { coupons, ORDER_KINDS, ORDER_STATUSES, orderLines, orders } from '#/db/schema.ts';
 import { nextNumber, numberOrNoteMatch } from '#/modules/stock/numbers.ts';
 import { reads, writes } from '#/orpc.ts';
-import { PageInput, pageOf, paged } from '#/paging.ts';
 import { PERMISSIONS } from '#/permissions.ts';
+import { deliveryOf, type OrderKind } from './delivery.ts';
 import { Order, OrderFields, OrderInput, OrderWithLines } from './schemas.ts';
 import { syncOrder } from './sync.ts';
 import { totalsOf } from './totals.ts';
 
-const { orgId: _orgId, ...columns } = getTableColumns(orders);
+const { orgId: _orgId, confirmedAt: _retired, ...columns } = getTableColumns(orders);
 
 const { orgId: _lineOrg, orderId: _orderId, ...lineColumns } = getTableColumns(orderLines);
 
 const FILTER_FIELDS = {
   'subject.status': { type: 'select', expr: orders.status },
   'subject.branchId': { type: 'select', expr: orders.branchId },
+  'subject.zoneId': { type: 'select', expr: orders.zoneId },
+  'subject.payment': { type: 'select', expr: orders.payment },
   'subject.customerId': { type: 'customer', expr: orders.customerId },
   'subject.companyId': { type: 'company', expr: orders.companyId },
   'subject.billType': { type: 'select', expr: orders.billType },
   'subject.createdBy': { type: 'member', expr: orders.createdBy },
   'subject.total': { type: 'number', expr: orders.total },
-  'subject.paidAt': { type: 'date', expr: orders.paidAt },
+  'subject.deliveryDate': { type: 'date', expr: orders.deliveryDate },
+  'subject.shippedAt': { type: 'date', expr: orders.shippedAt },
+  'subject.deliveredAt': { type: 'date', expr: orders.deliveredAt },
   'subject.createdAt': { type: 'date', expr: orders.createdAt },
 } satisfies FilterFields;
 
@@ -34,7 +39,30 @@ export const orderErrors = {
   WRONG_STATUS: { status: 409, message: 'The order is past this step' },
 };
 
+const SERIES = {
+  pos: 'pos_order',
+  rep: 'rep_order',
+  portal: 'portal_order',
+  transfer: 'transfer_order',
+} as const satisfies Record<OrderKind, string>;
+
 const notFound = () => new ORPCError('NOT_FOUND', { message: 'No such order' });
+
+/** Selling takes `orderSell`; asking a warehouse for goods takes `stockManage`. */
+const mayWork = (member: Pick<PluginMember, 'can'>, kind: OrderKind) => {
+  const action = kind === 'transfer' ? PERMISSIONS.stockManage : PERMISSIONS.orderSell;
+
+  if (!member.can(action))
+    throw new ORPCError('FORBIDDEN', { message: `You need the ${action} permission` });
+};
+
+const readyIs = (ready: boolean | undefined) => {
+  if (ready === undefined) return undefined;
+
+  return ready
+    ? and(eq(orders.status, 'accepted'), isNotNull(orders.readyAt))
+    : isNull(orders.readyAt);
+};
 
 export const orderWithLines = async (tx: Tx, id: string) => {
   const [order] = await tx.select(columns).from(orders).where(eq(orders.id, id));
@@ -56,7 +84,7 @@ export const orderWithLines = async (tx: Tx, id: string) => {
 
 export const lockedOrder = async (tx: Tx, id: string) => {
   const [order] = await tx
-    .select({ status: orders.status, kind: orders.kind })
+    .select({ status: orders.status, kind: orders.kind, createdBy: orders.createdBy })
     .from(orders)
     .where(eq(orders.id, id))
     .for('update');
@@ -80,6 +108,7 @@ const writeLines = async (
       position,
       productId,
       quantity,
+      requestedQuantity: quantity,
       unitPrice,
       discount,
       amount,
@@ -87,12 +116,34 @@ const writeLines = async (
   );
 };
 
+const fill = async (
+  tx: Tx,
+  member: Pick<PluginMember, 'orgId' | 'can'>,
+  { orderId, kind }: { orderId: string; kind: OrderKind },
+  input: OrderFields,
+) => {
+  const delivery = await deliveryOf(tx, kind, input);
+  const totals = await totalsOf(tx, member, { orderId, kind }, input);
+
+  await tx
+    .update(orders)
+    .set({ ...totals.order, ...delivery })
+    .where(eq(orders.id, orderId));
+  await writeLines(tx, member.orgId, orderId, totals.lines);
+
+  const order = await orderWithLines(tx, orderId);
+
+  await syncOrder(tx, member.orgId, order);
+
+  return order;
+};
+
 export const createDraft = async (
   tx: Tx,
   member: Pick<PluginMember, 'orgId' | 'userId' | 'can'>,
-  { kind, ...input }: OrderInput,
+  { kind, ...input }: OrderFields & { kind: OrderKind },
 ) => {
-  const number = await nextNumber(tx, member.orgId, kind === 'pos' ? 'pos_order' : 'rep_order');
+  const number = await nextNumber(tx, member.orgId, SERIES[kind]);
 
   const [created] = await tx
     .insert(orders)
@@ -107,17 +158,10 @@ export const createDraft = async (
 
   if (!created) throw new ORPCError('INTERNAL_SERVER_ERROR');
 
-  const totals = await totalsOf(tx, member, created.id, input);
-
-  await tx.update(orders).set(totals.order).where(eq(orders.id, created.id));
-  await writeLines(tx, member.orgId, created.id, totals.lines);
-
-  const order = await orderWithLines(tx, created.id);
-
-  await syncOrder(tx, member.orgId, order);
-
-  return order;
+  return fill(tx, member, { orderId: created.id, kind }, input);
 };
+
+const Day = z.iso.date();
 
 const list = reads(PERMISSIONS.orderView)
   .route({ method: 'GET', summary: 'List orders, the newest first' })
@@ -125,31 +169,43 @@ const list = reads(PERMISSIONS.orderView)
     z.object({
       kind: z.enum(ORDER_KINDS).optional(),
       status: z.enum(ORDER_STATUSES).optional(),
+      branchId: z.string().optional(),
+      ready: QueryBoolean.optional(),
+      deliveryDate: Day.optional(),
+      mine: QueryBoolean.optional(),
       search: z.string().trim().max(200).optional(),
       filter: FilterParam.optional(),
-      ...PageInput,
+      cursor: z.coerce.number().int().min(0).optional(),
+      limit: z.coerce.number().int().min(1).max(200).default(50),
     }),
   )
-  .output(pageOf(Order))
+  .output(z.object({ items: z.array(Order), nextCursor: z.number().nullable() }))
   .handler(async ({ input, context: { tx, member } }) => {
-    const where = and(
-      input.kind ? eq(orders.kind, input.kind) : undefined,
-      input.status ? eq(orders.status, input.status) : undefined,
-      numberOrNoteMatch(orders.number, orders.note, input.search),
-      compileFilter(FILTER_FIELDS, input.filter, { me: member.userId }),
-    );
+    const offset = input.cursor ?? 0;
 
     const rows = await tx
       .select(columns)
       .from(orders)
-      .where(where)
+      .where(
+        and(
+          input.kind ? eq(orders.kind, input.kind) : undefined,
+          input.status ? eq(orders.status, input.status) : undefined,
+          input.branchId ? eq(orders.branchId, input.branchId) : undefined,
+          input.deliveryDate ? eq(orders.deliveryDate, input.deliveryDate) : undefined,
+          input.mine ? eq(orders.createdBy, member.userId) : undefined,
+          readyIs(input.ready),
+          numberOrNoteMatch(orders.number, orders.note, input.search),
+          compileFilter(FILTER_FIELDS, input.filter, { me: member.userId }),
+        ),
+      )
       .orderBy(desc(orders.createdAt), desc(orders.id))
       .limit(input.limit + 1)
-      .offset(input.cursor ?? 0);
+      .offset(offset);
 
-    const [total] = await tx.select({ value: count() }).from(orders).where(where);
-
-    return paged(rows, input, total?.value ?? 0);
+    return {
+      items: rows.slice(0, input.limit),
+      nextCursor: rows.length > input.limit ? offset + input.limit : null,
+    };
   });
 
 const get = reads(PERMISSIONS.orderView)
@@ -158,39 +214,45 @@ const get = reads(PERMISSIONS.orderView)
   .output(OrderWithLines)
   .handler(async ({ input, context: { tx } }) => orderWithLines(tx, input.id));
 
-const create = writes(PERMISSIONS.orderSell)
-  .route({ summary: 'Start a draft order; it holds its goods' })
+const create = writes(PERMISSIONS.orderSell, PERMISSIONS.stockManage)
+  .route({
+    summary:
+      'Start a draft order; it holds its goods at their gates. A transfer asks a warehouse for goods',
+  })
   .input(OrderInput)
   .output(OrderWithLines)
-  .handler(async ({ input, context: { tx, member } }) => createDraft(tx, member, input));
+  .handler(async ({ input, context: { tx, member } }) => {
+    mayWork(member, input.kind);
 
-const update = writes(PERMISSIONS.orderSell)
-  .route({ summary: 'Change a draft order and reprice its lines' })
+    return createDraft(tx, member, input);
+  });
+
+const update = writes(PERMISSIONS.orderSell, PERMISSIONS.stockManage)
+  .route({ summary: 'Change a draft order and price its lines again' })
   .errors(orderErrors)
   .input(OrderFields.extend({ id: z.string() }))
   .output(OrderWithLines)
   .handler(async ({ input: { id, ...input }, context: { tx, member }, errors }) => {
-    if ((await lockedOrder(tx, id)).status !== 'draft') throw errors.NOT_DRAFT();
+    const { status, kind } = await lockedOrder(tx, id);
 
-    const totals = await totalsOf(tx, member, id, input);
+    mayWork(member, kind);
 
-    await tx.update(orders).set(totals.order).where(eq(orders.id, id));
-    await writeLines(tx, member.orgId, id, totals.lines);
+    if (status !== 'draft') throw errors.NOT_DRAFT();
 
-    const order = await orderWithLines(tx, id);
-
-    await syncOrder(tx, member.orgId, order);
-
-    return order;
+    return fill(tx, member, { orderId: id, kind }, input);
   });
 
-const remove = writes(PERMISSIONS.orderSell)
+const remove = writes(PERMISSIONS.orderSell, PERMISSIONS.stockManage)
   .route({ summary: 'Delete a draft order; its goods are free again' })
   .errors(orderErrors)
   .input(z.object({ id: z.string() }))
   .output(z.object({ id: z.string() }))
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    if ((await lockedOrder(tx, input.id)).status !== 'draft') throw errors.NOT_DRAFT();
+    const { status, kind } = await lockedOrder(tx, input.id);
+
+    mayWork(member, kind);
+
+    if (status !== 'draft') throw errors.NOT_DRAFT();
 
     const order = await orderWithLines(tx, input.id);
 

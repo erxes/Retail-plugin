@@ -1,17 +1,17 @@
 import { and, desc, eq, gte, inArray, lt, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
+import { startOfDay } from '#/days.ts';
 import { stockDocuments, stockMoves } from '#/db/schema.ts';
-import { inBranch } from '#/modules/dashboard/stock.ts';
+import { inPlace } from '#/modules/places/leaves.ts';
+import { SALE_REFERENCES, TRANSFER_REFERENCE } from '#/modules/selling/sync.ts';
 
 export interface Period {
   from: SQL;
   to: SQL;
 }
 
-const startOf = (day: string, zone: string) => sql`(${day}::date)::timestamp at time zone ${zone}`;
-
 export const periodOf = (month: string, zone: string): Period => ({
-  from: startOf(`${month}-01`, zone),
+  from: startOfDay(`${month}-01`, zone),
   to: sql`((${`${month}-01`}::date + interval '1 month')::date)::timestamp at time zone ${zone}`,
 });
 
@@ -46,16 +46,14 @@ const outValue = sql`coalesce(-sum(${stockMoves.quantity} * ${stockMoves.unitCos
 
 type Kind = (typeof stockDocuments.kind.enumValues)[number];
 
-const SOLD = ['retail.pos_order', 'retail.rep_order'];
-
-const goingOut = sql`(${stockDocuments.kind} = 'issue' or ${inArray(stockDocuments.referenceType, SOLD)})`;
+const goingOut = sql`((${stockDocuments.kind} = 'issue' and ${stockDocuments.referenceType} is distinct from ${TRANSFER_REFERENCE}) or ${inArray(stockDocuments.referenceType, SALE_REFERENCES)})`;
 
 const movesOf = (kinds: Kind[] | SQL, period: Period, branchId?: string, more?: SQL) =>
   and(
     Array.isArray(kinds) ? inArray(stockDocuments.kind, kinds) : kinds,
     gte(stockMoves.movedAt, period.from),
     lt(stockMoves.movedAt, period.to),
-    inBranch(stockMoves.branchId, branchId),
+    inPlace(stockMoves.branchId, branchId),
     more,
   );
 
@@ -71,15 +69,18 @@ export const issued = async (tx: Tx, period: Period, branchId?: string) => {
     .where(movesOf(goingOut, period, branchId))
     .groupBy(source);
 
-  const valueOf = (name: string) => rows.find((row) => row.source === name)?.value ?? 0;
+  const valueOf = (names: string[]) =>
+    rows.filter((row) => names.includes(row.source)).reduce((sum, row) => sum + row.value, 0);
+
+  const [pos = '', ...delivered] = SALE_REFERENCES;
   const value = rows.reduce((sum, row) => sum + row.value, 0);
 
   return {
     units: rows.reduce((sum, row) => sum + row.units, 0),
     value,
-    pos: valueOf('retail.pos_order'),
-    deals: valueOf('retail.rep_order'),
-    manual: value - valueOf('retail.pos_order') - valueOf('retail.rep_order'),
+    pos: valueOf([pos]),
+    deals: valueOf(delivered),
+    manual: value - valueOf(SALE_REFERENCES),
   };
 };
 
@@ -128,7 +129,7 @@ export const weeklyIssued = async (tx: Tx, month: string, zone: string, branchId
   const weeks = weeksOf(month);
   const week = sql<string>`to_char(date_trunc('week', ${stockMoves.movedAt} at time zone ${zone}), 'YYYY-MM-DD')`;
 
-  const from = startOf(weeks[0] ?? `${month}-01`, zone);
+  const from = startOfDay(weeks[0] ?? `${month}-01`, zone);
 
   const rows = await tx
     .select({ week, value: outValue })
