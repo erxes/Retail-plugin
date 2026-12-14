@@ -23,15 +23,17 @@ const isPast = (moment: Date) => moment.getTime() < Date.now();
 
 const beforeToday = (day: Date) => day.getTime() < new Date().setHours(0, 0, 0, 0);
 
+const ROW = 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs';
+
 const Row = ({ onOpen, children }: { onOpen?: () => void; children: ReactNode }) => (
   <li>
-    <button
-      type="button"
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent"
-      onClick={onOpen}
-    >
-      {children}
-    </button>
+    {onOpen ? (
+      <button type="button" className={`${ROW} hover:bg-accent`} onClick={onOpen}>
+        {children}
+      </button>
+    ) : (
+      <div className={ROW}>{children}</div>
+    )}
   </li>
 );
 

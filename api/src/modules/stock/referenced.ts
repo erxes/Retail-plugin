@@ -92,8 +92,11 @@ const takenBy = (tx: Tx, { referenceType, referenceId }: Reference) =>
 
 type Taken = Awaited<ReturnType<typeof takenBy>>;
 
+const earlier = (one: Date | null | undefined, other: Date | null | undefined) =>
+  one && other ? (one < other ? one : other) : (one ?? other ?? null);
+
 const giveBack = (taken: Taken, quantity: number) => {
-  const lines: LineRow[] = [];
+  const lines = new Map<string | null, LineRow>();
   let left = quantity;
 
   for (const row of taken) {
@@ -102,16 +105,21 @@ const giveBack = (taken: Taken, quantity: number) => {
     if (give <= 0) continue;
 
     left -= give;
-    lines.push({
+
+    const line = lines.get(row.lotNumber);
+    const value = (line ? line.quantity * line.unitCost : 0) + (give * row.value) / row.quantity;
+    const total = (line?.quantity ?? 0) + give;
+
+    lines.set(row.lotNumber, {
       productId: row.productId,
-      quantity: give,
-      unitCost: row.value / row.quantity,
+      quantity: total,
+      unitCost: value / total,
       lotNumber: row.lotNumber,
-      expiresAt: row.expiresAt,
+      expiresAt: earlier(line?.expiresAt, row.expiresAt),
     });
   }
 
-  return lines;
+  return [...lines.values()];
 };
 
 export const linesBack = async (

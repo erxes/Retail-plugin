@@ -95,10 +95,18 @@ const VisitFields = ({ visit }: { visit: StoreVisit }) => {
   );
 };
 
+const useWorks = (assignedTo: string | undefined) => {
+  const can = useCan();
+  const me = useMeId(memberQueries);
+
+  return can(PERMISSIONS.visitWork) && (assignedTo === me || can(PERMISSIONS.visitManage));
+};
+
 const Checklist = ({ visit }: { visit: StoreVisit }) => {
   const { t } = useTranslation('retail');
   const queryClient = useQueryClient();
-  const open = visit.status === 'in_progress';
+  const works = useWorks(visit.assignedTo);
+  const open = visit.status === 'in_progress' && works;
 
   const check = useMutation(
     orpc.visits.check.mutationOptions({
@@ -174,10 +182,8 @@ export const VisitActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const visit = useVisit(contentId);
   const steps = useVisitSteps();
-  const can = useCan();
-  const me = useMeId(memberQueries);
-  const manage = can(PERMISSIONS.visitManage);
-  const works = can(PERMISSIONS.visitWork) && (visit.data?.assignedTo === me || manage);
+  const manage = useCan()(PERMISSIONS.visitManage);
+  const works = useWorks(visit.data?.assignedTo);
 
   if (works && visit.data?.status === 'in_progress')
     return (

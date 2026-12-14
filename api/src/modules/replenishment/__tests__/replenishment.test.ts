@@ -214,3 +214,65 @@ describe('dashboard', () => {
     });
   });
 });
+
+describe('reorder runs', () => {
+  it('drafts one order per supplier and branch at the average cost, once when run twice at a time', async () => {
+    const client = clientAs('org-reorder-twice');
+    const cola = await productIn(client, 'cola', 1000);
+    const fanta = await productIn(client, 'fanta', 1000);
+    const coca = await companyIn(client, 'Coca-Cola');
+
+    await stocked(client, cola, 'shop', 4);
+
+    const receipt = await client.stockDocuments.create({
+      kind: 'receipt',
+      branchId: 'shop',
+      lines: [{ productId: cola, quantity: 4, unitCost: 3500 }],
+    });
+
+    await client.stockDocuments.post({ id: receipt.id });
+
+    for (const [productId, branchId] of [
+      [cola, 'shop'],
+      [fanta, 'shop'],
+      [cola, 'kiosk'],
+    ] as const)
+      await client.stockLevels.set({
+        productId,
+        branchId,
+        minQuantity: 10,
+        maxQuantity: 24,
+        supplierId: coca,
+      });
+
+    const runs = await Promise.all([
+      client.stockLevels.reorder({}),
+      client.stockLevels.reorder({}),
+    ]);
+
+    expect(runs.flatMap((run) => run.orders)).toHaveLength(2);
+
+    const { items } = await client.purchaseOrders.list({});
+
+    const orders = await Promise.all(
+      items.map((item) => client.purchaseOrders.get({ id: item.id })),
+    );
+
+    expect(
+      orders
+        .map((order) => ({
+          branchId: order.branchId,
+          lines: order.lines
+            .map(
+              (line) =>
+                `${line.productId === cola ? 'cola' : 'fanta'} ${line.quantity} ${line.unitCost}`,
+            )
+            .toSorted(),
+        }))
+        .toSorted((a, b) => a.branchId.localeCompare(b.branchId)),
+    ).toEqual([
+      { branchId: 'kiosk', lines: ['cola 24 0'] },
+      { branchId: 'shop', lines: ['cola 16 3000', 'fanta 24 0'] },
+    ]);
+  });
+});

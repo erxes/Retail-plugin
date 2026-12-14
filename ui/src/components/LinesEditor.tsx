@@ -90,9 +90,21 @@ export const LotFields = ({ lot, expiry }: { lot: UseFormRegisterReturn; expiry:
   );
 };
 
+export type QuantityRule = 'positive' | 'zeroOrMore' | 'nonZero';
+
+const QUANTITY_OK: Record<QuantityRule, (value: number) => boolean> = {
+  positive: (value) => value > 0,
+  zeroOrMore: (value) => value >= 0,
+  nonZero: (value) => value !== 0,
+};
+
+const quantityValid = (rule: QuantityRule, value: number | '') =>
+  value !== '' && QUANTITY_OK[rule](value);
+
 interface EditorProps {
   form: UseFormReturn<LinesValues>;
   quantityLabel: string;
+  quantityRule: QuantityRule;
   withCost: boolean;
   withLot: boolean;
 }
@@ -101,6 +113,7 @@ const ProductRow = ({
   index,
   form: { control },
   quantityLabel,
+  quantityRule,
   withCost,
   onRemove,
 }: Omit<EditorProps, 'withLot'> & { index: number; onRemove: () => void }) => {
@@ -125,11 +138,13 @@ const ProductRow = ({
         control={control}
         name={`lines.${index}.quantity`}
         rules={{
-          validate: (value, { lines }) => !lines[index]?.productId || (value !== '' && value !== 0),
+          validate: (value, { lines }) =>
+            !lines[index]?.productId || quantityValid(quantityRule, value),
         }}
         render={({ field: quantity, fieldState }) => (
           <Input.Number
             scale={3}
+            min={quantityRule === 'nonZero' ? undefined : 0}
             aria-invalid={fieldState.invalid}
             aria-label={quantityLabel}
             placeholder={quantityLabel}

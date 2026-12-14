@@ -85,9 +85,9 @@ export const CONFIG: IUIConfig = {
   icon: IconBuildingStore,
   modules: [{ name: PLUGIN, path: PLUGIN, icon: IconBuildingStore }],
   settings: [
-    { path: 'settings/b2b', label: 'B2B settings', icon: IconSettings },
-    { path: 'settings/loyalty', label: 'Loyalty points', icon: IconStar },
-    { path: 'settings/ebarimt', label: 'eBarimt', icon: IconFileInvoice },
+    { path: paths.settings, label: 'B2B settings', icon: IconSettings },
+    { path: paths.loyaltySettings, label: 'Loyalty points', icon: IconStar },
+    { path: paths.ebarimtSettings, label: 'eBarimt', icon: IconFileInvoice },
   ],
   recordTypes: [
     ...contactRecordTypes,

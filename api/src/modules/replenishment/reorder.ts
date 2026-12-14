@@ -6,6 +6,7 @@ import { companies, products, stockLevels, stockMoves } from '#/db/schema.ts';
 import { writes } from '#/orpc.ts';
 import { createOrder } from '#/modules/purchases/orders.ts';
 import { averageCost, quantitySum, valueSum } from '#/modules/stock/ledger.ts';
+import { lockLedger } from '#/modules/stock/post.ts';
 import { levelColumns } from './levels.ts';
 
 const dueRules = async (tx: Tx, ids: string[] | undefined) => {
@@ -97,6 +98,8 @@ const reorder = writes(PERMISSIONS.purchaseManage)
   .input(z.object({ ids: z.array(z.string()).min(1).max(500).optional() }))
   .output(z.object({ orders: z.array(Placed), skipped: z.array(z.string()) }))
   .handler(async ({ input, context: { tx, member } }) => {
+    await lockLedger(tx, member.orgId);
+
     const due = await dueRules(tx, input.ids);
     const ready = await orderable(tx, due);
     const costs = await unitCosts(tx, ready);

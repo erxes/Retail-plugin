@@ -176,6 +176,7 @@ const useReorder = () => {
         });
         void queryClient.invalidateQueries({ queryKey: orpc.stockLevels.key() });
         void queryClient.invalidateQueries({ queryKey: orpc.purchaseOrders.key() });
+        void queryClient.invalidateQueries({ queryKey: orpc.dashboard.key() });
 
         if (orders.length > 0) void navigate(paths.purchaseOrders);
       },

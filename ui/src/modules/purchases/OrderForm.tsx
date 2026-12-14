@@ -117,7 +117,13 @@ export const OrderForm = ({
   const lines = useLinesForm(order?.lines);
 
   const onSuccess = (saved: PurchaseOrder) => {
-    void queryClient.invalidateQueries({ queryKey: orpc.purchaseOrders.key() });
+    for (const queryKey of [
+      orpc.purchaseOrders.key(),
+      orpc.stockLevels.key(),
+      orpc.dashboard.key(),
+    ])
+      void queryClient.invalidateQueries({ queryKey });
+
     onSaved?.(saved);
   };
 
@@ -155,6 +161,7 @@ export const OrderForm = ({
         <LinesEditor
           form={lines}
           quantityLabel={t('quantity', 'Quantity')}
+          quantityRule="positive"
           withCost
           withLot={false}
         />

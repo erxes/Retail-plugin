@@ -3,11 +3,18 @@ import { z } from 'zod';
 
 const DAY_MS = 86_400_000;
 
+const knownZone = (zone: string) => {
+  try {
+    return Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone !== '';
+  } catch {
+    return false;
+  }
+};
+
 export const TimeZone = z
   .string()
-  .refine((zone) => zone === 'UTC' || Intl.supportedValuesOf('timeZone').includes(zone), {
-    message: 'Unknown time zone',
-  });
+  .regex(/^[A-Za-z][\w+/-]*$/, 'A time zone is a name, such as Asia/Ulaanbaatar')
+  .refine(knownZone, { message: 'Unknown time zone' });
 
 export const localDay = (column: Column, zone: string) =>
   sql<string>`to_char((${column} at time zone ${zone})::date, 'YYYY-MM-DD')`;

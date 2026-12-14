@@ -27,7 +27,12 @@ export const settingsOf = async (tx: Tx) => {
   );
 };
 
-const get = reads(PERMISSIONS.b2bView)
+const get = reads(
+  PERMISSIONS.b2bView,
+  PERMISSIONS.orderView,
+  PERMISSIONS.loyaltyView,
+  PERMISSIONS.settingsManage,
+)
   .route({
     method: 'GET',
     summary: 'Get how B2B ordering, loyalty points and eBarimt receipts run',

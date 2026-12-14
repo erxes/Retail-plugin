@@ -15,7 +15,10 @@ import {
 } from 'erxes-ui';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { PERMISSIONS } from '@retail/api/permissions';
 import { CUSTOMER_TYPE, useCustomer } from '@/contacts/useContacts.ts';
+import { DetailScroll } from '~/components/DetailScroll.tsx';
+import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
 import { useLoyaltyRefresh, usePointBalance, usePointMoves } from './useLoyalty.ts';
 
@@ -99,7 +102,7 @@ interface AdjustValues {
   note: string;
 }
 
-export const MemberDetail = ({ contentId }: TRecordSlotProps) => {
+const AdjustForm = ({ customerId: contentId }: { customerId: string }) => {
   const { t } = useTranslation('retail');
   const refresh = useLoyaltyRefresh();
   const form = useForm<AdjustValues>({ defaultValues: { points: '', note: '' } });
@@ -169,6 +172,16 @@ export const MemberDetail = ({ contentId }: TRecordSlotProps) => {
     </form>
   );
 };
+
+export const MemberDetail = ({ contentId }: TRecordSlotProps) =>
+  useCan()(PERMISSIONS.loyaltyManage) ? (
+    <AdjustForm customerId={contentId} />
+  ) : (
+    <DetailScroll>
+      <Balance customerId={contentId} />
+      <Moves customerId={contentId} />
+    </DetailScroll>
+  );
 
 export const MemberActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');

@@ -13,6 +13,8 @@ import {
   useFormat,
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
 import { CompanyForm, CustomerForm } from './ContactForms.tsx';
 import { type ContactKind, useContactSteps } from './useContactSteps.ts';
 import { useCompany, useCustomer } from './useContacts.ts';
@@ -63,6 +65,9 @@ const ContactActions = ({
 }) => {
   const { t } = useTranslation('retail');
   const steps = useContactSteps();
+  const canManage = useCan()(PERMISSIONS.contactManage);
+
+  if (!canManage) return null;
 
   return (
     <>

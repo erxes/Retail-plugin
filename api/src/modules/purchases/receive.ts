@@ -104,9 +104,9 @@ const excessOf = (order: Order, input: DeliveryInput) =>
     const ordered = order.lines.find((one) => one.productId === line.productId);
     const outstanding = ordered ? ordered.quantity - ordered.receivedQuantity : 0;
 
-    const received = line.quantity + line.rejected;
-
-    return received > outstanding ? [{ productId: line.productId, outstanding, received }] : [];
+    return line.quantity > outstanding
+      ? [{ productId: line.productId, outstanding, received: line.quantity }]
+      : [];
   });
 
 const recordDelivery = async (

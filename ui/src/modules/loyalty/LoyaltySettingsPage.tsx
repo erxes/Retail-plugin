@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   amountStep,
   AppBreadcrumb,
-  Button,
   Form,
   fromAmountInput,
   Input,
@@ -14,13 +13,13 @@ import {
   toAmountInput,
   toast,
 } from 'erxes-ui';
-import { useForm, type UseFormRegister } from 'react-hook-form';
+import { type Control, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
 import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
 import { CURRENCY } from './useLoyalty.ts';
-import { SettingsNav } from '~/components/settings.tsx';
+import { SaveBar, SettingsCard, SettingsNav } from '~/components/settings.tsx';
 
 interface RateValues {
   spendPerPoint: string;
@@ -32,30 +31,31 @@ const typed = (amount: number) => (amount ? toAmountInput(amount, CURRENCY) : ''
 const stored = (value: string) => (value === '' ? 0 : fromAmountInput(value, CURRENCY));
 
 const RateField = ({
+  control,
   name,
   label,
   hint,
   locked,
-  register,
 }: {
+  control: Control<RateValues>;
   name: keyof RateValues;
   label: string;
   hint: string;
   locked: boolean;
-  register: UseFormRegister<RateValues>;
 }) => (
-  <Form.Item>
-    <Form.Label htmlFor={`loyalty-${name}`}>{label}</Form.Label>
-    <Input
-      id={`loyalty-${name}`}
-      type="number"
-      min={0}
-      step={amountStep(CURRENCY)}
-      disabled={locked}
-      {...register(name)}
-    />
-    <p className="text-sm text-muted-foreground">{hint}</p>
-  </Form.Item>
+  <Form.Field
+    control={control}
+    name={name}
+    render={({ field }) => (
+      <Form.Item>
+        <Form.Label>{label}</Form.Label>
+        <Form.Control>
+          <Input type="number" min={0} step={amountStep(CURRENCY)} disabled={locked} {...field} />
+        </Form.Control>
+        <Form.Description>{hint}</Form.Description>
+      </Form.Item>
+    )}
+  />
 );
 
 const RatesForm = ({ saved }: { saved: { spendPerPoint: number; pointValue: number } }) => {
@@ -93,51 +93,42 @@ const RatesForm = ({ saved }: { saved: { spendPerPoint: number; pointValue: numb
   );
 
   return (
-    <form
-      className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6"
-      onSubmit={(event) => void save(event)}
-    >
-      <section className="space-y-4 rounded-lg border bg-background p-5">
-        <div>
-          <h2 className="text-base font-semibold">{t('loyalty-points', 'Loyalty points')}</h2>
-          <p className="text-sm text-muted-foreground">
-            {t(
-              'loyalty-points-hint',
-              'How customers earn points on paid orders and what a point is worth.',
-            )}
-          </p>
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <RateField
-            name="spendPerPoint"
-            label={t('spend-per-point', 'Spend for one point')}
-            hint={t('spend-per-point-hint', 'Empty or 0: orders earn no points.')}
-            locked={locked}
-            register={form.register}
-          />
-          <RateField
-            name="pointValue"
-            label={t('point-value', 'A point is worth')}
-            hint={t('point-value-hint', 'Empty or 0: points are not spent at the till.')}
-            locked={locked}
-            register={form.register}
-          />
-        </div>
-      </section>
-      <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/95 py-3 backdrop-blur">
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={!form.formState.isDirty}
-          onClick={() => form.reset()}
+    <Form {...form}>
+      <form
+        className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6"
+        onSubmit={(event) => void save(event)}
+      >
+        <SettingsCard
+          title={t('loyalty-points', 'Loyalty points')}
+          description={t(
+            'loyalty-points-hint',
+            'How customers earn points on paid orders and what a point is worth.',
+          )}
         >
-          {t('discard', 'Discard')}
-        </Button>
-        <Button type="submit" disabled={locked || set.isPending}>
-          {t('save', 'Save')}
-        </Button>
-      </div>
-    </form>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <RateField
+              control={form.control}
+              name="spendPerPoint"
+              label={t('spend-per-point', 'Spend for one point')}
+              hint={t('spend-per-point-hint', 'Empty or 0: orders earn no points.')}
+              locked={locked}
+            />
+            <RateField
+              control={form.control}
+              name="pointValue"
+              label={t('point-value', 'A point is worth')}
+              hint={t('point-value-hint', 'Empty or 0: points are not spent at the till.')}
+              locked={locked}
+            />
+          </div>
+        </SettingsCard>
+        <SaveBar
+          dirty={form.formState.isDirty}
+          disabled={locked || set.isPending}
+          onDiscard={() => form.reset()}
+        />
+      </form>
+    </Form>
   );
 };
 

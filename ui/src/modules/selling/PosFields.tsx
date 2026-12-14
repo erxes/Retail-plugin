@@ -49,13 +49,20 @@ export const SaleFields = ({ control }: { control: Control<SaleValues> }) => {
           control={control}
           name="branchId"
           rules={{ required: true }}
-          render={({ field }) => (
-            <SelectBranches.Field
-              units={unitQueries}
-              value={field.value}
-              onValueChange={(value) => field.onChange(pickedId(value))}
-              placeholder={t('pick-branch', 'Pick a branch')}
-            />
+          render={({ field, fieldState }) => (
+            <>
+              <SelectBranches.Field
+                units={unitQueries}
+                value={field.value}
+                onValueChange={(value) => field.onChange(pickedId(value))}
+                placeholder={t('pick-branch', 'Pick a branch')}
+              />
+              {fieldState.error && (
+                <p role="alert" className="text-xs text-destructive">
+                  {t('required', 'Required')}
+                </p>
+              )}
+            </>
           )}
         />
       </Field>

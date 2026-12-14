@@ -160,7 +160,11 @@ const Moves = ({ companyId }: { companyId: string }) => {
           <MoveLine
             key={move.id}
             move={move}
-            onRemove={canManage && move.reason !== 'charge' ? () => remove(move.id) : undefined}
+            onRemove={
+              canManage && (move.reason === 'repayment' || move.reason === 'adjustment')
+                ? () => remove(move.id)
+                : undefined
+            }
           />
         ))}
       </ul>

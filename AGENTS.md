@@ -99,7 +99,7 @@ without line-by-line review.
   run in `ui/`, explains a React Doctor hit.
 - `pnpm dev` runs core from its published images (`dev/compose.yml`: Postgres on 5434, core
   on 3400, web on 3500), then retail's API and UI, so retail needs no core checkout.
-  `dev/setup.sh` writes `dev/.env`, `dev/secrets` and `.env` once.
+  `dev/setup.sh` writes `dev/.env`, core's keys and `.env` once.
 - Other gates: `vp run test` on real Postgres via `DATA_TEST_URL`,
   `pnpm check:rls`, `pnpm build`. `vp run fix` formats and fixes lint.
 - Core finds the plugin by these names, so they stay fixed: plugin `retail`,

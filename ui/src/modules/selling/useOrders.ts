@@ -73,6 +73,9 @@ export const useSellingRefresh = () => {
   return () => {
     for (const queryKey of [
       orpc.orders.key(),
+      orpc.returns.key(),
+      orpc.receipts.key(),
+      orpc.credit.key(),
       orpc.priceLists.key(),
       orpc.stock.key(),
       orpc.points.key(),

@@ -1,6 +1,8 @@
 import { IconTrash } from '@tabler/icons-react';
 import { Button, Skeleton, Spinner, type TRecordDraftProps, type TRecordSlotProps } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
 import { CategoryForm } from './CategoryForm.tsx';
 import { useCategories } from './useProducts.ts';
 import { useProductSteps } from './useProductSteps.ts';
@@ -45,6 +47,9 @@ export const CategoryDetail = ({ contentId }: TRecordSlotProps) => {
 export const CategoryActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const steps = useProductSteps();
+  const canManage = useCan()(PERMISSIONS.productManage);
+
+  if (!canManage) return null;
 
   return (
     <Button

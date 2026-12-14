@@ -48,7 +48,7 @@ const PeriodPicker = ({
       mode="range"
       className="h-7 w-auto min-w-60"
       aria-label={t('period', 'Period')}
-      value={{ from: new Date(from), to: new Date(to) }}
+      value={{ from: new Date(`${from}T00:00`), to: new Date(`${to}T00:00`) }}
       onChange={(next) => {
         if (next && 'from' in next && next.from && next.to) {
           onChange({ from: toIsoDay(next.from), to: toIsoDay(next.to) });

@@ -19,7 +19,12 @@ import {
 import { useState } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { LinesEditor, linesInput, useLinesForm } from '~/components/LinesEditor.tsx';
+import {
+  LinesEditor,
+  linesInput,
+  type QuantityRule,
+  useLinesForm,
+} from '~/components/LinesEditor.tsx';
 import { orpc } from '~/orpc.ts';
 import { KIND_INFO, STOCK_KINDS, type StockKind } from './kinds.ts';
 import type { StockDocument } from './useStockDocuments.ts';
@@ -38,9 +43,31 @@ const defaultsOf = (document?: StockDocument): DocumentValues => ({
   note: document?.note ?? '',
 });
 
-const inputOf = (values: DocumentValues) => ({
+const withCost = (kind: StockKind) => kind === 'receipt' || kind === 'adjustment';
+
+const withLot = (kind: StockKind) => withCost(kind) || kind === 'count';
+
+const QUANTITY_RULES: Record<StockKind, QuantityRule> = {
+  receipt: 'positive',
+  issue: 'positive',
+  transfer: 'positive',
+  adjustment: 'nonZero',
+  count: 'zeroOrMore',
+};
+
+const inputOf = (
+  kind: StockKind,
+  values: DocumentValues,
+  lines: ReturnType<typeof linesInput>,
+) => ({
   ...values,
-  toBranchId: values.toBranchId || null,
+  toBranchId: kind === 'transfer' ? values.toBranchId || null : null,
+  lines: lines.map((line) => ({
+    ...line,
+    unitCost: withCost(kind) ? line.unitCost : 0,
+    lotNumber: withLot(kind) ? line.lotNumber : null,
+    expiresAt: withLot(kind) ? line.expiresAt : null,
+  })),
 });
 
 const pickedId = (value: string | string[] | undefined) => (typeof value === 'string' ? value : '');
@@ -154,7 +181,7 @@ export const DocumentForm = ({
 
   const save = form.handleSubmit((values) =>
     lines.handleSubmit((picked) => {
-      const input = { ...inputOf(values), lines: linesInput(picked) };
+      const input = inputOf(kind, values, linesInput(picked));
 
       if (document) update.mutate({ id: document.id, ...input });
       else create.mutate({ kind, ...input });
@@ -198,8 +225,9 @@ export const DocumentForm = ({
         <LinesEditor
           form={lines}
           quantityLabel={kind === 'count' ? t('counted', 'Counted') : t('quantity', 'Quantity')}
-          withCost={kind === 'receipt' || kind === 'adjustment'}
-          withLot={kind === 'receipt' || kind === 'adjustment' || kind === 'count'}
+          quantityRule={QUANTITY_RULES[kind]}
+          withCost={withCost(kind)}
+          withLot={withLot(kind)}
         />
         {error && (
           <p role="alert" className="text-xs text-destructive">

@@ -13,6 +13,8 @@ import {
   StatusColumn,
   type StatusMove,
 } from '~/components/StatusBoard.tsx';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
 import { PURCHASE_STATUSES, STATUS_INFO } from './status.tsx';
 import { useOrderSteps } from './useOrderSteps.ts';
 import {
@@ -102,8 +104,9 @@ export const PurchaseOrdersBoard = () => {
   const { open } = useOpenRecord();
 
   const titleOf = useStatusTitle();
+  const manages = useCan()(PERMISSIONS.purchaseManage);
 
-  const moves: StatusMove<PurchaseStatus>[] = [
+  const all: StatusMove<PurchaseStatus>[] = [
     { from: 'draft', to: 'ordered', run: steps.send },
     { from: 'ordered', to: 'cancelled', run: steps.cancel },
     {
@@ -112,6 +115,8 @@ export const PurchaseOrdersBoard = () => {
       run: (id) => open({ contentType: PURCHASE_ORDER_TYPE, contentId: id }),
     },
   ];
+
+  const moves = manages ? all : all.filter((move) => move.to === 'received');
 
   return (
     <StatusBoard moves={moves} titleOf={titleOf}>

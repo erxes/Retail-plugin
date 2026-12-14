@@ -89,7 +89,7 @@ const PostedLines = ({ document }: { document: StockDocument }) => {
   );
 };
 
-const PostedDetail = ({ document }: { document: StockDocument }) => {
+const ReadOnlyDetail = ({ document }: { document: StockDocument }) => {
   const { t } = useTranslation('retail');
   const { dateTime, date } = useFormat();
   const { key, label } = KIND_INFO[document.kind];
@@ -137,6 +137,7 @@ const PostedDetail = ({ document }: { document: StockDocument }) => {
 
 export const StockDocumentDetail = ({ contentId }: TRecordSlotProps) => {
   const document = useStockDocument(contentId);
+  const manages = useCan()(PERMISSIONS.stockManage);
 
   if (document.isPending) return <Spinner area="lg" />;
 
@@ -147,7 +148,8 @@ export const StockDocumentDetail = ({ contentId }: TRecordSlotProps) => {
       </p>
     );
 
-  if (document.data.status === 'posted') return <PostedDetail document={document.data} />;
+  if (document.data.status === 'posted' || !manages)
+    return <ReadOnlyDetail document={document.data} />;
 
   return <DocumentForm key={document.data.updatedAt.toISOString()} document={document.data} />;
 };

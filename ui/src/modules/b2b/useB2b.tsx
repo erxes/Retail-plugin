@@ -50,25 +50,17 @@ export const useTermsText = () => {
 export const useStores = (status?: StoreStatus) => {
   const { filter, search } = useListFilterParams();
 
-  const matched = useQuery({
-    ...contactSearchQueries.companies({ search }),
-    enabled: Boolean(search),
-    select: ({ data }) => data.map((company) => company.id),
-  });
-
-  return useInfiniteQuery({
-    ...orpc.b2bStores.list.infiniteOptions({
+  return useInfiniteQuery(
+    orpc.b2bStores.list.infiniteOptions({
       input: (cursor: number | undefined) => ({
         cursor,
         search,
-        searchCompanyIds: matched.data,
         filter: withStatus(filter, status),
       }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),
-    enabled: !search || !matched.isPending,
-  });
+  );
 };
 
 export const useStoreCompanies = (companyIds: string[]) =>

@@ -1,9 +1,11 @@
 import { unitQueries } from '@erxes/core-contract/client';
+import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { productQueries } from '@/products/productQueries.ts';
 import { IconTrash } from '@tabler/icons-react';
 import {
   BranchesInline,
   Button,
+  CompaniesInline,
   PanelField,
   PanelSection,
   ProductsInline,
@@ -17,6 +19,9 @@ import { useTranslation } from 'react-i18next';
 import { StockLevelForm } from './StockLevelForm.tsx';
 import { useLevelSteps } from './useLevelSteps.ts';
 import { type StockLevel, useStockLevel } from './useStockLevels.ts';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
+import { DetailScroll } from '~/components/DetailScroll.tsx';
 
 export const StockLevelNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <StockLevelForm onSaved={(level) => onCreated(level.id)} onCancel={onCancel} />
@@ -35,6 +40,39 @@ export const StockLevelTitle = ({ contentId }: TRecordSlotProps) => {
       <span className="text-muted-foreground">·</span>
       <BranchesInline units={unitQueries} branchIds={[level.data.branchId]} />
     </span>
+  );
+};
+
+const RuleSection = ({ level }: { level: StockLevel }) => {
+  const { t } = useTranslation('retail');
+  const { number } = useFormat();
+
+  return (
+    <PanelSection title={t('reorder-rules', 'Reorder')}>
+      <PanelField label={t('product', 'Product')}>
+        <span className="px-2 text-xs">
+          <ProductsInline productIds={[level.productId]} productQueries={productQueries} />
+        </span>
+      </PanelField>
+      <PanelField label={t('branch', 'Branch')}>
+        <span className="px-2 text-xs">
+          <BranchesInline units={unitQueries} branchIds={[level.branchId]} />
+        </span>
+      </PanelField>
+      <PanelField label={t('min-quantity', 'Minimum')}>
+        <span className="px-2 text-xs tabular-nums">{number(level.minQuantity)}</span>
+      </PanelField>
+      <PanelField label={t('max-quantity', 'Reorder up to')}>
+        <span className="px-2 text-xs tabular-nums">{number(level.maxQuantity)}</span>
+      </PanelField>
+      {level.supplierId && (
+        <PanelField label={t('supplier', 'Supplier')}>
+          <span className="px-2 text-xs">
+            <CompaniesInline contacts={contactSearchQueries} companyIds={[level.supplierId]} />
+          </span>
+        </PanelField>
+      )}
+    </PanelSection>
   );
 };
 
@@ -61,6 +99,7 @@ const StockSection = ({ level }: { level: StockLevel }) => {
 
 export const StockLevelDetail = ({ contentId }: TRecordSlotProps) => {
   const level = useStockLevel(contentId);
+  const manages = useCan()(PERMISSIONS.stockManage);
 
   if (level.isPending) return <Spinner area="lg" />;
 
@@ -69,6 +108,14 @@ export const StockLevelDetail = ({ contentId }: TRecordSlotProps) => {
       <p role="alert" className="p-3 text-xs text-destructive">
         {level.error.message}
       </p>
+    );
+
+  if (!manages)
+    return (
+      <DetailScroll>
+        <StockSection level={level.data} />
+        <RuleSection level={level.data} />
+      </DetailScroll>
     );
 
   return (
@@ -83,6 +130,9 @@ export const StockLevelDetail = ({ contentId }: TRecordSlotProps) => {
 export const StockLevelActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const steps = useLevelSteps();
+  const manages = useCan()(PERMISSIONS.stockManage);
+
+  if (!manages) return null;
 
   return (
     <Button

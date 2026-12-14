@@ -11,6 +11,8 @@ import {
   StatusBoard,
   StatusColumn,
 } from '~/components/StatusBoard.tsx';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
 import { KIND_INFO } from './kinds.ts';
 import { useDocumentSteps } from './useDocumentSteps.ts';
 import { STOCK_DOCUMENT_TYPE, type StockDocument, useStockDocuments } from './useStockDocuments.ts';
@@ -73,6 +75,7 @@ const DocumentColumn = ({ column }: { column: (typeof COLUMNS)[number] }) => {
 export const StockDocumentsBoard = () => {
   const { t } = useTranslation('retail');
   const steps = useDocumentSteps();
+  const posts = useCan()(PERMISSIONS.stockPost);
 
   const titleOf = (id: string) => {
     const column = COLUMNS.find((one) => one.status === id);
@@ -81,7 +84,10 @@ export const StockDocumentsBoard = () => {
   };
 
   return (
-    <StatusBoard moves={[{ from: 'draft', to: 'posted', run: steps.post }]} titleOf={titleOf}>
+    <StatusBoard
+      moves={posts ? [{ from: 'draft', to: 'posted', run: steps.post }] : []}
+      titleOf={titleOf}
+    >
       {COLUMNS.map((column) => (
         <DocumentColumn key={column.status} column={column} />
       ))}

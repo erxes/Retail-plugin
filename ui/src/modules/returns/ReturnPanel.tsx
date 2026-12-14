@@ -233,7 +233,10 @@ export const ReturnReject = ({ contentId }: TRecordSlotProps) => {
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        steps.reject.mutate({ id: contentId, rejectNote: note });
+        steps.reject.mutate(
+          { id: contentId, rejectNote: note },
+          { onSuccess: () => panel?.setTab('detail') },
+        );
       }}
     >
       <PanelFormLayout

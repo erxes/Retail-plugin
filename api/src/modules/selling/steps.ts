@@ -95,11 +95,18 @@ const payOrder = async (
 
 const confirm = writes(PERMISSIONS.orderSell)
   .route({ summary: 'Confirm a draft rep order: its goods leave stock, to be paid later' })
-  .errors(orderErrors)
+  .errors({
+    ...orderErrors,
+    NOT_REP: { status: 409, message: 'Only a rep order is confirmed; a POS order is paid' },
+  })
   .input(z.object({ id: z.string() }))
   .output(OrderWithLines)
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    if ((await lockedOrder(tx, input.id)).status !== 'draft') throw errors.NOT_DRAFT();
+    const { status, kind } = await lockedOrder(tx, input.id);
+
+    if (status !== 'draft') throw errors.NOT_DRAFT();
+
+    if (kind !== 'rep') throw errors.NOT_REP();
 
     return moveTo(tx, member.orgId, { id: input.id, from: 'draft' }, 'confirmed', {
       confirmedAt: new Date(),
