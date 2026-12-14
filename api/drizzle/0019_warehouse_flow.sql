@@ -63,7 +63,9 @@ CREATE TABLE "retail_reps" (
 );
 --> statement-breakpoint
 ALTER TABLE "retail_order_lines" ADD COLUMN "requested_quantity" numeric(18, 3);--> statement-breakpoint
+ALTER TABLE "retail_order_lines" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 UPDATE "retail_order_lines" SET "requested_quantity" = "quantity";--> statement-breakpoint
+ALTER TABLE "retail_order_lines" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "retail_order_lines" ALTER COLUMN "requested_quantity" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "retail_orders" ADD COLUMN "to_branch_id" text;--> statement-breakpoint
 ALTER TABLE "retail_orders" ADD COLUMN "zone_id" text;--> statement-breakpoint
@@ -97,8 +99,10 @@ ALTER TABLE "retail_orders" ADD CONSTRAINT "retail_orders_zone_id_retail_zones_i
 ALTER TABLE "retail_products" ADD CONSTRAINT "retail_products_supplier_id_retail_companies_id_fk" FOREIGN KEY ("supplier_id") REFERENCES "public"."retail_companies"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "retail_orders_org_branch_status_idx" ON "retail_orders" USING btree ("org_id","branch_id","status");--> statement-breakpoint
 CREATE INDEX "retail_products_org_supplier_idx" ON "retail_products" USING btree ("org_id","supplier_id");--> statement-breakpoint
+ALTER TABLE "retail_orders" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 UPDATE "retail_orders" SET "status" = 'delivered', "accepted_at" = coalesce("confirmed_at", "paid_at"), "shipped_at" = "paid_at", "delivered_at" = "paid_at" WHERE "status" = 'paid';--> statement-breakpoint
 UPDATE "retail_orders" SET "status" = 'shipped', "accepted_at" = "confirmed_at", "shipped_at" = "confirmed_at" WHERE "status" = 'confirmed';--> statement-breakpoint
+ALTER TABLE "retail_orders" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "retail_b2b_stores" ALTER COLUMN "requested_credit_limit" SET DATA TYPE bigint USING round("requested_credit_limit" * 100);--> statement-breakpoint
 ALTER TABLE "retail_b2b_stores" ALTER COLUMN "credit_limit" SET DATA TYPE bigint USING round("credit_limit" * 100);--> statement-breakpoint
 SELECT core_enable_tenant_rls('retail_places');--> statement-breakpoint
