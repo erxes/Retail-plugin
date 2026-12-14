@@ -16,7 +16,7 @@ const approvalErrors = {
 
 const Credit = z.object({
   id: z.string(),
-  creditLimit: z.coerce.number().min(0).max(1e13),
+  creditLimit: z.coerce.number().int().min(0).max(1e15),
   creditDays: CreditDays,
 });
 

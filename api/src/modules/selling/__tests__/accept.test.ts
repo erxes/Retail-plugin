@@ -35,7 +35,7 @@ describe('accepting orders', () => {
   it('refuses what is not free, cuts and drops lines, and makes a pick list per gate', async () => {
     const client = clientAs('org-accept');
     const at = await stockedWarehouse(client);
-    const shop = await storeIn(client, 'Сэлэнгэ хүнс', { creditLimit: 500_000, creditDays: 14 });
+    const shop = await storeIn(client, 'Сэлэнгэ хүнс', { creditLimit: 50_000_000, creditDays: 14 });
 
     const order = await client.orders.create({
       kind: 'rep',
@@ -114,7 +114,7 @@ describe('accepting orders', () => {
   it('refuses credit over the limit, and an overdue shop even cash on delivery', async () => {
     const client = clientAs('org-accept-credit');
     const at = await stockedWarehouse(client);
-    const tight = await storeIn(client, 'Од мини маркет', { creditLimit: 1000, creditDays: 14 });
+    const tight = await storeIn(client, 'Од мини маркет', { creditLimit: 100_000, creditDays: 14 });
     const cash = await storeIn(client, 'Бэлэн дэлгүүр');
     const milk = [{ productId: at.milk, quantity: 4 }];
 
@@ -150,7 +150,11 @@ describe('accepting orders', () => {
     const orgId = 'org-picking';
     const client = clientAs(orgId);
     const at = await stockedWarehouse(client, 'keeper');
-    const shop = await storeIn(client, 'Нараа дэлгүүр', { creditLimit: 500_000, creditDays: 14 });
+
+    const shop = await storeIn(client, 'Нараа дэлгүүр', {
+      creditLimit: 50_000_000,
+      creditDays: 14,
+    });
 
     const order = await client.orders.create({
       kind: 'rep',

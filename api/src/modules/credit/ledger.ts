@@ -11,7 +11,6 @@ import {
   type REPAYMENT_METHODS,
 } from '#/db/schema.ts';
 import { settingsOf } from '#/modules/b2b/settings.ts';
-import { toMinor } from '#/money.ts';
 
 const DAY_MS = 86_400_000;
 
@@ -59,7 +58,7 @@ const termsOf = async (tx: Tx, companyId: string, payment: Payment | null) => {
 
   if (payment !== 'cod' && store.creditLimit <= 0) throw refused(noCredit);
 
-  return { limit: toMinor(store.creditLimit), days: store.creditDays };
+  return { limit: store.creditLimit, days: store.creditDays };
 };
 
 /**

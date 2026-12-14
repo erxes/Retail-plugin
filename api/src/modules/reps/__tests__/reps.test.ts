@@ -160,7 +160,7 @@ describe('reps', () => {
 
     const near = await storeIn(manager, 'Ойрхон', {
       zoneId: north.id,
-      creditLimit: 3_000_000,
+      creditLimit: 300_000_000,
       creditDays: 14,
     });
 

@@ -43,7 +43,7 @@ const accountsOf = (tx: Tx, at: Date) => {
 
   const balance = sql<number>`coalesce(${standing.balance}, 0)`;
   const overdue = sql<number>`coalesce(${standing.overdue}, 0)`;
-  const limit = sql<number>`round(coalesce(${b2bStores.creditLimit}, 0) * 100)`;
+  const limit = sql<number>`coalesce(${b2bStores.creditLimit}, 0)`;
 
   const columns = {
     companyId: companies.id,

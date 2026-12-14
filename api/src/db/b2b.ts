@@ -1,16 +1,5 @@
-import {
-  bigint,
-  boolean,
-  index,
-  integer,
-  numeric,
-  text,
-  timestamp,
-  uniqueIndex,
-} from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { id, table } from './table.ts';
-
-const money = () => numeric({ precision: 18, scale: 2, mode: 'number' });
 
 export const ZONE_CODE_KEY = 'retail_zones_org_code_key';
 
@@ -52,8 +41,8 @@ export const b2bStores = table(
     zoneId: text().references(() => zones.id, { onDelete: 'set null' }),
     address: text().notNull().default(''),
     status: text({ enum: STORE_STATUSES }).notNull().default('pending'),
-    requestedCreditLimit: money().notNull().default(0),
-    creditLimit: money().notNull().default(0),
+    requestedCreditLimit: bigint({ mode: 'number' }).notNull().default(0),
+    creditLimit: bigint({ mode: 'number' }).notNull().default(0),
     creditDays: integer().notNull().default(0),
     alcoholLicensed: boolean().notNull().default(false),
     note: text().notNull().default(''),

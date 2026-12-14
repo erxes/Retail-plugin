@@ -39,7 +39,7 @@ export const B2bStore = createSelectSchema(b2bStores)
   .omit({ orgId: true })
   .extend({ zoneCode: z.string().nullable() });
 
-const Money = z.coerce.number().min(0).max(1e13);
+const Money = z.coerce.number().int().min(0).max(1e15);
 
 export const CreditDays = z.coerce
   .number()

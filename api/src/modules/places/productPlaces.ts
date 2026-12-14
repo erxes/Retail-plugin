@@ -1,5 +1,6 @@
+import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
 import { ORPCError } from '@orpc/server';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { places, productPlaces, products } from '#/db/schema.ts';
 import { productMatches } from '#/modules/products/products.ts';
@@ -26,6 +27,7 @@ const list = reads(PERMISSIONS.stockView, PERMISSIONS.placeManage)
       warehouseBranchId: Id,
       gateBranchId: Id.optional(),
       search: z.string().trim().max(200).optional(),
+      filter: FilterParam.optional(),
       cursor: z.coerce.number().int().min(0).optional(),
       limit: z.coerce.number().int().min(1).max(500).default(100),
     }),
@@ -35,8 +37,8 @@ const list = reads(PERMISSIONS.stockView, PERMISSIONS.placeManage)
     await warehouseOf(tx, input.warehouseBranchId);
 
     const offset = input.cursor ?? 0;
-
-    const unplaced = input.gateBranchId === input.warehouseBranchId;
+    const at = sql`coalesce(${productPlaces.gateBranchId}, ${input.warehouseBranchId})`;
+    const fields = { 'subject.gateBranchId': { type: 'select', expr: at } } satisfies FilterFields;
 
     const rows = await tx
       .select({
@@ -56,10 +58,8 @@ const list = reads(PERMISSIONS.stockView, PERMISSIONS.placeManage)
         and(
           eq(products.status, 'active'),
           productMatches(products.id, input.search),
-          unplaced ? isNull(productPlaces.gateBranchId) : undefined,
-          input.gateBranchId && !unplaced
-            ? eq(productPlaces.gateBranchId, input.gateBranchId)
-            : undefined,
+          input.gateBranchId ? eq(at, input.gateBranchId) : undefined,
+          compileFilter(fields, input.filter),
         ),
       )
       .orderBy(asc(products.name), asc(products.id))

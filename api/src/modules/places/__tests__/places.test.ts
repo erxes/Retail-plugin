@@ -107,6 +107,15 @@ describe('places', () => {
 
     await expect(at(drinks)).resolves.toEqual([water]);
     await expect(at(warehouse.branchId)).resolves.toEqual([flour]);
+    await expect(
+      client.productPlaces.list({
+        ...placed,
+        filter: JSON.stringify({
+          match: 'all',
+          rules: [{ path: 'subject.gateBranchId', op: 'in', value: [cold, warehouse.branchId] }],
+        }),
+      }),
+    ).resolves.toMatchObject({ items: [{ productId: flour }, { productId: milk }] });
 
     await stockIn(client, warehouse.branchId, [
       { productId: water, quantity: 100, unitCost: 500_000 },

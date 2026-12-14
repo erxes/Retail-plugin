@@ -177,7 +177,7 @@ const storesOf = (tx: Tx) => {
   );
 
   const balance = sql<number>`coalesce(${standing.balance}, 0)`;
-  const limit = sql<number>`round(${b2bStores.creditLimit} * 100)`;
+  const limit = sql<number>`${b2bStores.creditLimit}`;
 
   return tx
     .with(standing)

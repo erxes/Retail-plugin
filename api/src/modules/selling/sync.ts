@@ -41,7 +41,7 @@ const among = (statuses: readonly Status[], status: Status | undefined) =>
 /** A draft holds its goods, and an accepted order until it ships. */
 const holds = (status: Status) => status === 'draft' || status === 'accepted';
 
-export const shipped = (status: Status) => among(ORDER_SHIPPED, status);
+const shipped = (status: Status) => among(ORDER_SHIPPED, status);
 
 /** Where each line's goods are: its pick list's gate, else where the product sits now. */
 export const lineLeaves = async (tx: Tx, order: Order) => {
@@ -62,7 +62,7 @@ export const lineLeaves = async (tx: Tx, order: Order) => {
   return (line: Line) => gates.get(line.id) ?? leafOf(line.productId);
 };
 
-export const goodsOf = (lines: Line[], leafOf: (line: Line) => string, sign = 1): Wanted[] =>
+const goodsOf = (lines: Line[], leafOf: (line: Line) => string, sign = 1): Wanted[] =>
   [
     ...Map.groupBy(
       lines.filter((line) => line.quantity > 0),

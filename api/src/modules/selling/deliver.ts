@@ -22,7 +22,7 @@ const invalid = (message: string) => new ORPCError('BAD_REQUEST', { message });
  * the charge of its total to the shop's credit (credit or cash on delivery) and earned points;
  * a buyer without a charge pays its total in cash.
  */
-export const shipOrder = async (tx: Tx, { member, afterCommit }: Step, order: Order) => {
+const shipOrder = async (tx: Tx, { member, afterCommit }: Step, order: Order) => {
   const now = new Date();
   const sale = order.kind !== 'transfer';
   const charged = sale && order.companyId !== null && order.payment !== null;

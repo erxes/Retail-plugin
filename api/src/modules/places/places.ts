@@ -13,7 +13,7 @@ const { orgId: _orgId, ...columns } = getTableColumns(places);
 
 type PlaceRow = Omit<typeof places.$inferSelect, 'orgId'>;
 
-export const Place = createSelectSchema(places)
+const Place = createSelectSchema(places)
   .omit({ orgId: true })
   .extend({ name: z.string(), code: z.string().nullable() });
 

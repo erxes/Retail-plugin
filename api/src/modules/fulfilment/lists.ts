@@ -41,7 +41,7 @@ const withOrder = {
   linesPicked: linesCount('line.picked_quantity is not null'),
 };
 
-export const PickList = createSelectSchema(pickLists).omit({ orgId: true }).extend({
+const PickList = createSelectSchema(pickLists).omit({ orgId: true }).extend({
   orderNumber: z.string(),
   companyId: z.string().nullable(),
   companyName: z.string().nullable(),

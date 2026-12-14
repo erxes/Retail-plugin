@@ -44,7 +44,12 @@ describe('shipping', () => {
     const orgId = 'org-ship';
     const client = clientAs(orgId);
     const at = await stockedWarehouse(client);
-    const shop = await storeIn(client, 'Хүслэн маркет', { creditLimit: 500_000, creditDays: 14 });
+
+    const shop = await storeIn(client, 'Хүслэн маркет', {
+      creditLimit: 50_000_000,
+      creditDays: 14,
+    });
+
     const buyer = await client.customers.create({ firstName: 'Бат' });
 
     await client.settings.set({ ebarimt: true, spendPerPoint: 100_000 });
@@ -114,7 +119,7 @@ describe('delivering', () => {
   it('turns the cash collected into a repayment and refused lines into a return to their gate', async () => {
     const client = clientAs('org-deliver');
     const at = await stockedWarehouse(client);
-    const shop = await storeIn(client, 'Нараа', { creditLimit: 500_000, creditDays: 30 });
+    const shop = await storeIn(client, 'Нараа', { creditLimit: 50_000_000, creditDays: 30 });
     const shipped = await shippedTo(client, at, { companyId: shop, payment: 'credit' });
     const [water] = shipped.lines;
 

@@ -99,6 +99,8 @@ CREATE INDEX "retail_orders_org_branch_status_idx" ON "retail_orders" USING btre
 CREATE INDEX "retail_products_org_supplier_idx" ON "retail_products" USING btree ("org_id","supplier_id");--> statement-breakpoint
 UPDATE "retail_orders" SET "status" = 'delivered', "accepted_at" = coalesce("confirmed_at", "paid_at"), "shipped_at" = "paid_at", "delivered_at" = "paid_at" WHERE "status" = 'paid';--> statement-breakpoint
 UPDATE "retail_orders" SET "status" = 'shipped', "accepted_at" = "confirmed_at", "shipped_at" = "confirmed_at" WHERE "status" = 'confirmed';--> statement-breakpoint
+ALTER TABLE "retail_b2b_stores" ALTER COLUMN "requested_credit_limit" SET DATA TYPE bigint USING round("requested_credit_limit" * 100);--> statement-breakpoint
+ALTER TABLE "retail_b2b_stores" ALTER COLUMN "credit_limit" SET DATA TYPE bigint USING round("credit_limit" * 100);--> statement-breakpoint
 SELECT core_enable_tenant_rls('retail_places');--> statement-breakpoint
 SELECT core_enable_tenant_rls('retail_product_places');--> statement-breakpoint
 SELECT core_enable_tenant_rls('retail_pick_lists');--> statement-breakpoint

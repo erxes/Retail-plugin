@@ -17,7 +17,7 @@ const invalid = (message: string) => new ORPCError('BAD_REQUEST', { message });
  * The first day a zone delivers (ISO weekdays; none: every day) that an order placed now still
  * makes, ordering by 18:00 the day before.
  */
-export const nextDeliveryDay = (days: number[], now = new Date()) => {
+const nextDeliveryDay = (days: number[], now = new Date()) => {
   const today = dayIn(now, LOCAL_ZONE);
   const first = addDays(today, hourIn(now, LOCAL_ZONE) < CUT_OFF_HOUR ? 1 : 2);
   const week = Array.from({ length: WEEK }, (_, step) => addDays(first, step));
@@ -25,7 +25,7 @@ export const nextDeliveryDay = (days: number[], now = new Date()) => {
   return week.find((day) => days.length === 0 || days.includes(isoWeekday(day))) ?? first;
 };
 
-export const storeOfCompany = async (tx: Tx, companyId: string) => {
+const storeOfCompany = async (tx: Tx, companyId: string) => {
   const [store] = await tx
     .select({
       status: b2bStores.status,

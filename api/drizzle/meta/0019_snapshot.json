@@ -269,14 +269,14 @@
         },
         "requested_credit_limit": {
           "name": "requested_credit_limit",
-          "type": "numeric(18, 2)",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true,
           "default": 0
         },
         "credit_limit": {
           "name": "credit_limit",
-          "type": "numeric(18, 2)",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true,
           "default": 0
