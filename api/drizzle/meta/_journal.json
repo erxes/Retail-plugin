@@ -148,6 +148,13 @@
       "when": 1797239129237,
       "tag": "0020_vehicles_trips",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797338149301,
+      "tag": "0021_place_location",
+      "breakpoints": true
     }
   ]
 }

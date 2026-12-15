@@ -1,12 +1,13 @@
-import { IconArrowLeft, IconBuildingStore, IconMapPin, IconPlus, IconX } from '@tabler/icons-react';
-import { Button, Combobox, Command, Popover } from 'erxes-ui';
-import { type ReactNode, useState } from 'react';
+import { IconArrowLeft, IconMapPinOff, IconPlus } from '@tabler/icons-react';
+import { Button, useOpenRecord } from 'erxes-ui';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { KIND_INFO, type Place, PLACE_TYPE } from '@/places/usePlaces.ts';
 import { shadeOf } from './RegionMap.tsx';
-import { AIMAGS, type Aimag, type MapBranch, useAimagName, useSetRegion } from './useRegions.ts';
+import { AIMAGS, type Aimag, useAimagName } from './useRegions.ts';
 
 interface SideProps {
-  branches: MapBranch[];
+  places: Place[];
   counts: Map<Aimag, number>;
   canManage: boolean;
   onSelect: (aimag: Aimag | null) => void;
@@ -32,86 +33,58 @@ const Swatch = ({ count }: { count: number }) => (
   </svg>
 );
 
-const PlaceBranch = ({ aimag, branches }: { aimag: Aimag; branches: MapBranch[] }) => {
+/** A warehouse or store: its kind, name and address; opening it shows its record. */
+const PlaceLine = ({ place }: { place: Place }) => {
   const { t } = useTranslation('retail');
-  const nameOf = useAimagName();
-  const set = useSetRegion();
-  const [open, setOpen] = useState(false);
-  const others = branches.filter((branch) => branch.aimag !== aimag);
+  const { open } = useOpenRecord();
+  const { icon: KindIcon, key, label } = KIND_INFO[place.kind];
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        render={
-          <Button variant="secondary" size="sm" disabled={others.length === 0 || set.isPending} />
-        }
+    <li>
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent"
+        onClick={() => open({ contentType: PLACE_TYPE, contentId: place.branchId })}
       >
-        <IconPlus />
-        {t('place-branch', 'Add a branch here')}
-      </Popover.Trigger>
-      <Combobox.Content>
-        <Command>
-          <Command.Input placeholder={t('search', 'Search')} />
-          <Command.List>
-            <Command.Empty>{t('nothing-found', 'Nothing found')}</Command.Empty>
-            {others.map((branch) => (
-              <Command.Item
-                key={branch.id}
-                value={`${branch.name} ${branch.id}`}
-                onSelect={() => {
-                  setOpen(false);
-                  set.mutate({ branchId: branch.id, aimag });
-                }}
-              >
-                <IconBuildingStore />
-                <span className="flex-1 truncate">{branch.name}</span>
-                {branch.aimag && (
-                  <span className="text-xs text-muted-foreground">{nameOf(branch.aimag)}</span>
-                )}
-              </Command.Item>
-            ))}
-          </Command.List>
-        </Command>
-      </Combobox.Content>
-    </Popover>
+        <KindIcon className="size-4 shrink-0 text-muted-foreground" aria-label={t(key, label)} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate">{place.name}</span>
+          {place.address && <span className="truncate text-muted-foreground">{place.address}</span>}
+        </span>
+      </button>
+    </li>
   );
 };
 
-const BranchLine = ({ branch, canManage }: { branch: MapBranch; canManage: boolean }) => {
+const OpenHere = ({ aimag, kind }: { aimag?: Aimag; kind: 'warehouse' | 'store' }) => {
   const { t } = useTranslation('retail');
-  const set = useSetRegion();
+  const { openNew } = useOpenRecord();
 
   return (
-    <li className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-accent">
-      <IconBuildingStore className="size-4 text-muted-foreground" />
-      <span className="flex-1 truncate">{branch.name}</span>
-      {canManage && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('remove-from-map', 'Take off the map')}
-          disabled={set.isPending}
-          onClick={() => set.mutate({ branchId: branch.id, aimag: null })}
-        >
-          <IconX />
-        </Button>
-      )}
-    </li>
+    <Button
+      variant={kind === 'warehouse' ? 'default' : 'secondary'}
+      size="sm"
+      onClick={() => openNew(PLACE_TYPE, aimag ? { kind, aimag } : { kind })}
+    >
+      <IconPlus />
+      {kind === 'warehouse'
+        ? t('open-warehouse', 'Open a warehouse')
+        : t('open-store', 'Open a store')}
+    </Button>
   );
 };
 
 export const AimagSide = ({
   aimag,
-  branches,
+  places,
   counts,
   canManage,
   onSelect,
 }: SideProps & { aimag: Aimag }) => {
   const { t } = useTranslation('retail');
   const nameOf = useAimagName();
-  const here = branches.filter((branch) => branch.aimag === aimag);
-  const placed = branches.filter((branch) => branch.aimag).length;
-  const share = placed > 0 ? Math.round((here.length / placed) * 100) : 0;
+  const here = places.filter((place) => place.aimag === aimag);
+  const warehouses = here.filter((place) => place.kind === 'warehouse');
 
   const rank =
     here.length > 0
@@ -133,52 +106,66 @@ export const AimagSide = ({
         <h2 className="flex-1 truncate text-base font-semibold">{nameOf(aimag)}</h2>
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <Fact label={t('branch-total', 'Branches')} value={here.length} />
-        <Fact label={t('share', 'Share')} value={`${share}%`} />
+        <Fact label={t('warehouses', 'Warehouses')} value={warehouses.length} />
+        <Fact label={t('stores', 'Stores')} value={here.length - warehouses.length} />
         <Fact label={t('rank', 'Rank')} value={rank ? `#${rank}` : '—'} />
       </div>
-      <Section title={t('branches-here', 'Branches here')}>
+      <Section title={t('places-here', 'Warehouses and stores here')}>
         {here.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            {t('no-branches-here', 'No branch is placed in this aimag yet.')}
+            {t('no-places-here', 'Nothing opened in this aimag yet.')}
           </p>
         ) : (
           <ul className="flex flex-col">
-            {here.map((branch) => (
-              <BranchLine key={branch.id} branch={branch} canManage={canManage} />
+            {here.map((place) => (
+              <PlaceLine key={place.branchId} place={place} />
             ))}
           </ul>
         )}
-        {canManage && <PlaceBranch aimag={aimag} branches={branches} />}
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            <OpenHere aimag={aimag} kind="warehouse" />
+            <OpenHere aimag={aimag} kind="store" />
+          </div>
+        )}
       </Section>
     </div>
   );
 };
 
-export const OverviewSide = ({ branches, counts, onSelect }: SideProps) => {
+export const OverviewSide = ({ places, counts, canManage, onSelect }: SideProps) => {
   const { t } = useTranslation('retail');
   const nameOf = useAimagName();
-  const placed = branches.filter((branch) => branch.aimag).length;
-
   const countOf = (aimag: Aimag) => counts.get(aimag) ?? 0;
   const covered = AIMAGS.filter((aimag) => countOf(aimag) > 0).length;
   const ranked = AIMAGS.toSorted((a, b) => countOf(b) - countOf(a));
-  const unplaced = branches.filter((branch) => !branch.aimag);
+  const unplaced = places.filter((place) => !place.aimag);
+  const warehouses = places.filter((place) => place.kind === 'warehouse').length;
+
+  if (places.length === 0)
+    return (
+      <div className="flex flex-col gap-3">
+        <h2 className="text-base font-semibold">{t('start-here', 'Start with a warehouse')}</h2>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'start-here-hint',
+            'Open a warehouse where it stands: its aimag, address and gates. Its stock, sales and deliveries are its own.',
+          )}
+        </p>
+        {canManage && <OpenHere kind="warehouse" />}
+      </div>
+    );
 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-2">
-        <Fact label={t('branch-total', 'Branches')} value={branches.length} />
+        <Fact label={t('warehouses', 'Warehouses')} value={warehouses} />
+        <Fact label={t('stores', 'Stores')} value={places.length - warehouses} />
         <Fact label={t('aimags-covered', 'Aimags covered')} value={`${covered}/${AIMAGS.length}`} />
-        <Fact label={t('on-the-map', 'On the map')} value={placed} />
-        <Fact label={t('not-placed', 'Not placed')} value={unplaced.length} />
+        <Fact label={t('no-location', 'No location')} value={unplaced.length} />
       </div>
+      {canManage && <OpenHere kind="warehouse" />}
       <Section title={t('by-aimag', 'By aimag')}>
-        {covered === 0 && (
-          <p className="text-xs text-muted-foreground">
-            {t('map-empty-hint', 'Click an aimag on the map to place your branches in it.')}
-          </p>
-        )}
         <ul className="flex flex-col">
           {ranked.map((aimag) => (
             <li key={aimag}>
@@ -200,13 +187,14 @@ export const OverviewSide = ({ branches, counts, onSelect }: SideProps) => {
         </ul>
       </Section>
       {unplaced.length > 0 && (
-        <Section title={t('not-placed', 'Not placed')}>
+        <Section title={t('no-location', 'No location')}>
+          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+            <IconMapPinOff className="size-4" />
+            {t('no-location-hint', 'Open one to set its aimag.')}
+          </p>
           <ul className="flex flex-col">
-            {unplaced.map((branch) => (
-              <li key={branch.id} className="flex items-center gap-2 px-2 py-1.5 text-xs">
-                <IconMapPin className="size-4 text-muted-foreground" />
-                <span className="truncate">{branch.name}</span>
-              </li>
+            {unplaced.map((place) => (
+              <PlaceLine key={place.branchId} place={place} />
             ))}
           </ul>
         </Section>

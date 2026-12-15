@@ -14,6 +14,7 @@ describe('transfers', () => {
 
     const store = await manager.places.open({
       kind: 'store',
+      aimag: 'khovsgol',
       name: 'Танхим',
       sourceBranchId: at.branchId,
     });
@@ -77,6 +78,7 @@ describe('transfers', () => {
 
     const to = await manager.places.open({
       kind: 'warehouse',
+      aimag: 'ovorkhangai',
       name: 'Хархорин',
       gates: [{ name: 'Ундаа' }],
     });
@@ -146,7 +148,14 @@ describe('cancelling', () => {
 describe('the till', () => {
   it('rings a sale up and delivers it in one step, paid at the till', async () => {
     const client = clientAs('org-till');
-    const store = await client.places.open({ kind: 'store', name: 'Дэлгүүр', posEnabled: true });
+
+    const store = await client.places.open({
+      kind: 'store',
+      aimag: 'khovsgol',
+      name: 'Дэлгүүр',
+      posEnabled: true,
+    });
+
     const cola = await productIn(client, 'cola', 300_000);
 
     await stockIn(client, store.branchId, [{ productId: cola, quantity: 10, unitCost: 200_000 }]);

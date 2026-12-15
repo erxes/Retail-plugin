@@ -4,6 +4,8 @@ import {
   IconCategory,
   IconDoorEnter,
   IconHash,
+  IconMap2,
+  IconMapPin,
   IconPlus,
   IconUser,
 } from '@tabler/icons-react';
@@ -23,6 +25,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { PERMISSIONS } from '@retail/api/permissions';
+import { AIMAGS, useAimagName } from '@/regions/useRegions.ts';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { paths } from '~/layout/paths.ts';
@@ -46,6 +49,7 @@ export const PlaceNew = ({ defaults, onCreated, onCancel }: TRecordDraftProps) =
   return (
     <OpenPlaceForm
       kind={defaults['kind'] === 'store' ? 'store' : 'warehouse'}
+      aimag={AIMAGS.find((aimag) => aimag === defaults['aimag'])}
       onSaved={(place) => onCreated(place.branchId)}
       onCancel={onCancel}
     />
@@ -110,6 +114,7 @@ const Gates = ({ place }: { place: Place }) => {
 
 const Facts = ({ place }: { place: Place }) => {
   const { t } = useTranslation('retail');
+  const nameOf = useAimagName();
   const manages = useCan()(PERMISSIONS.placeManage);
   const { key, label, icon } = KIND_INFO[place.kind];
 
@@ -118,6 +123,16 @@ const Facts = ({ place }: { place: Place }) => {
       <PanelField icon={icon} label={t('kind', 'Kind')}>
         <span className="px-2 text-xs">{t(key, label)}</span>
       </PanelField>
+      {!manages && place.aimag && (
+        <PanelField icon={IconMap2} label={t('aimag', 'Aimag')}>
+          <span className="px-2 text-xs">{nameOf(place.aimag)}</span>
+        </PanelField>
+      )}
+      {!manages && place.address && (
+        <PanelField icon={IconMapPin} label={t('address', 'Address')}>
+          <span className="px-2 text-xs">{place.address}</span>
+        </PanelField>
+      )}
       {place.code && (
         <PanelField icon={IconHash} label={t('code', 'Code')}>
           <span className="px-2 text-xs">{place.code}</span>

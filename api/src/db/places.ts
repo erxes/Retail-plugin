@@ -1,5 +1,6 @@
 import { boolean, index, integer, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { products } from './products.ts';
+import { AIMAGS } from './regions.ts';
 import { id, table } from './table.ts';
 
 export const PLACE_KINDS = ['warehouse', 'store', 'gate'] as const;
@@ -19,6 +20,8 @@ export const places = table(
     posEnabled: boolean().notNull().default(false),
     portalEnabled: boolean().notNull().default(false),
     sourceBranchId: text(),
+    aimag: text({ enum: AIMAGS }),
+    address: text(),
     createdBy: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })

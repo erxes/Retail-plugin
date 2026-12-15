@@ -1,11 +1,19 @@
-import { memberQueries, unitQueries } from '@erxes/core-contract/client';
-import { IconCashRegister, IconTruck, IconUser, IconWorld } from '@tabler/icons-react';
-import { PanelFormRow, SelectBranches, SelectMember, Switch } from 'erxes-ui';
+import { memberQueries } from '@erxes/core-contract/client';
+import {
+  IconCashRegister,
+  IconMapPin,
+  IconMap2,
+  IconTruck,
+  IconUser,
+  IconWorld,
+} from '@tabler/icons-react';
+import { Input, PanelFormRow, Select, SelectMember, Switch } from 'erxes-ui';
 import { type Control, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import type { Place } from './usePlaces.ts';
+import { AIMAGS, type Aimag, useAimagName } from '@/regions/useRegions.ts';
+import { type Place, usePlaces } from './usePlaces.ts';
 
-export const pickedId = (value: string | string[] | null | undefined) =>
+const pickedId = (value: string | string[] | null | undefined) =>
   typeof value === 'string' ? value : '';
 
 export const Errors = ({ error }: { error: Error | null }) =>
@@ -18,7 +26,6 @@ export const Errors = ({ error }: { error: Error | null }) =>
 /** Every place form's values: opening a place, adding a gate, a place's settings. */
 export interface PlaceValues {
   kind: 'warehouse' | 'store';
-  branchId: string;
   name: string;
   code: string;
   gates: string[];
@@ -26,11 +33,12 @@ export interface PlaceValues {
   posEnabled: boolean;
   portalEnabled: boolean;
   sourceBranchId: string;
+  aimag: Aimag | '';
+  address: string;
 }
 
 export const valuesOf = (place?: Place): PlaceValues => ({
   kind: place?.kind === 'store' ? 'store' : 'warehouse',
-  branchId: '',
   name: '',
   code: '',
   gates: [],
@@ -38,7 +46,63 @@ export const valuesOf = (place?: Place): PlaceValues => ({
   posEnabled: place?.posEnabled ?? false,
   portalEnabled: place?.portalEnabled ?? false,
   sourceBranchId: place?.sourceBranchId ?? '',
+  aimag: place?.aimag ?? '',
+  address: place?.address ?? '',
 });
+
+/** Where a warehouse or store stands: its aimag, then the soum, street or landmark. */
+export const LocationRows = ({ control }: { control: Control<PlaceValues> }) => {
+  const { t } = useTranslation('retail');
+  const nameOf = useAimagName();
+
+  return (
+    <>
+      <Controller
+        control={control}
+        name="aimag"
+        rules={{ required: true }}
+        render={({ field, fieldState }) => (
+          <PanelFormRow
+            label={t('aimag', 'Aimag')}
+            icon={IconMap2}
+            required
+            error={fieldState.error ? t('required', 'Required') : undefined}
+          >
+            <Select
+              value={field.value}
+              onValueChange={(next) => field.onChange(AIMAGS.find((aimag) => aimag === next) ?? '')}
+            >
+              <Select.Trigger aria-label={t('aimag', 'Aimag')}>
+                <Select.Value placeholder={t('pick-aimag', 'Pick an aimag')}>
+                  {field.value ? nameOf(field.value) : undefined}
+                </Select.Value>
+              </Select.Trigger>
+              <Select.Content>
+                {AIMAGS.map((aimag) => (
+                  <Select.Item key={aimag} value={aimag}>
+                    {nameOf(aimag)}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select>
+          </PanelFormRow>
+        )}
+      />
+      <PanelFormRow
+        label={t('address', 'Address')}
+        icon={IconMapPin}
+        htmlFor="place-address"
+        hint={t('address-hint', 'Soum, street or landmark')}
+      >
+        <Controller
+          control={control}
+          name="address"
+          render={({ field }) => <Input id="place-address" {...field} />}
+        />
+      </PanelFormRow>
+    </>
+  );
+};
 
 const SwitchRow = ({
   control,
@@ -66,9 +130,19 @@ const SwitchRow = ({
   />
 );
 
-/** What a store or warehouse runs: tills, the shop portal, and where it gets its goods. */
-export const SellingRows = ({ control }: { control: Control<PlaceValues> }) => {
+/** What a store or warehouse runs: tills, the shop portal, and the warehouse it gets goods from. */
+export const SellingRows = ({
+  control,
+  branchId,
+}: {
+  control: Control<PlaceValues>;
+  branchId?: string;
+}) => {
   const { t } = useTranslation('retail');
+
+  const warehouses = (usePlaces().data?.items ?? []).filter(
+    (place) => place.kind === 'warehouse' && place.branchId !== branchId,
+  );
 
   return (
     <>
@@ -93,12 +167,23 @@ export const SellingRows = ({ control }: { control: Control<PlaceValues> }) => {
             icon={IconTruck}
             hint={t('gets-goods-from-hint', 'The warehouse its transfers ask')}
           >
-            <SelectBranches.Field
-              units={unitQueries}
+            <Select
               value={field.value}
-              onValueChange={(value) => field.onChange(pickedId(value))}
-              placeholder={t('pick-branch', 'Pick a branch')}
-            />
+              onValueChange={(next) => field.onChange(typeof next === 'string' ? next : '')}
+            >
+              <Select.Trigger aria-label={t('gets-goods-from', 'Gets goods from')}>
+                <Select.Value placeholder={t('pick-warehouse', 'Pick a warehouse')}>
+                  {warehouses.find((place) => place.branchId === field.value)?.name}
+                </Select.Value>
+              </Select.Trigger>
+              <Select.Content>
+                {warehouses.map((place) => (
+                  <Select.Item key={place.branchId} value={place.branchId}>
+                    {place.name}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select>
           </PanelFormRow>
         )}
       />

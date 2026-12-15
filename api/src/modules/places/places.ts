@@ -5,7 +5,7 @@ import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { core } from '#/core.ts';
 import { type Tx, withOrg } from '#/db/client.ts';
-import { PLACE_KINDS, places } from '#/db/schema.ts';
+import { AIMAGS, PLACE_KINDS, places } from '#/db/schema.ts';
 import { callsCore, reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -27,9 +27,12 @@ const Code = z.string().trim().min(1).max(50).optional();
 
 const GateInput = z.object({ name: Name, code: Code, keeperId: Id.optional() });
 
-const placeErrors = {
-  PLACE_TAKEN: { status: 409, message: 'This branch is a place already' },
-};
+/** Where in the aimag it stands: the soum, street or landmark; empty is none. */
+const Address = z
+  .string()
+  .trim()
+  .max(500)
+  .transform((address) => address || null);
 
 const notFound = () => new ORPCError('NOT_FOUND', { message: 'No such place' });
 
@@ -118,17 +121,14 @@ const newBranch = (orgId: string, unit: z.infer<typeof GateInput>, parentId?: st
 const OpenInput = z
   .object({
     kind: z.enum(['warehouse', 'store']),
-    name: Name.optional(),
+    name: Name,
     code: Code,
-    branchId: Id.optional(),
+    aimag: z.enum(AIMAGS),
+    address: Address.optional(),
     gates: z.array(GateInput).max(50).default([]),
     posEnabled: z.boolean().default(false),
     portalEnabled: z.boolean().default(false),
     sourceBranchId: Id.nullish().transform((id) => id ?? null),
-  })
-  .refine((place) => place.branchId ?? place.name, {
-    message: 'Name the new branch, or take an existing one',
-    path: ['name'],
   })
   .refine((place) => place.kind === 'warehouse' || place.gates.length === 0, {
     message: 'Only a warehouse has gates',
@@ -137,49 +137,26 @@ const OpenInput = z
 
 const open = callsCore(PERMISSIONS.placeManage)
   .route({
-    summary: 'Open a warehouse or store: its branch and gates in core, or an existing branch',
+    summary: 'Open a warehouse or store where it stands: its branch and gates made in core',
   })
-  .errors(placeErrors)
   .input(OpenInput)
   .output(PlaceWithGates)
-  .handler(async ({ input: { gates, ...input }, context: { member, inOrg }, errors }) => {
-    await inOrg(async (tx) => {
-      const taken = input.branchId
-        ? await tx.select({ id: places.id }).from(places).where(eq(places.branchId, input.branchId))
-        : [];
+  .handler(async ({ input: { gates, name, code, ...input }, context: { member, inOrg } }) => {
+    const source = input.sourceBranchId;
 
-      if (taken.length > 0) throw errors.PLACE_TAKEN();
+    if (source) await inOrg((tx) => placeOf(tx, source));
 
-      if (input.sourceBranchId) await placeOf(tx, input.sourceBranchId);
-    });
-
-    const branchId = input.branchId
-      ? (
-          await core
-            .forOrg(member.orgId)
-            .units.get({ id: input.branchId })
-            .catch(passCoreError('branches'))
-        ).id
-      : (await newBranch(member.orgId, { name: input.name ?? '', code: input.code })).id;
+    const { id: branchId } = await newBranch(member.orgId, { name, code });
 
     const made = await Promise.all(gates.map((gate) => newBranch(member.orgId, gate, branchId)));
 
     await inOrg(async (tx) => {
-      const [row] = await tx
-        .insert(places)
-        .values({
-          orgId: member.orgId,
-          branchId,
-          kind: input.kind,
-          posEnabled: input.posEnabled,
-          portalEnabled: input.portalEnabled,
-          sourceBranchId: input.sourceBranchId,
-          createdBy: member.userId,
-        })
-        .onConflictDoNothing()
-        .returning({ id: places.id });
-
-      if (!row) throw errors.PLACE_TAKEN();
+      await tx.insert(places).values({
+        orgId: member.orgId,
+        branchId,
+        ...input,
+        createdBy: member.userId,
+      });
 
       if (made.length > 0)
         await tx.insert(places).values(
@@ -235,7 +212,8 @@ const addGate = callsCore(PERMISSIONS.placeManage)
 
 const update = callsCore(PERMISSIONS.placeManage)
   .route({
-    summary: 'Change a place’s keeper, order, tills, portal or source; what is left out stays',
+    summary:
+      'Change a place’s keeper, order, location, tills, portal or source; what is left out stays',
   })
   .input(
     z.object({
@@ -245,6 +223,8 @@ const update = callsCore(PERMISSIONS.placeManage)
       posEnabled: z.boolean().optional(),
       portalEnabled: z.boolean().optional(),
       sourceBranchId: Id.nullable().optional(),
+      aimag: z.enum(AIMAGS).optional(),
+      address: Address.nullable().optional(),
     }),
   )
   .output(Place)

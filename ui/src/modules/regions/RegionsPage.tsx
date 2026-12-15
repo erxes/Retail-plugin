@@ -37,7 +37,7 @@ const HoveredAimag = ({ aimag, count }: { aimag: Aimag; count: number }) => {
     <div className="rounded-lg border bg-background/90 px-3 py-2 shadow-sm backdrop-blur">
       <div className="text-sm font-semibold">{nameOf(aimag)}</div>
       <div className="text-xs text-muted-foreground">
-        {t('branch-count', { count, defaultValue: '{{count}} branches' })}
+        {t('place-count', { count, defaultValue: '{{count}} warehouses and stores' })}
       </div>
     </div>
   );
@@ -46,18 +46,18 @@ const HoveredAimag = ({ aimag, count }: { aimag: Aimag; count: number }) => {
 export const RegionsPage = () => {
   const { t } = useTranslation('retail');
   const nameOf = useAimagName();
-  const canManage = useCan()(PERMISSIONS.stockManage);
-  const { branches, counts, loading, error } = useRegionData();
+  const canManage = useCan()(PERMISSIONS.placeManage);
+  const { places, counts, loading, error } = useRegionData();
   const [selected, setSelected] = useState<Aimag | null>(null);
   const [hovered, setHovered] = useState<Aimag | null>(null);
   const [intro, setIntro] = useState(0);
-  const side = { branches, counts, canManage, onSelect: setSelected };
+  const side = { places, counts, canManage, onSelect: setSelected };
 
   return (
     <PageContainer>
       <PageHeader>
         <PageHeader.Start>
-          <AppBreadcrumb items={[{ label: t('branch-map', 'Branch map'), icon: IconMap2 }]} />
+          <AppBreadcrumb items={[{ label: t('place-map', 'Map'), icon: IconMap2 }]} />
         </PageHeader.Start>
       </PageHeader>
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">

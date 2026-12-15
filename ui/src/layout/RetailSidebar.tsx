@@ -226,7 +226,7 @@ export const RetailSidebar = () => {
               label={t('dashboard', 'Dashboard')}
             />
             <Item to={paths.insights} icon={IconBulb} label={t('insights', 'Insights')} />
-            <Item to={paths.regions} icon={IconMap2} label={t('branch-map', 'Branch map')} />
+            <Item to={paths.regions} icon={IconMap2} label={t('place-map', 'Map')} />
             <Item to={paths.home} icon={IconApps} label={t('all-modules', 'All modules')} />
           </Sidebar.Menu>
         </Sidebar.GroupContent>

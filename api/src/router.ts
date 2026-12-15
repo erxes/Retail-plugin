@@ -32,7 +32,6 @@ import { quoteProcedures } from '#/modules/selling/prices.ts';
 import { stepProcedures } from '#/modules/selling/steps.ts';
 import { reportProcedures } from '#/modules/reports/monthly.ts';
 import { salesReportProcedures } from '#/modules/reports/sales.ts';
-import { regionProcedures } from '#/modules/regions/regions.ts';
 import { receiptProcedures } from '#/modules/ebarimt/receipts.ts';
 import { returnProcedures } from '#/modules/returns/returns.ts';
 import { returnStepProcedures } from '#/modules/returns/steps.ts';
@@ -76,7 +75,6 @@ export const router = {
   vouchers: voucherProcedures,
   points: pointProcedures,
   credit: { ...accountProcedures, ...moveProcedures },
-  regions: regionProcedures,
   stockDocuments: { ...documentProcedures, ...postProcedures },
   stock: { ...balanceProcedures, ...reservationProcedures },
   visits: { ...visitProcedures, ...workProcedures },

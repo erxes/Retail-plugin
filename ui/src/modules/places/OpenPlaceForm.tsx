@@ -1,24 +1,11 @@
-import { unitQueries } from '@erxes/core-contract/client';
-import {
-  IconBuilding,
-  IconCategory,
-  IconDoorEnter,
-  IconHash,
-  IconLabel,
-} from '@tabler/icons-react';
+import { IconCategory, IconDoorEnter, IconHash, IconLabel } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
-import {
-  Input,
-  PanelFormLayout,
-  PanelFormRow,
-  Select,
-  SelectBranches,
-  StringArrayInput,
-} from 'erxes-ui';
+import { Input, PanelFormLayout, PanelFormRow, Select, StringArrayInput } from 'erxes-ui';
 import { type Control, Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import type { Aimag } from '@/regions/useRegions.ts';
 import { orpc } from '~/orpc.ts';
-import { Errors, pickedId, type PlaceValues, SellingRows, valuesOf } from './placeRows.tsx';
+import { Errors, LocationRows, type PlaceValues, SellingRows, valuesOf } from './placeRows.tsx';
 import { KIND_INFO, type Place, usePlacesRefresh } from './usePlaces.ts';
 
 const KindRow = ({ control }: { control: Control<PlaceValues> }) => {
@@ -49,68 +36,47 @@ const KindRow = ({ control }: { control: Control<PlaceValues> }) => {
   );
 };
 
-const BranchRows = ({ control }: { control: Control<PlaceValues> }) => {
+const NameRows = ({ control }: { control: Control<PlaceValues> }) => {
   const { t } = useTranslation('retail');
-  const existing = useWatch({ control, name: 'branchId' });
 
   return (
     <>
       <Controller
         control={control}
-        name="branchId"
-        render={({ field }) => (
+        name="name"
+        rules={{ validate: (value) => value.trim() !== '' }}
+        render={({ field, fieldState }) => (
           <PanelFormRow
-            label={t('existing-branch', 'Existing branch')}
-            icon={IconBuilding}
-            hint={t('existing-branch-hint', 'Empty: a new branch in core, named below')}
+            label={t('name', 'Name')}
+            icon={IconLabel}
+            required
+            htmlFor="place-name"
+            error={fieldState.error ? t('required', 'Required') : undefined}
           >
-            <SelectBranches.Field
-              units={unitQueries}
-              value={field.value}
-              onValueChange={(value) => field.onChange(pickedId(value))}
-              placeholder={t('pick-branch', 'Pick a branch')}
-            />
+            <Input id="place-name" {...field} />
           </PanelFormRow>
         )}
       />
-      {!existing && (
-        <>
-          <Controller
-            control={control}
-            name="name"
-            rules={{ validate: (value, values) => values.branchId !== '' || value.trim() !== '' }}
-            render={({ field, fieldState }) => (
-              <PanelFormRow
-                label={t('name', 'Name')}
-                icon={IconLabel}
-                required
-                htmlFor="place-name"
-                error={fieldState.error ? t('required', 'Required') : undefined}
-              >
-                <Input id="place-name" {...field} />
-              </PanelFormRow>
-            )}
-          />
-          <PanelFormRow label={t('code', 'Code')} icon={IconHash} htmlFor="place-code">
-            <Controller
-              control={control}
-              name="code"
-              render={({ field }) => <Input id="place-code" {...field} />}
-            />
-          </PanelFormRow>
-        </>
-      )}
+      <PanelFormRow label={t('code', 'Code')} icon={IconHash} htmlFor="place-code">
+        <Controller
+          control={control}
+          name="code"
+          render={({ field }) => <Input id="place-code" {...field} />}
+        />
+      </PanelFormRow>
     </>
   );
 };
 
-/** «Агуулах нээх»: a warehouse or store, its branch and gates made in core or an existing branch taken. */
+/** «Агуулах нээх»: a new warehouse or store where it stands, its branch and gates made in core. */
 export const OpenPlaceForm = ({
   kind,
+  aimag,
   onSaved,
   onCancel,
 }: {
   kind: PlaceValues['kind'];
+  aimag?: Aimag;
   onSaved: (place: Place) => void;
   onCancel: () => void;
 }) => {
@@ -118,7 +84,7 @@ export const OpenPlaceForm = ({
   const refresh = usePlacesRefresh();
 
   const form = useForm<PlaceValues>({
-    defaultValues: { ...valuesOf(), kind, posEnabled: kind === 'store' },
+    defaultValues: { ...valuesOf(), kind, aimag: aimag ?? '', posEnabled: kind === 'store' },
   });
 
   const warehouse = useWatch({ control: form.control, name: 'kind' }) === 'warehouse';
@@ -132,15 +98,17 @@ export const OpenPlaceForm = ({
     }),
   );
 
-  const save = form.handleSubmit(({ branchId, name, code, gates, keeperId: _keeper, ...values }) =>
-    open.mutate({
-      ...values,
-      branchId: branchId || undefined,
-      name: name.trim() || undefined,
-      code: code.trim() || undefined,
-      sourceBranchId: values.sourceBranchId || null,
-      gates: values.kind === 'warehouse' ? gates.map((gate) => ({ name: gate })) : [],
-    }),
+  const save = form.handleSubmit(
+    ({ name, code, gates, aimag: picked, keeperId: _keeper, ...values }) =>
+      picked &&
+      open.mutate({
+        ...values,
+        name,
+        aimag: picked,
+        code: code.trim() || undefined,
+        sourceBranchId: values.sourceBranchId || null,
+        gates: values.kind === 'warehouse' ? gates.map((gate) => ({ name: gate })) : [],
+      }),
   );
 
   return (
@@ -151,7 +119,8 @@ export const OpenPlaceForm = ({
         saveLabel={t('open-place', 'Open')}
       >
         <KindRow control={form.control} />
-        <BranchRows control={form.control} />
+        <NameRows control={form.control} />
+        <LocationRows control={form.control} />
         {warehouse && (
           <Controller
             control={form.control}

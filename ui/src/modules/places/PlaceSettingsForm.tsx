@@ -4,10 +4,17 @@ import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
-import { Errors, KeeperRow, type PlaceValues, SellingRows, valuesOf } from './placeRows.tsx';
+import {
+  Errors,
+  KeeperRow,
+  LocationRows,
+  type PlaceValues,
+  SellingRows,
+  valuesOf,
+} from './placeRows.tsx';
 import { type Place, usePlacesRefresh } from './usePlaces.ts';
 
-/** A place's keeper and, for a store or warehouse, its tills, portal and source. */
+/** A place's keeper and, for a store or warehouse, where it stands, its tills, portal and source. */
 export const PlaceSettingsForm = ({ place, before }: { place: Place; before?: ReactNode }) => {
   const { t } = useTranslation('retail');
   const refresh = usePlacesRefresh();
@@ -26,6 +33,8 @@ export const PlaceSettingsForm = ({ place, before }: { place: Place; before?: Re
             posEnabled: values.posEnabled,
             portalEnabled: values.portalEnabled,
             sourceBranchId: values.sourceBranchId || null,
+            address: values.address,
+            ...(values.aimag ? { aimag: values.aimag } : {}),
           }),
     }),
   );
@@ -38,8 +47,9 @@ export const PlaceSettingsForm = ({ place, before }: { place: Place; before?: Re
         saveLabel={t('save', 'Save')}
       >
         {before}
+        {place.kind !== 'gate' && <LocationRows control={form.control} />}
         <KeeperRow control={form.control} />
-        {place.kind !== 'gate' && <SellingRows control={form.control} />}
+        {place.kind !== 'gate' && <SellingRows control={form.control} branchId={place.branchId} />}
         <Errors error={update.error} />
       </PanelFormLayout>
     </form>

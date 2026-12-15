@@ -1,12 +1,7 @@
-import { unitQueries } from '@erxes/core-contract/client';
-import type { InferClientOutputs } from '@orpc/client';
-import type { Client } from '@retail/api';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast, useUnits } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
-import { orpc } from '~/orpc.ts';
+import { type Place, usePlaces } from '@/places/usePlaces.ts';
 
-export type Aimag = InferClientOutputs<Client>['regions']['list']['data'][number]['aimag'];
+export type Aimag = NonNullable<Place['aimag']>;
 
 const AIMAG_NAMES: Record<Aimag, string> = {
   arkhangai: 'Arkhangai',
@@ -64,42 +59,13 @@ export const useAimagName = () => {
   return (aimag: Aimag) => t(`aimag-${aimag}`, AIMAG_NAMES[aimag]);
 };
 
-export interface MapBranch {
-  id: string;
-  name: string;
-  aimag: Aimag | null;
-}
-
+/** Warehouses and stores on the map, gates being inside their warehouse; counted per aimag. */
 export const useRegionData = () => {
-  const branches = useUnits(unitQueries, 'branch');
-  const regions = useQuery(orpc.regions.list.queryOptions({ input: {} }));
-  const regionOf = new Map(regions.data?.data.map((row) => [row.branchId, row.aimag]));
-
-  const rows: MapBranch[] = branches.units.map((unit) => ({
-    id: unit.id,
-    name: unit.name,
-    aimag: regionOf.get(unit.id) ?? null,
-  }));
-
+  const { data, isPending, error } = usePlaces();
+  const places = (data?.items ?? []).filter((place) => place.kind !== 'gate');
   const counts = new Map<Aimag, number>();
 
-  for (const { aimag } of rows) if (aimag) counts.set(aimag, (counts.get(aimag) ?? 0) + 1);
+  for (const { aimag } of places) if (aimag) counts.set(aimag, (counts.get(aimag) ?? 0) + 1);
 
-  return {
-    branches: rows,
-    counts,
-    loading: branches.loading || regions.isPending,
-    error: branches.error ?? regions.error,
-  };
-};
-
-export const useSetRegion = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation(
-    orpc.regions.set.mutationOptions({
-      onSuccess: () => void queryClient.invalidateQueries({ queryKey: orpc.regions.key() }),
-      onError: (error) => toast({ variant: 'destructive', description: error.message }),
-    }),
-  );
+  return { places, counts, loading: isPending, error };
 };

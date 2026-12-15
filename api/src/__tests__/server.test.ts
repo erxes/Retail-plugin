@@ -188,7 +188,6 @@ describe('server', () => {
       'products.list',
       'receipts.list',
       'receipts.print',
-      'regions.list',
       'reports.monthly',
       'reports.movement',
       'reports.sales',

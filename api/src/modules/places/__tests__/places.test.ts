@@ -3,14 +3,15 @@ import { PERMISSIONS } from '#/permissions.ts';
 import { fakeCore } from '#/test/core.ts';
 import { balanceOf, clientAs, companyIn, productIn, sorted, stockIn } from '#/test/member.ts';
 
-const core = fakeCore();
+fakeCore();
 
 describe('places', () => {
-  it('opens a warehouse with its gates in core, takes an existing branch as a store', async () => {
+  it('opens a warehouse with its gates and a store, each in its aimag, as branches in core', async () => {
     const manager = clientAs('org-places');
 
     const warehouse = await manager.places.open({
       kind: 'warehouse',
+      aimag: 'khovsgol',
       name: 'Мөрөн агуулах',
       code: 'MRN',
       gates: [{ name: 'Архи, ус ундаа' }, { name: 'Хөргүүр', keeperId: 'keeper-cold' }],
@@ -20,6 +21,7 @@ describe('places', () => {
       kind: 'warehouse',
       name: 'Мөрөн агуулах',
       code: 'MRN',
+      aimag: 'khovsgol',
       parentBranchId: null,
       createdBy: 'user-org-places',
       gates: [
@@ -29,28 +31,34 @@ describe('places', () => {
     });
     expect(warehouse).not.toHaveProperty('orgId');
 
-    const hall = core.branch('Төв дэлгүүр');
-
     const store = await manager.places.open({
       kind: 'store',
-      branchId: hall,
+      aimag: 'khovsgol',
+      name: 'Төв дэлгүүр',
+      address: '  Мөрөн, 3-р баг  ',
       posEnabled: true,
       sourceBranchId: warehouse.branchId,
     });
 
     expect(store).toMatchObject({
-      branchId: hall,
       kind: 'store',
       name: 'Төв дэлгүүр',
+      aimag: 'khovsgol',
+      address: 'Мөрөн, 3-р баг',
       posEnabled: true,
       sourceBranchId: warehouse.branchId,
       gates: [],
     });
-    await expect(manager.places.open({ kind: 'store', branchId: hall })).rejects.toMatchObject({
-      code: 'PLACE_TAKEN',
-    });
     await expect(
-      manager.places.open({ kind: 'store', name: 'Танхим', gates: [{ name: 'Хаалга' }] }),
+      manager.places.update({ branchId: store.branchId, aimag: 'ovorkhangai', address: '' }),
+    ).resolves.toMatchObject({ aimag: 'ovorkhangai', address: null, posEnabled: true });
+    await expect(
+      manager.places.open({
+        kind: 'store',
+        aimag: 'khovsgol',
+        name: 'Танхим',
+        gates: [{ name: 'Хаалга' }],
+      }),
     ).rejects.toMatchObject({ status: 400 });
 
     const gate = await manager.places.addGate({
@@ -60,7 +68,7 @@ describe('places', () => {
 
     expect(gate).toMatchObject({ kind: 'gate', name: 'Жижиглэн', position: 2 });
     await expect(
-      manager.places.addGate({ warehouseBranchId: hall, name: 'Хаалга' }),
+      manager.places.addGate({ warehouseBranchId: store.branchId, name: 'Хаалга' }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
       manager.places.update({ branchId: gate.branchId, keeperId: 'keeper-retail' }),
@@ -71,7 +79,11 @@ describe('places', () => {
     expect(gates.items.map((one) => one.name)).toEqual(['Архи, ус ундаа', 'Хөргүүр', 'Жижиглэн']);
     await expect(clientAs('org-places-other').places.list({})).resolves.toEqual({ items: [] });
     await expect(
-      clientAs('org-places', [PERMISSIONS.stockView]).places.open({ kind: 'store', name: 'Шинэ' }),
+      clientAs('org-places', [PERMISSIONS.stockView]).places.open({
+        kind: 'store',
+        aimag: 'khovsgol',
+        name: 'Шинэ',
+      }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
@@ -80,6 +92,7 @@ describe('places', () => {
 
     const warehouse = await client.places.open({
       kind: 'warehouse',
+      aimag: 'khovsgol',
       name: 'Агуулах',
       gates: [{ name: 'Ундаа' }, { name: 'Хөргүүр' }],
     });
@@ -135,7 +148,7 @@ describe('places', () => {
 
     await expect(balanceOf(client, water, drinks)).resolves.toMatchObject({ quantity: 110 });
 
-    const shop = await client.places.open({ kind: 'store', name: 'Танхим' });
+    const shop = await client.places.open({ kind: 'store', aimag: 'khovsgol', name: 'Танхим' });
 
     await stockIn(client, shop.branchId, [{ productId: milk, quantity: 5, unitCost: 300_000 }]);
 
@@ -195,7 +208,13 @@ describe('places', () => {
 
   it('shows a brand rep only their suppliers’ goods', async () => {
     const manager = clientAs('org-brands');
-    const warehouse = await manager.places.open({ kind: 'warehouse', name: 'Брэнд агуулах' });
+
+    const warehouse = await manager.places.open({
+      kind: 'warehouse',
+      aimag: 'khovsgol',
+      name: 'Брэнд агуулах',
+    });
+
     const cola = await companyIn(manager, 'Кока Кола');
     const fanta = await manager.products.create({ code: 'fanta', name: 'fanta', supplierId: cola });
 

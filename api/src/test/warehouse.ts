@@ -7,6 +7,7 @@ import { type Client, productIn, stockIn } from './member.ts';
 export const stockedWarehouse = async (client: Client, keeperId = 'keeper') => {
   const warehouse = await client.places.open({
     kind: 'warehouse',
+    aimag: 'khovsgol',
     name: 'Агуулах',
     gates: [{ name: 'Ундаа', keeperId }, { name: 'Хөргүүр' }],
   });
@@ -71,6 +72,7 @@ export const pickAll = async (
 export const depot = async (client: Client) => {
   const warehouse = await client.places.open({
     kind: 'warehouse',
+    aimag: 'khovsgol',
     name: 'Мөрөн агуулах',
     gates: [{ name: 'Хүнс' }],
   });

@@ -8,8 +8,9 @@ shops), from the erxes Retail product strategy (Phase 1 MVP). Retail owns what t
 logic, as sales and core have theirs; branches stay core's units.
 
 - Places (`api/src/modules/places`): a warehouse, a store or a gate, each a core branch with a row
-  in `retail_places`; a gate is a branch under its warehouse. `places.open` («Агуулах нээх») makes
-  the branch and its gates in core (`units:write`) or takes an existing branch. A product sits at
+  in `retail_places`; a gate is a branch under its warehouse. `places.open` («Агуулах нээх») opens
+  a new one where it stands, its aimag and address, and makes its branch and gates in core
+  (`units:write`). The map page counts warehouses and stores per aimag. A product sits at
   one gate per warehouse (`retail_product_places`). Stock lives at leaf places: a gate, a store, or
   a warehouse's unplaced goods; a warehouse's stock is its own plus its gates' (`leaves.ts`). Goods
   coming into a warehouse (a receipt, a transfer in, a return) land at each product's gate
@@ -84,7 +85,7 @@ logic, as sales and core have theirs; branches stay core's units.
 - Goods from suppliers come in on a stock receipt. Retail has no purchase orders or reorder
   rules: their tables (`retail_purchase_orders`, `retail_purchase_order_lines`,
   `retail_purchase_rejections`, `retail_stock_levels`) stay in the schema, unused, as migrations
-  only add or alter.
+  only add or alter. So does `retail_branch_regions`, the old map of core's branches.
 - Store visits (`api/src/modules/visits`) plan a merchandiser's visit to a store with a
   checklist: planned, checked in, ticked, done; or missed.
 - `dashboard.summary` (`api/src/modules/dashboard`) feeds the dashboard page and the sidebar's
