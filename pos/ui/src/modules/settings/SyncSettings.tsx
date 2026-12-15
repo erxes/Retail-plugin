@@ -1,5 +1,4 @@
-import { IconExternalLink } from '@tabler/icons-react';
-import { buttonVariants, Form } from 'erxes-ui';
+import { Form } from 'erxes-ui';
 import { useConfig } from '@/hooks/useConfig';
 import { FetchRemainders } from './FetchRemainders';
 import { SettingsRow, SettingsRows } from './SettingsRow';
@@ -48,25 +47,6 @@ export const SyncSettings = () => {
               control={<DeleteOrders />}
             />
           )}
-        </SettingsRows>
-      </Form.Section>
-
-      <Form.Section title="erxes дээр нээх" description="Энэ ПОС-ын тохиргоо шинэ цонхонд">
-        <SettingsRows>
-          <SettingsRow
-            title="ПОС-ын тохиргоо"
-            control={
-              <a
-                href={config.settingsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonVariants({ variant: 'outline' })}
-              >
-                <IconExternalLink aria-hidden />
-                Нээх
-              </a>
-            }
-          />
         </SettingsRows>
       </Form.Section>
     </>

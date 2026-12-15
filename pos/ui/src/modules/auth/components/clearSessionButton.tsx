@@ -4,7 +4,7 @@ import { Button, IconTip, Spinner, toast } from 'erxes-ui';
 import { orpc } from '@/lib/orpc';
 import { clearSession } from '../session';
 
-const clearSessionLabel = 'Clear session and reload';
+const clearSessionLabel = 'Сессийг цэвэрлээд дахин ачаалах';
 
 export const ClearSessionButton = () => {
   const logout = useMutation(

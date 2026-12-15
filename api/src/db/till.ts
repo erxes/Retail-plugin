@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-// The parts of a till's order and cash-up, as the POS hub (pos/server) keeps them and pushes them
-// to `/pos-client`: one shape on both sides.
+// The parts of a till's order and cash-up and its POS's payment types, as the POS hub (pos/server)
+// keeps them and `/pos-client` takes them: one shape on both sides, kept as JSON on retail_pos and
+// retail_pos_covers.
 
 export const Id = z.string().trim().min(1).max(100);
 
@@ -93,3 +94,22 @@ export const CoverDetail = z.object({
 });
 
 export type CoverDetail = z.infer<typeof CoverDetail>;
+
+/** A way the till takes money besides cash: card, QPay, a transfer. */
+export const PaymentType = z.object({
+  type: z.string().trim().min(1).max(50),
+  title: z.string().trim().min(1).max(100),
+  icon: z.string().trim().max(60).optional(),
+  /** Paid by an online invoice through one of the POS's gateways, never typed in. */
+  online: z.boolean().optional(),
+  /** Only for a sale with a customer. */
+  mustCustomer: z.boolean().optional(),
+  /** Never beside another payment on the same sale. */
+  notSplit: z.boolean().optional(),
+  /** Its share of the sale gets no eBarimt receipt. */
+  skipEbarimt: z.boolean().optional(),
+  /** Settings the till reads, as JSON text: `{ "port": "8500" }` for a bank's card terminal. */
+  config: z.string().trim().max(1000).optional(),
+});
+
+export type PaymentType = z.infer<typeof PaymentType>;

@@ -1,4 +1,10 @@
-import { IconChevronLeft, IconFileInvoice, IconSettings, IconStar } from '@tabler/icons-react';
+import {
+  IconCashRegister,
+  IconChevronLeft,
+  IconFileInvoice,
+  IconSettings,
+  IconStar,
+} from '@tabler/icons-react';
 import { AppLayout, NavigationMenuLinkItem, Sidebar } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +23,7 @@ export const SettingsLayout = ({ children }: { children: ReactNode }) => {
     { to: paths.settings, icon: IconSettings, name: t('b2b-settings', 'B2B settings') },
     { to: paths.loyaltySettings, icon: IconStar, name: t('loyalty-points', 'Loyalty points') },
     { to: paths.ebarimtSettings, icon: IconFileInvoice, name: t('ebarimt', 'eBarimt') },
+    { to: paths.posSettings, icon: IconCashRegister, name: t('pos-settings', 'Tills (POS)') },
   ];
 
   return (

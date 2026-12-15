@@ -4,7 +4,7 @@ import { Logo } from './logo';
 
 const Terms = () => (
   <footer className="flex flex-col gap-1 text-center text-sm text-muted-foreground">
-    <span>By signing in, you confirm that you accept our</span>
+    <span>Нэвтэрснээр та манай</span>
     <span>
       <a
         href="https://erxes.io/legal/terms"
@@ -12,17 +12,18 @@ const Terms = () => (
         rel="noopener noreferrer"
         className="font-medium text-primary-text hover:underline"
       >
-        Terms of use
+        Үйлчилгээний нөхцөл
       </a>
-      {' and '}
+      {' болон '}
       <a
         href="https://erxes.io/legal/privacy"
         target="_blank"
         rel="noopener noreferrer"
         className="font-medium text-primary-text hover:underline"
       >
-        Privacy policy
+        Нууцлалын бодлогыг
       </a>
+      {' зөвшөөрнө'}
     </span>
   </footer>
 );

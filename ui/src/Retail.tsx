@@ -26,6 +26,8 @@ import { COUPON_TYPE, MEMBER_TYPE, VOUCHER_TYPE } from '@/loyalty/useLoyalty.ts'
 import { VouchersPage } from '@/loyalty/VouchersPage.tsx';
 import { PlacementPage } from '@/places/PlacementPage.tsx';
 import { PlacesPage } from '@/places/PlacesPage.tsx';
+import { CoversPage } from '@/pos/CoversPage.tsx';
+import { PosSettingsPage } from '@/pos/PosSettingsPage.tsx';
 import { PLACE_TYPE } from '@/places/usePlaces.ts';
 import { RepsPage } from '@/reps/RepsPage.tsx';
 import { REP_TYPE } from '@/reps/useReps.ts';
@@ -33,7 +35,6 @@ import { PosOrdersPage } from '@/selling/PosOrdersPage.tsx';
 import { TransfersPage } from '@/selling/TransfersPage.tsx';
 import { ReturnsPage } from '@/returns/ReturnsPage.tsx';
 import { RETURN_TYPE } from '@/returns/useReturns.ts';
-import { PosPage } from '@/selling/PosPage.tsx';
 import { PriceListsPage } from '@/selling/PriceListsPage.tsx';
 import { EbarimtSettingsPage } from '@/selling/EbarimtSettingsPage.tsx';
 import { ReceiptsPage } from '@/selling/ReceiptsPage.tsx';
@@ -106,6 +107,7 @@ const RetailSettings = () => (
       <Route path="b2b" element={<SettingsPage />} />
       <Route path="loyalty" element={<LoyaltySettingsPage />} />
       <Route path="ebarimt" element={<EbarimtSettingsPage />} />
+      <Route path="pos" element={<PosSettingsPage />} />
       <Route path="*" element={<Navigate to={paths.settings} replace />} />
     </Routes>
   </SettingsLayout>
@@ -138,7 +140,7 @@ const RetailPages = () => {
         <Route path="catalog/categories" element={<CategoriesPage />} />
         <Route path="contacts/customers" element={<CustomersPage />} />
         <Route path="contacts/companies" element={<CompaniesPage />} />
-        <Route path="selling/pos" element={<PosPage />} />
+        <Route path="selling/covers" element={<CoversPage />} />
         <Route path="selling/rep-orders" element={<RepOrdersPage />} />
         <Route path="selling/shop-orders" element={<ShopOrdersPage />} />
         <Route path="selling/pos-orders" element={<PosOrdersPage />} />

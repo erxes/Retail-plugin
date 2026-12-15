@@ -82,7 +82,6 @@ export const config = (
   products: [product('p1', 'Latte', 850_000), product('p2', 'Tea', 400_000)],
   categories: [{ id: 'cat-1', name: 'Drinks', code: 'drinks', parentId: null }],
   users,
-  settingsUrl: 'http://erxes.test/retail/settings/pos/pos-1',
   ebarimt: null,
   paymentGateways: [],
 });

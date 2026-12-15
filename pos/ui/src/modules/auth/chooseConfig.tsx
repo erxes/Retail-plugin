@@ -9,10 +9,10 @@ const PosList = ({ posId, onSelect }: { posId: string | null; onSelect: (id: str
   const configs = useAtomValue(configsAtom) ?? [];
 
   return (
-    <Command label="Select a point of sale">
-      <Command.Input placeholder="Search points of sale..." />
+    <Command label="POS сонгох">
+      <Command.Input placeholder="POS хайх..." />
       <Command.List>
-        <Command.Empty>No points of sale found.</Command.Empty>
+        <Command.Empty>POS олдсонгүй.</Command.Empty>
         <Command.Group>
           {configs.map((conf) => (
             <Command.Item

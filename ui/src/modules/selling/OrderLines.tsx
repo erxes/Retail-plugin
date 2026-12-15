@@ -23,7 +23,7 @@ export interface LineValues {
   discount: string;
 }
 
-export const EMPTY_LINE: LineValues = { productId: '', quantity: 1, discount: '' };
+const EMPTY_LINE: LineValues = { productId: '', quantity: 1, discount: '' };
 
 export const linesOf = (order?: Order): LineValues[] =>
   order

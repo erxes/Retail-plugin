@@ -35,7 +35,7 @@ logic, as sales and core have theirs; branches stay core's units.
   what it held or took. `syncOrder` (`sync.ts`) brings the stock, points and credit an order has to
   what its status wants, through `settle` (`referenced.ts`): what the order has taken so far, by
   its `referenceType` (`retail.<kind>_order`) and `referenceId`, is brought to what it wants now.
-  Running it twice changes nothing. `checkout` rings up a till sale and delivers it in one step;
+  Running it twice changes nothing. `checkout` sells and delivers in one step, for scripts;
   the payments must come to the total. A shop's delivery day is the next one its zone delivers,
   ordering by 18:00 the day before (`delivery.ts`). A line's `gateBranchId` is its pick list's
   gate, else its product's, else the place itself. `orders.create` takes the app's `clientKey`:
@@ -70,6 +70,16 @@ logic, as sales and core have theirs; branches stay core's units.
 - Prices (`prices.ts`): a line's unit price is the lowest of the product's shelf price and what
   active price lists give it in the branch now, from its quantity up. The VAT (10%) is inside the
   total. Every amount is in minor units, 1/100 MNT.
+- POS (`api/src/modules/pos`, `pos/`): a store's tills sell through the POS hub in the store
+  (`pos/AGENTS.md`), offline too. A store has one POS: its cashiers and admins, payment types,
+  gateways, eBarimt and checks (`pos.*`); the hub sets up with a token and a cashier signs in with
+  a till password (`tillCredentials`, the web's only: they hand over a credential). The hub calls
+  `/pos-client` with its token: the config (the store's products with shelf prices and price list
+  tiers, so it prices as retail does), its revision (a fingerprint of what the config reads), the
+  store's free stock, buyers among retail's contacts, QPay invoices through core, and its paid
+  orders, each a delivered `pos` order at the store whose goods leave its stock, given back on a
+  return; their eBarimt receipts come from the till and are recorded, not issued again. Cash-ups
+  (`posCovers`) come from the till; the office can send one back to be counted again.
 - eBarimt (`api/src/modules/ebarimt`): with the setting on, a billed sale gets its tax receipt
   from the PosAPI of core's default eBarimt config; a received return replaces it with one for what
   the buyer keeps, and a returned order takes it back. The order's transaction queues the receipt

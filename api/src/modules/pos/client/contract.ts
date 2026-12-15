@@ -1,29 +1,10 @@
 import { EbarimtSettings, Invoice, PaymentGateway } from '@erxes/core-contract';
 import { z } from 'zod';
 import { PRODUCT_UNITS } from '#/db/schema.ts';
-import { Amount, BUYER_KINDS, Id, TILL_ORDER_TYPES, When } from './wire.ts';
+import { Amount, BUYER_KINDS, Id, PaymentType, TILL_ORDER_TYPES, When } from '#/db/till.ts';
 
 // What `/pos-client` answers, as JSON on the wire. The POS hub (pos/server) imports these as
 // `@retail/api/pos-client` and parses every answer with them, so each shape is written once.
-
-/** A way the till takes money besides cash: card, QPay, a transfer. */
-export const PaymentType = z.object({
-  type: z.string().trim().min(1).max(50),
-  title: z.string().trim().min(1).max(100),
-  icon: z.string().trim().max(60).optional(),
-  /** Paid by an online invoice through one of the POS's gateways, never typed in. */
-  online: z.boolean().optional(),
-  /** Only for a sale with a customer. */
-  mustCustomer: z.boolean().optional(),
-  /** Never beside another payment on the same sale. */
-  notSplit: z.boolean().optional(),
-  /** Its share of the sale gets no eBarimt receipt. */
-  skipEbarimt: z.boolean().optional(),
-  /** Settings the till reads, as JSON text: `{ "port": "8500" }` for a bank's card terminal. */
-  config: z.string().trim().max(1000).optional(),
-});
-
-export type PaymentType = z.infer<typeof PaymentType>;
 
 const StaffPermissions = z.object({
   directDiscount: z.boolean().optional(),
@@ -147,8 +128,6 @@ export const ClientConfig = z.object({
   products: z.array(TillProduct),
   categories: z.array(TillCategory),
   users: z.array(TillUser),
-  /** The POS's page in retail's settings. */
-  settingsUrl: z.url(),
   /** Null: the POS issues no receipts, or core has no eBarimt config. */
   ebarimt: EbarimtTaxpayer.nullable(),
   paymentGateways: z.array(OfferedGateway),
@@ -238,9 +217,10 @@ export {
   CoverDetail,
   DeliveryInfo,
   PaidAmount,
+  PaymentType,
   ReturnInfo,
   TerminalResult,
   TILL_BUYER_TYPES,
   TILL_ORDER_STATUSES,
   TILL_ORDER_TYPES,
-} from './wire.ts';
+} from '#/db/till.ts';

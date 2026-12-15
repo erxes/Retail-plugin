@@ -87,7 +87,8 @@ const phoneTaken = async (tx: Tx, phone: string | null, id = '') => {
   return other !== undefined;
 };
 
-const matches = (search: string | undefined) => {
+/** Customers whose name, phone or email has `search` in it. */
+export const customersMatching = (search: string | undefined) => {
   if (!search) return undefined;
 
   const like = `%${escapeLike(search)}%`;
@@ -115,7 +116,7 @@ const list = reads(PERMISSIONS.contactView)
   .handler(async ({ input, context: { tx, member } }) => {
     const where = and(
       compileFilter(FILTER_FIELDS, input.filter, { me: member.userId }),
-      matches(input.search),
+      customersMatching(input.search),
       input.status ? eq(customers.status, input.status) : undefined,
       input.companyId ? eq(customers.companyId, input.companyId) : undefined,
     );

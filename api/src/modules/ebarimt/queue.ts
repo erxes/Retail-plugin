@@ -9,7 +9,7 @@ export const EBARIMT_JOB = 'ebarimt.send';
 
 const RETRY_AFTER_MS = 60_000;
 
-const queueJob = (tx: Tx, orgId: string, receiptId: string) =>
+export const queueJob = (tx: Tx, orgId: string, receiptId: string) =>
   enqueueJob(tx, {
     orgId,
     name: EBARIMT_JOB,

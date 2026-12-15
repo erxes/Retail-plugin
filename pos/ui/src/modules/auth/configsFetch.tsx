@@ -6,10 +6,11 @@ import { z } from 'zod';
 import { orpc } from '@/lib/orpc';
 import { AuthShell } from './components/AuthShell';
 
-export const INIT_HINT = "Enter the token erxes shows in the POS's Sign-in settings.";
+export const INIT_HINT =
+  'Retail › Тохиргоо › Касс (POS) хэсэгт энэ дэлгүүрийн POS-д үүсгэсэн токеноо оруулна уу.';
 
 const FormSchema = z.object({
-  token: z.string({ error: 'Please enter a token to init.' }).min(8),
+  token: z.string({ error: 'Токеноо оруулна уу.' }).min(8, 'Токен хэт богино байна.'),
 });
 
 export const TokenForm = ({
@@ -42,7 +43,7 @@ export const TokenForm = ({
           name="token"
           render={({ field }) => (
             <Form.Item>
-              <Form.Label variant="plain">Token</Form.Label>
+              <Form.Label variant="plain">Токен</Form.Label>
               <Form.Control>
                 <Input
                   placeholder="token"
@@ -57,7 +58,7 @@ export const TokenForm = ({
         />
         <Button type="submit" size="lg" disabled={configsFetch.isPending}>
           {configsFetch.isPending && <Spinner size="sm" />}
-          Init
+          Холбох
         </Button>
       </form>
     </Form>
@@ -65,7 +66,7 @@ export const TokenForm = ({
 };
 
 export const ConfigsFetch = () => (
-  <AuthShell title="Set up this POS" description={INIT_HINT}>
+  <AuthShell title="Кассаа холбох" description={INIT_HINT}>
     <TokenForm />
   </AuthShell>
 );

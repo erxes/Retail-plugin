@@ -10,14 +10,15 @@ import { config, PLUGIN } from '#/config.ts';
 import { manifest } from '#/manifest.ts';
 import { runJob } from '#/jobs.ts';
 import { logger } from '#/logger.ts';
-import { router } from '#/router.ts';
+import { router, webRouter } from '#/router.ts';
+import { posClientRoutes } from '#/modules/pos/client/routes.ts';
 import { portalRoutes } from '#/modules/portal/server.ts';
 
 const logFailure = (error: unknown) => {
   if (!(error instanceof ORPCError) || error.status >= 500) logger.error(error);
 };
 
-const rpc = new RPCHandler(router, { interceptors: [onError(logFailure)] });
+const rpc = new RPCHandler(webRouter, { interceptors: [onError(logFailure)] });
 const rest = pluginRestHandler(router, { interceptors: [onError(logFailure)] });
 
 const memberDoc = pluginOpenApi(router, {
@@ -57,6 +58,7 @@ export const createApp = (log = logger) => {
   });
 
   app.use(portalRoutes());
+  app.use('/pos-client', posClientRoutes());
 
   app.get('/api/openapi/member.json', async (_req, res) => {
     res.json(await memberDoc);

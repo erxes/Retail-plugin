@@ -1,7 +1,7 @@
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { createRouterClient } from '@orpc/server';
 import { PERMISSIONS } from '#/permissions.ts';
-import { router } from '#/router.ts';
+import { webRouter } from '#/router.ts';
 
 export const clientAs = (
   orgId: string,
@@ -21,7 +21,7 @@ export const clientAs = (
     bundles: [],
   };
 
-  return createRouterClient(router, { context: { member } });
+  return createRouterClient(webRouter, { context: { member } });
 };
 
 export type Client = ReturnType<typeof clientAs>;

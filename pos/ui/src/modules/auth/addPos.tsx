@@ -13,18 +13,18 @@ export const AddPos = ({ className }: { className?: string }) => {
       <Dialog.Trigger
         render={<Button type="button" variant="ghost" tone="muted" className={className} />}
       >
-        Add POS
+        POS нэмэх
       </Dialog.Trigger>
       <Dialog.Content className="max-w-sm">
         <Dialog.Header>
-          <Dialog.Title>Add POS</Dialog.Title>
+          <Dialog.Title>POS нэмэх</Dialog.Title>
           <Dialog.Description>{INIT_HINT}</Dialog.Description>
         </Dialog.Header>
         <TokenForm
           onAdded={(pos) => {
             setPosId(pos.id);
             setOpen(false);
-            toast({ variant: 'success', description: `${pos.name} added` });
+            toast({ variant: 'success', description: `${pos.name} нэмэгдлээ` });
           }}
         />
       </Dialog.Content>

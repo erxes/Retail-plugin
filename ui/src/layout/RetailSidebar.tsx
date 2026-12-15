@@ -194,8 +194,8 @@ const useModules = () => {
       icon: IconShoppingCart,
       label: t('selling', 'Selling'),
       pages: [
-        { to: paths.pos, label: t('till', 'Till') },
         { to: paths.posOrders, label: t('pos-orders', 'POS orders') },
+        { to: paths.covers, label: t('covers', 'Cash-ups') },
         { to: paths.repOrders, label: t('rep-orders', 'Sales rep orders') },
         { to: paths.shopOrders, label: t('shop-orders', 'Shop orders') },
         {

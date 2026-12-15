@@ -105,7 +105,8 @@ const registerTaken = async (tx: Tx, registerNumber: string | null, id = '') => 
   return other !== undefined;
 };
 
-const matches = (search: string | undefined) => {
+/** Companies whose name, register, phone or email has `search` in it. */
+export const companiesMatching = (search: string | undefined) => {
   if (!search) return undefined;
 
   const like = `%${escapeLike(search)}%`;
@@ -120,7 +121,7 @@ const matches = (search: string | undefined) => {
 
 export const companyMatches = (companyId: Column, search: string | undefined) =>
   search
-    ? sql`${companyId} in (select ${companies.id} from ${companies} where ${matches(search)})`
+    ? sql`${companyId} in (select ${companies.id} from ${companies} where ${companiesMatching(search)})`
     : undefined;
 
 const list = reads(PERMISSIONS.contactView)
@@ -137,7 +138,7 @@ const list = reads(PERMISSIONS.contactView)
   .handler(async ({ input, context: { tx, member } }) => {
     const where = and(
       compileFilter(FILTER_FIELDS, input.filter, { me: member.userId }),
-      matches(input.search),
+      companiesMatching(input.search),
       input.status ? eq(companies.status, input.status) : undefined,
     );
 

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { IconAlertCircle, IconEye, IconEyeOff } from '@tabler/icons-react';
-import { Alert, Button, buttonVariants, cn, Form, Input, InputGroup, Spinner } from 'erxes-ui';
+import { Alert, Button, Form, Input, InputGroup, Spinner } from 'erxes-ui';
 import { useAtomValue } from 'jotai';
 import { type ComponentProps, useEffect, useState } from 'react';
 import { type ControllerRenderProps, useForm } from 'react-hook-form';
@@ -12,12 +12,8 @@ import { AddPos } from '../addPos';
 const PASSWORD_REVEAL_TIMEOUT = 10_000;
 
 const FormSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, 'Enter your email address.')
-    .pipe(z.email('Enter a valid email address.')),
-  password: z.string().min(1, 'Enter your password.').min(8, 'Use at least 8 characters.'),
+  email: z.string().trim().min(1, 'Имэйлээ оруулна уу.').pipe(z.email('Зөв имэйл оруулна уу.')),
+  password: z.string().min(1, 'Нууц үгээ оруулна уу.').min(8, 'Нууц үг 8-аас доошгүй тэмдэгт.'),
 });
 
 export type LoginValues = z.infer<typeof FormSchema>;
@@ -65,22 +61,12 @@ const PasswordInput = ({
   );
 };
 
-const LoginActions = ({ settingsUrl }: { settingsUrl?: string }) => (
+const LoginActions = ({ synced }: { synced: boolean }) => (
   <div className="flex flex-wrap justify-center gap-2">
-    {settingsUrl && (
-      <>
-        <SyncConfig variant="ghost" tone="muted" className="min-w-28 flex-1">
-          Sync config
-        </SyncConfig>
-        <a
-          className={cn(buttonVariants({ variant: 'ghost', tone: 'muted' }), 'min-w-28 flex-1')}
-          href={settingsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          POS settings
-        </a>
-      </>
+    {synced && (
+      <SyncConfig variant="ghost" tone="muted" className="min-w-28 flex-1">
+        Тохиргоо татах
+      </SyncConfig>
     )}
     <AddPos className="min-w-28 flex-1" />
   </div>
@@ -120,7 +106,7 @@ export const LoginForm = ({
               name="email"
               render={({ field }) => (
                 <Form.Item>
-                  <Form.Label variant="plain">Email</Form.Label>
+                  <Form.Label variant="plain">Имэйл</Form.Label>
                   <Form.Control>
                     <Input
                       {...field}
@@ -140,7 +126,7 @@ export const LoginForm = ({
               name="password"
               render={({ field }) => (
                 <Form.Item>
-                  <Form.Label variant="plain">Password</Form.Label>
+                  <Form.Label variant="plain">Нууц үг</Form.Label>
                   <Form.Control>
                     <PasswordInput field={field} />
                   </Form.Control>
@@ -156,16 +142,16 @@ export const LoginForm = ({
             )}
             <Button type="submit" size="lg" disabled={loading}>
               {loading && <Spinner size="sm" />}
-              {loading ? 'Signing in…' : 'Sign in'}
+              {loading ? 'Нэвтэрч байна…' : 'Нэвтрэх'}
             </Button>
           </form>
         </Form>
       ) : (
         <Alert>
-          <Alert.Description>Select a point of sale to sign in.</Alert.Description>
+          <Alert.Description>Нэвтрэх POS-оо сонгоно уу.</Alert.Description>
         </Alert>
       )}
-      <LoginActions settingsUrl={config?.settingsUrl} />
+      <LoginActions synced={Boolean(config)} />
     </div>
   );
 };

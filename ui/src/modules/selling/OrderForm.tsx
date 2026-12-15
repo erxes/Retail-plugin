@@ -26,13 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { orpc } from '~/orpc.ts';
 import { DeliveryRows, ToPlaceRow } from './DeliveryRows.tsx';
-import {
-  EMPTY_LINE,
-  type LineValues,
-  linesInput,
-  linesOf,
-  OrderLinesEditor,
-} from './OrderLines.tsx';
+import { type LineValues, linesInput, linesOf, OrderLinesEditor } from './OrderLines.tsx';
 import { type Order, type OrderKind, useSellingRefresh } from './useOrders.ts';
 
 export interface OrderValues {
@@ -52,20 +46,6 @@ export interface OrderValues {
 /** The kinds members start here; a shop's own orders come through its portal. */
 export type FormKind = Exclude<OrderKind, 'portal'>;
 
-export const emptyOrder = (branchId = ''): OrderValues => ({
-  branchId,
-  toBranchId: '',
-  customerId: '',
-  companyId: '',
-  billType: 'person',
-  deliveryDate: null,
-  payment: '',
-  couponCode: '',
-  pointsSpent: '',
-  note: '',
-  lines: [EMPTY_LINE],
-});
-
 const defaultsOf = (order?: Order): OrderValues => ({
   branchId: order?.branchId ?? '',
   toBranchId: order?.toBranchId ?? '',
@@ -83,7 +63,7 @@ const defaultsOf = (order?: Order): OrderValues => ({
 const pickedId = (value: string | string[] | null | undefined) =>
   typeof value === 'string' ? value : '';
 
-export const orderInput = ({ lines, pointsSpent, deliveryDate, ...values }: OrderValues) => ({
+const orderInput = ({ lines, pointsSpent, deliveryDate, ...values }: OrderValues) => ({
   ...values,
   toBranchId: values.toBranchId || null,
   deliveryDate: deliveryDate ? toIsoDay(deliveryDate) : null,

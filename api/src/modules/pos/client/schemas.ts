@@ -12,7 +12,7 @@ import {
   TILL_ORDER_STATUSES,
   TILL_ORDER_TYPES,
   When,
-} from './wire.ts';
+} from '#/db/till.ts';
 
 // What the POS hub sends `/pos-client`. Every body is parsed here before anything is written.
 
