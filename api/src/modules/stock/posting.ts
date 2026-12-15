@@ -31,13 +31,28 @@ export interface Stock {
   lots: Map<string, Lot[]>;
 }
 
-const lotsNamed = (line: PostedLine, stock: Stock) =>
-  (stock.lots.get(line.productId) ?? []).filter((lot) => lot.lotNumber === line.lotNumber);
+const sum = (lots: Lot[]) => lots.reduce((total, lot) => total + lot.quantity, 0);
 
-const availableOf = (line: PostedLine, stock: Stock) =>
-  line.lotNumber === null
-    ? (stock.balances.get(line.productId)?.quantity ?? 0)
-    : lotsNamed(line, stock).reduce((sum, lot) => sum + lot.quantity, 0);
+/**
+ * The lots a line draws on: its own lot; every lot, the first to expire first, for a line with
+ * none; or no lot for a count's line with none when the count lists the product's lots too, as
+ * it counts the goods that carry no lot.
+ */
+const lotsOf = (line: PostedLine, stock: Stock, apart: boolean) => {
+  const lots = stock.lots.get(line.productId) ?? [];
+
+  if (line.lotNumber !== null) return lots.filter((lot) => lot.lotNumber === line.lotNumber);
+
+  return apart ? [] : lots;
+};
+
+const availableOf = (line: PostedLine, stock: Stock, apart: boolean) => {
+  if (line.lotNumber !== null) return sum(lotsOf(line, stock, apart));
+
+  const quantity = stock.balances.get(line.productId)?.quantity ?? 0;
+
+  return apart ? quantity - sum(stock.lots.get(line.productId) ?? []) : quantity;
+};
 
 const changeOf = (kind: StockKind, line: PostedLine, available: number) => {
   if (kind === 'receipt' || kind === 'adjustment') return line.quantity;
@@ -97,14 +112,11 @@ const keep = (stock: Stock, line: PostedLine, change: number, unitCost: number) 
   ]);
 };
 
-const movesOf = (line: PostedLine, change: number, unitCost: number, stock: Stock) => {
+const movesOf = (line: PostedLine, change: number, unitCost: number, lots: Lot[]) => {
   const base = { productId: line.productId, unitCost };
 
   if (change > 0)
     return [{ ...base, quantity: change, lotNumber: line.lotNumber, expiresAt: line.expiresAt }];
-
-  const lots =
-    line.lotNumber === null ? (stock.lots.get(line.productId) ?? []) : lotsNamed(line, stock);
 
   return takeLots(line, -change, lots).map((lot) => ({
     ...base,
@@ -117,7 +129,11 @@ export const planPosting = (document: PostedDocument, lines: PostedLine[], stock
   const plan: Plan = { moves: [], counted: [], shortages: [] };
 
   for (const line of lines) {
-    const available = availableOf(line, stock);
+    const apart =
+      document.kind === 'count' &&
+      lines.some((other) => other.productId === line.productId && other.lotNumber !== null);
+
+    const available = availableOf(line, stock, apart);
     const change = changeOf(document.kind, line, available);
     const average = averageCost(stock.balances.get(line.productId));
     const unitCost = unitCostOf(document.kind, line, change, average);
@@ -130,7 +146,7 @@ export const planPosting = (document: PostedDocument, lines: PostedLine[], stock
 
     if (change === 0) continue;
 
-    const moves = movesOf(line, change, unitCost, stock);
+    const moves = movesOf(line, change, unitCost, lotsOf(line, stock, apart));
 
     const branchId =
       document.kind === 'receipt' ? document.landing(line.productId) : document.branchId;

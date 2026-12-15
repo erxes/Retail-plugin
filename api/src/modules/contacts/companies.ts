@@ -29,8 +29,6 @@ import {
   creditMoves,
   orders,
   products,
-  purchaseOrders,
-  stockLevels,
   storeVisits,
 } from '#/db/schema.ts';
 import { reads, writes } from '#/orpc.ts';
@@ -221,9 +219,7 @@ const setStatus = writes(PERMISSIONS.contactManage)
 const usedBy = (tx: Tx, id: string) =>
   tx
     .select({
-      supplies: exists(tx.select().from(purchaseOrders).where(eq(purchaseOrders.supplierId, id))),
       brands: exists(tx.select().from(products).where(eq(products.supplierId, id))),
-      restocks: exists(tx.select().from(stockLevels).where(eq(stockLevels.supplierId, id))),
       visited: exists(tx.select().from(storeVisits).where(eq(storeVisits.storeId, id))),
       store: exists(tx.select().from(b2bStores).where(eq(b2bStores.companyId, id))),
       buys: exists(tx.select().from(orders).where(eq(orders.companyId, id))),

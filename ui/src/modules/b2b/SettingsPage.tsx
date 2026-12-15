@@ -38,7 +38,10 @@ const SettingsForm = ({ saved }: { saved: SettingsValues }) => {
     }),
   );
 
-  const save = form.handleSubmit((values) => set.mutate(values));
+  const save = form.handleSubmit(
+    ({ requireTwoPartyReceipt, blockOverdueCredit, creditAuditMode }) =>
+      set.mutate({ requireTwoPartyReceipt, blockOverdueCredit, creditAuditMode }),
+  );
 
   return (
     <form

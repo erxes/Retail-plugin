@@ -8,6 +8,8 @@ import {
   type TRecordSlotProps,
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
 import { PriceListForm } from './PriceListForm.tsx';
 import { usePriceList } from './useOrders.ts';
 import { useSellingSteps } from './useSellingSteps.ts';
@@ -54,6 +56,9 @@ export const PriceListActions = ({ contentId }: TRecordSlotProps) => {
   const list = usePriceList(contentId);
   const steps = useSellingSteps();
   const archived = list.data?.status === 'archived';
+  const canManage = useCan()(PERMISSIONS.priceManage);
+
+  if (!canManage) return null;
 
   return (
     <>

@@ -29,11 +29,15 @@ import {
 import { useTranslation } from 'react-i18next';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { ORDER_TYPE } from '@/selling/useOrders.ts';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { dayBefore } from '~/components/days.ts';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
+import { useCan } from '~/components/useCan.ts';
 import { CouponForm } from './CouponForm.tsx';
 import { useCoupon, useVoucher, type Voucher } from './useLoyalty.ts';
 import { useLoyaltySteps } from './useLoyaltySteps.ts';
 import { VoucherForm } from './VoucherForm.tsx';
+import { CURRENCY } from '~/components/currency.ts';
 
 const Failed = ({ error }: { error: Error }) => (
   <p role="alert" className="p-3 text-xs text-destructive">
@@ -92,7 +96,10 @@ export const CouponActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const coupon = useCoupon(contentId);
   const steps = useLoyaltySteps();
+  const canManage = useCan()(PERMISSIONS.loyaltyManage);
   const archived = coupon.data?.status === 'archived';
+
+  if (!canManage) return null;
 
   return (
     <>
@@ -105,15 +112,17 @@ export const CouponActions = ({ contentId }: TRecordSlotProps) => {
       >
         {archived ? <IconArchiveOff /> : <IconArchive />}
       </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={t('delete', 'Delete')}
-        disabled={steps.pending}
-        onClick={() => steps.removeCoupon(contentId)}
-      >
-        <IconTrash />
-      </Button>
+      {coupon.data?.used === 0 && (
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={t('delete', 'Delete')}
+          disabled={steps.pending}
+          onClick={() => steps.removeCoupon(contentId)}
+        >
+          <IconTrash />
+        </Button>
+      )}
     </>
   );
 };
@@ -145,11 +154,12 @@ const VoucherFacts = ({ voucher }: { voucher: Voucher }) => {
   const { date } = useFormat();
   const { open } = useOpenRecord();
   const { orderId } = voucher;
+  const lastDay = dayBefore(voucher.expiresAt);
 
   return (
     <PanelSection title={t('voucher', 'Voucher')}>
       <PanelField icon={IconCurrencyDollar} label={t('amount', 'Amount')}>
-        <span className="px-2 text-xs tabular-nums">{money(voucher.amount, 'MNT')}</span>
+        <span className="px-2 text-xs tabular-nums">{money(voucher.amount, CURRENCY)}</span>
       </PanelField>
       <PanelField icon={IconCircleDot} label={t('status', 'Status')}>
         <span className="px-2 text-xs">
@@ -164,9 +174,7 @@ const VoucherFacts = ({ voucher }: { voucher: Voucher }) => {
         </PanelField>
       )}
       <PanelField icon={IconCalendarOff} label={t('expires', 'Expires')}>
-        <span className="px-2 text-xs">
-          {voucher.expiresAt ? date(voucher.expiresAt) : t('never', 'Never')}
-        </span>
+        <span className="px-2 text-xs">{lastDay ? date(lastDay) : t('never', 'Never')}</span>
       </PanelField>
       {orderId && (
         <PanelField icon={IconReceipt} label={t('spent-on', 'Spent on')}>
@@ -206,8 +214,9 @@ export const VoucherActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const voucher = useVoucher(contentId).data;
   const steps = useLoyaltySteps();
+  const canManage = useCan()(PERMISSIONS.loyaltyManage);
 
-  if (!voucher || voucher.orderId) return null;
+  if (!voucher || voucher.orderId || !canManage) return null;
 
   return voucher.status === 'void' ? (
     <Button

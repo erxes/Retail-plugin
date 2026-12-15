@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ALL, BranchPicker } from '~/components/BranchPicker.tsx';
 import { BranchBars, BranchSales, MovesChart } from './Charts.tsx';
 import { Figures } from './Figures.tsx';
-import { AwaitedTile, DocumentsTile, LotsTile, ProductsTile, ReorderTile } from './Lists.tsx';
+import { DocumentsTile, LotsTile, ProductsTile } from './Lists.tsx';
 import { type Overview, useOverview } from './useRetailSummary.ts';
 
 const DashboardGrid = ({
@@ -20,17 +20,15 @@ const DashboardGrid = ({
   <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 p-4">
     <Figures overview={overview} asOf={asOf} />
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-      {overview.sales && everyBranch && <BranchSales branches={overview.sales.branches} />}
-      <ReorderTile reorder={overview.reorder} />
-      <LotsTile lots={overview.lots} />
       <div className="lg:col-span-2">
         <MovesChart days={overview.days} />
       </div>
-      {overview.purchases && <AwaitedTile purchases={overview.purchases} />}
+      <LotsTile lots={overview.lots} />
       <div className="lg:col-span-2">
         <DocumentsTile documents={overview.documents} />
       </div>
       <ProductsTile products={overview.products} />
+      {overview.sales && everyBranch && <BranchSales branches={overview.sales.branches} />}
       {everyBranch && <BranchBars branches={overview.branches} />}
     </div>
   </div>

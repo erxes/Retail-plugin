@@ -28,12 +28,12 @@ import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
 import {
   type CreditAccount,
-  CURRENCY,
   REPAYMENT_METHODS,
   type RepaymentMethod,
   useCreditLabels,
   useCreditRefresh,
 } from './useCredit.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 const ErrorLine = ({ error }: { error: Error | null }) =>
   error && (

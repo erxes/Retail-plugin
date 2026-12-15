@@ -1,5 +1,10 @@
 import { passCoreError } from '@erxes/plugin-sdk';
-import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
+import {
+  compileFilter,
+  escapeLike,
+  type FilterFields,
+  FilterParam,
+} from '@erxes/plugin-sdk/filter';
 import { ORPCError } from '@orpc/server';
 import { and, count, desc, eq, getTableColumns, ilike, or } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-zod';
@@ -43,7 +48,7 @@ const list = reads(PERMISSIONS.orderView)
   )
   .output(pageOf(Receipt))
   .handler(async ({ input, context: { tx, member } }) => {
-    const like = input.search ? `%${input.search}%` : null;
+    const like = input.search ? `%${escapeLike(input.search)}%` : null;
 
     const where = and(
       input.status ? eq(ebarimtReceipts.status, input.status) : undefined,

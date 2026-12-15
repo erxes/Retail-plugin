@@ -30,16 +30,12 @@ import { sellingOrderProcedures } from '#/modules/selling/orders.ts';
 import { priceListProcedures } from '#/modules/selling/priceLists.ts';
 import { quoteProcedures } from '#/modules/selling/prices.ts';
 import { stepProcedures } from '#/modules/selling/steps.ts';
-import { orderProcedures } from '#/modules/purchases/orders.ts';
-import { receiveProcedures } from '#/modules/purchases/receive.ts';
-import { levelProcedures } from '#/modules/replenishment/levels.ts';
 import { reportProcedures } from '#/modules/reports/monthly.ts';
 import { salesReportProcedures } from '#/modules/reports/sales.ts';
 import { regionProcedures } from '#/modules/regions/regions.ts';
 import { receiptProcedures } from '#/modules/ebarimt/receipts.ts';
 import { returnProcedures } from '#/modules/returns/returns.ts';
 import { returnStepProcedures } from '#/modules/returns/steps.ts';
-import { reorderProcedures } from '#/modules/replenishment/reorder.ts';
 import { autofillProcedures } from '#/modules/trips/autofill.ts';
 import { planProcedures } from '#/modules/trips/plan.ts';
 import { runProcedures } from '#/modules/trips/run.ts';
@@ -83,8 +79,6 @@ export const router = {
   regions: regionProcedures,
   stockDocuments: { ...documentProcedures, ...postProcedures },
   stock: { ...balanceProcedures, ...reservationProcedures },
-  stockLevels: { ...levelProcedures, ...reorderProcedures },
-  purchaseOrders: { ...orderProcedures, ...receiveProcedures },
   visits: { ...visitProcedures, ...workProcedures },
   zones: zoneProcedures,
   b2bStores: { ...storeProcedures, ...approvalProcedures },

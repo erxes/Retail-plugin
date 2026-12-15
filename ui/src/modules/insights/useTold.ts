@@ -9,7 +9,7 @@ import {
 import { useFormat, useMoney } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { paths } from '~/layout/paths.ts';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import { useReturnLabels } from '@/returns/useReturns.ts';
 import type { Insight } from './useInsights.ts';
 
@@ -47,8 +47,8 @@ const stockTold = (insight: Insight, { t, number, amount, days }: Words): Told |
                 short: number(-insight.count),
                 defaultValue: 'None left, {{short}} sold beyond the stock',
               }),
-        action: t('reorder', 'Reorder'),
-        to: paths.stockLevels,
+        action: t('stock-balances', 'Stock balances'),
+        to: paths.balances,
       };
     case 'expiring_lots':
       return {

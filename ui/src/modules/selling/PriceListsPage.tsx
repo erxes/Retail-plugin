@@ -5,7 +5,6 @@ import {
   IconBuildingStore,
   IconCalendarEvent,
   IconCircleDot,
-  IconEdit,
   IconLabelFilled,
   IconListNumbers,
   IconPlus,
@@ -39,7 +38,9 @@ import {
   StateCell,
   sticky,
   TextCell,
+  useEditAction,
 } from '~/components/columns.tsx';
+import { dayBefore } from '~/components/days.ts';
 import { useCan } from '~/components/useCan.ts';
 import { PRICE_LIST_TYPE, type PriceListRow, usePriceLists } from './useOrders.ts';
 import { useSellingSteps } from './useSellingSteps.ts';
@@ -53,15 +54,14 @@ const ListMenu = ({ row }: { row: PriceListRow }) => {
   const canManage = useCan()(PERMISSIONS.priceManage);
   const archived = row.status === 'archived';
 
+  const edit = useEditAction(canManage, () =>
+    open({ contentType: PRICE_LIST_TYPE, contentId: row.id }),
+  );
+
   return (
     <RowMenu
       actions={[
-        {
-          value: 'edit',
-          icon: IconEdit,
-          label: t('edit', 'Edit'),
-          onSelect: () => open({ contentType: PRICE_LIST_TYPE, contentId: row.id }),
-        },
+        edit,
         canManage && {
           value: archived ? 'restore' : 'archive',
           icon: archived ? IconArchiveOff : IconArchive,
@@ -81,7 +81,9 @@ const WhenCell = ({ list }: { list: PriceListRow }) => {
 
   return (
     <TextCell muted>
-      {[list.startsAt, list.endsAt].map((value) => (value ? date(value) : '…')).join(' – ')}
+      {[list.startsAt, dayBefore(list.endsAt)]
+        .map((value) => (value ? date(value) : '…'))
+        .join(' – ')}
     </TextCell>
   );
 };

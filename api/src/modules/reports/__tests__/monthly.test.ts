@@ -27,6 +27,7 @@ describe('monthly report', () => {
     await posted(client, 'receipt', '2026-10-01', 50, 'water');
     await posted(client, 'issue', '2026-10-20', 10);
     await posted(client, 'issue', '2026-11-03', 40);
+    await posted(client, 'receipt', '2026-11-05', 10);
     await posted(client, 'issue', '2026-11-25', 20);
     await posted(client, 'issue', '2026-11-26', 5, 'water');
     await posted(client, 'adjustment', '2026-11-10', -3);
@@ -37,6 +38,7 @@ describe('monthly report', () => {
     expect(report).toMatchObject({
       issued: { units: 65, value: 130_000, pos: 0, deals: 0, manual: 130_000 },
       previousIssued: 20_000,
+      received: { value: 20_000, receipts: 1 },
       shrinkage: 6000,
       products: [
         { productId: 'beer', units: 60, value: 120_000 },

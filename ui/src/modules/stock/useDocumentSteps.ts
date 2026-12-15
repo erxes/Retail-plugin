@@ -13,12 +13,9 @@ export const useDocumentSteps = () => {
 
   const refresh = () =>
     Promise.all(
-      [
-        orpc.stockDocuments.key(),
-        orpc.stock.key(),
-        orpc.dashboard.key(),
-        orpc.stockLevels.key(),
-      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      [orpc.stockDocuments.key(), orpc.stock.key(), orpc.dashboard.key()].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
     );
 
   const post = useMutation(

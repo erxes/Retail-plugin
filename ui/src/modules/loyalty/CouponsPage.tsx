@@ -27,8 +27,10 @@ import { PERMISSIONS } from '@retail/api/permissions';
 import { rowsOf } from '~/components/coreCursor.ts';
 import { CursorTable } from '~/components/CursorTable.tsx';
 import { AnchorCell, DateCell, head, StateCell, sticky, TextCell } from '~/components/columns.tsx';
+import { dayBefore } from '~/components/days.ts';
 import { useCan } from '~/components/useCan.ts';
-import { COUPON_TYPE, type Coupon, CURRENCY, useCoupons } from './useLoyalty.ts';
+import { COUPON_TYPE, type Coupon, useCoupons } from './useLoyalty.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
@@ -85,7 +87,7 @@ const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnD
     id: 'endsAt',
     header: head(IconCalendarOff, t('ends', 'Ends')),
     size: 130,
-    cell: ({ row }) => <DateCell value={row.original.endsAt} />,
+    cell: ({ row }) => <DateCell value={dayBefore(row.original.endsAt)} />,
   },
   {
     id: 'createdAt',

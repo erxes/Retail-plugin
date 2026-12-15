@@ -37,7 +37,7 @@ import {
   TextCell,
 } from '~/components/columns.tsx';
 import { CursorTable } from '~/components/CursorTable.tsx';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import { orpc } from '~/orpc.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];

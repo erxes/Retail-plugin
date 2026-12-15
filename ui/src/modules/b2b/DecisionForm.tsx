@@ -19,7 +19,7 @@ import {
 import { useState } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import { orpc } from '~/orpc.ts';
 import { TermsSelect } from './StoreForm.tsx';
 import {

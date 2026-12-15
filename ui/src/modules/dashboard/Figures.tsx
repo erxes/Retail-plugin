@@ -13,7 +13,7 @@ import { useFormat, useMoney } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { paths } from '~/layout/paths.ts';
 import { Sparkline } from '@/insights/Sparkline.tsx';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import { Figure } from './Tile.tsx';
 import type { Overview } from './useRetailSummary.ts';
 

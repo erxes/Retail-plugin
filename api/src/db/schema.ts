@@ -16,7 +16,6 @@ export const STOCK_STATUSES = ['draft', 'posted'] as const;
 
 export const NUMBER_SERIES = [
   ...STOCK_KINDS,
-  'purchase_order',
   'pos_order',
   'rep_order',
   'portal_order',

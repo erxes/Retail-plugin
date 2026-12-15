@@ -22,7 +22,7 @@ import {
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import {
   AnchorCell,
   DateCell,

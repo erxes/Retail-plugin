@@ -10,7 +10,7 @@ import {
 } from 'erxes-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CURRENCY } from '@/selling/useOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import { orpc } from '~/orpc.ts';
 import { type Trip, useTripsRefresh } from './useTrips.ts';
 

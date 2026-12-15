@@ -10,6 +10,7 @@ import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { PRICE_LIST_STATUSES, priceListItems, priceLists } from '#/db/schema.ts';
+import { activeProducts } from '#/modules/products/products.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
 import { PERMISSIONS } from '#/permissions.ts';
@@ -48,7 +49,7 @@ const PriceListInput = z
       .array(
         z.object({
           productId: Id,
-          minQuantity: z.number().positive().default(1),
+          minQuantity: z.number().min(0.001).multipleOf(0.001).max(1e9).default(1),
           price: z.number().int().min(0),
         }),
       )
@@ -89,6 +90,7 @@ const insertItems = async (
 ) => {
   if (items.length === 0) return;
 
+  await activeProducts(tx, [...new Set(items.map((item) => item.productId))]);
   await tx.insert(priceListItems).values(items.map((item) => ({ ...item, orgId, priceListId })));
 };
 

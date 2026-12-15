@@ -7,7 +7,6 @@ import { TimeZone } from '#/days.ts';
 import { dailySales, salesByBranch } from './sales.ts';
 import {
   CHART_DAYS,
-  dueRules,
   expiringLots,
   movesByDay,
   recentDocuments,
@@ -16,16 +15,14 @@ import {
   topProducts,
 } from './stock.ts';
 import { creditTotals } from '#/modules/credit/accounts.ts';
-import { held, openReturns, pendingStores, purchases, visitsToday } from './work.ts';
+import { held, openReturns, pendingStores, visitsToday } from './work.ts';
 
 const Visits = z.object({ planned: z.number(), inProgress: z.number(), done: z.number() });
 
 const Summary = z.object({
-  toReorder: z.number().nullable(),
   belowZero: z.number().nullable(),
   expiring: z.number().nullable(),
   heldOrders: z.number().nullable(),
-  awaited: z.number().nullable(),
   openVisits: z.number().nullable(),
   pendingStores: z.number().nullable(),
   overdueCompanies: z.number().nullable(),
@@ -37,14 +34,13 @@ const stockCounts = async (tx: Tx) => {
   const lots = await expiringLots(tx);
 
   return {
-    toReorder: (await dueRules(tx)).count,
     belowZero: stock.belowZero,
     expiring: lots.expired + lots.soon,
     heldOrders: (await held(tx)).orders,
   };
 };
 
-const NO_STOCK = { toReorder: null, belowZero: null, expiring: null, heldOrders: null };
+const NO_STOCK = { belowZero: null, expiring: null, heldOrders: null };
 
 const summary = reads(...Object.values(PERMISSIONS))
   .route({ method: 'GET', summary: 'Counts of what needs a look, for the sidebar' })
@@ -55,9 +51,6 @@ const summary = reads(...Object.values(PERMISSIONS))
 
     return {
       ...(member.can(PERMISSIONS.stockView) ? await stockCounts(tx) : NO_STOCK),
-      awaited: member.can(PERMISSIONS.purchaseView)
-        ? (await purchases(tx, timeZone)).awaited
-        : null,
       openVisits: visits ? visits.planned + visits.inProgress : null,
       pendingStores: member.can(PERMISSIONS.b2bView) ? await pendingStores(tx) : null,
       overdueCompanies: member.can(PERMISSIONS.creditView)
@@ -76,19 +69,6 @@ const Overview = z.object({
   }),
   branches: z.array(z.object({ branchId: z.string(), value: z.number(), units: z.number() })),
   products: z.array(z.object({ productId: z.string(), quantity: z.number(), value: z.number() })),
-  reorder: z.object({
-    count: z.number(),
-    rules: z.array(
-      z.object({
-        id: z.string(),
-        productId: z.string(),
-        branchId: z.string(),
-        available: z.number(),
-        minQuantity: z.number(),
-        toOrder: z.number(),
-      }),
-    ),
-  }),
   held: z.object({ quantity: z.number(), orders: z.number() }),
   lots: z.object({
     expired: z.number(),
@@ -113,24 +93,6 @@ const Overview = z.object({
       postedAt: z.date().nullable(),
     }),
   ),
-  purchases: z
-    .object({
-      drafts: z.number(),
-      awaited: z.number(),
-      overdue: z.number(),
-      value: z.number(),
-      orders: z.array(
-        z.object({
-          id: z.string(),
-          number: z.string(),
-          supplierId: z.string(),
-          branchId: z.string(),
-          expectedAt: z.date().nullable(),
-          value: z.number(),
-        }),
-      ),
-    })
-    .nullable(),
   visits: Visits.nullable(),
   sales: z
     .object({
@@ -142,7 +104,7 @@ const Overview = z.object({
 });
 
 const overview = reads(PERMISSIONS.stockView)
-  .route({ method: 'GET', summary: 'Sales, stock, reorders, lots, moves, deliveries and visits' })
+  .route({ method: 'GET', summary: 'Sales, stock, lots, moves and visits' })
   .input(
     z
       .object({ branchId: z.string().optional(), timeZone: TimeZone.default('UTC') })
@@ -154,14 +116,10 @@ const overview = reads(PERMISSIONS.stockView)
       stock: await stockTotals(tx, branchId),
       branches: await stockByBranch(tx),
       products: await topProducts(tx, branchId),
-      reorder: await dueRules(tx, branchId),
       held: await held(tx, branchId),
       lots: await expiringLots(tx, branchId),
       days: await movesByDay(tx, timeZone, branchId),
       documents: await recentDocuments(tx, branchId),
-      purchases: member.can(PERMISSIONS.purchaseView)
-        ? await purchases(tx, timeZone, branchId)
-        : null,
       visits: member.can(PERMISSIONS.visitView) ? await visitsToday(tx, timeZone) : null,
       sales: member.can(PERMISSIONS.orderView)
         ? {

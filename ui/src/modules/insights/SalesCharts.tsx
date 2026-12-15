@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { paths } from '~/layout/paths.ts';
 import { Nothing, Tile } from '@/dashboard/Tile.tsx';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import type { InsightCharts } from './useInsights.ts';
 
 const WEEK = 7;

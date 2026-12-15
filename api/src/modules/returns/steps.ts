@@ -65,14 +65,29 @@ type Received = Awaited<ReturnType<typeof returnWithLines>>;
 
 type Order = Awaited<ReturnType<typeof orderWithLines>>;
 
-const refundedOn = async (tx: Tx, orderId: string) => {
-  const [row] = await tx
-    .select({ amount: sql`coalesce(sum(${returnLines.amount}), 0)`.mapWith(Number) })
+const returnedValue = async (tx: Tx, order: Order) => {
+  const rows = await tx
+    .select({
+      orderLineId: returnLines.orderLineId,
+      quantity: sql`sum(${returnLines.quantity})`.mapWith(Number),
+    })
     .from(returnLines)
     .innerJoin(returns, eq(returns.id, returnLines.returnId))
-    .where(and(eq(returns.orderId, orderId), eq(returns.status, 'received')));
+    .where(and(eq(returns.orderId, order.id), eq(returns.status, 'received')))
+    .groupBy(returnLines.orderLineId);
 
-  return row?.amount ?? 0;
+  const back = new Map(rows.map((row) => [row.orderLineId, row.quantity]));
+
+  return order.lines.reduce((sum, line) => {
+    const quantity = back.get(line.id) ?? 0;
+
+    return (
+      sum +
+      (quantity >= line.quantity
+        ? line.amount
+        : Math.round((line.amount * quantity) / line.quantity))
+    );
+  }, 0);
 };
 
 type Member = Pick<PluginMember, 'orgId' | 'userId'>;
@@ -137,9 +152,9 @@ export const receiveReturn = async (
       ...refund,
       orderId,
       customerId: order.customerId,
-      total: order.total,
+      subtotal: order.subtotal,
       pointsSpent: order.pointsSpent,
-      refunded: await refundedOn(tx, orderId),
+      returned: await returnedValue(tx, order),
     });
 
     await tx.update(returns).set({ pointsTaken }).where(eq(returns.id, id));

@@ -30,8 +30,7 @@ import { productQueries } from './productQueries.ts';
 import { PRODUCT_UNITS, type ProductUnit, UNIT_LABELS } from './units.ts';
 import type { Product } from './useProducts.ts';
 import { useProductsRefresh } from './useProductSteps.ts';
-
-const CURRENCY = 'MNT';
+import { CURRENCY } from '~/components/currency.ts';
 
 export interface ProductValues {
   weightGrams: number | '';

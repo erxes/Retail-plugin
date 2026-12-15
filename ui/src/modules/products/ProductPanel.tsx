@@ -11,6 +11,8 @@ import {
   useFormat,
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { useCan } from '~/components/useCan.ts';
 import { ProductForm } from './ProductForm.tsx';
 import { type Product, useProduct } from './useProducts.ts';
 import { useProductSteps } from './useProductSteps.ts';
@@ -80,6 +82,9 @@ export const ProductActions = ({ contentId }: TRecordSlotProps) => {
   const product = useProduct(contentId);
   const steps = useProductSteps();
   const archived = product.data?.status === 'archived';
+  const canManage = useCan()(PERMISSIONS.productManage);
+
+  if (!canManage) return null;
 
   return (
     <>

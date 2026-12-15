@@ -12,10 +12,9 @@ import {
   restocks,
   useReturnLabels,
 } from './useReturns.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type ReturnInput = InferClientInputs<Client>['returns']['create'];
-
-const CURRENCY = 'MNT';
 
 export interface ReturnLineValues {
   orderLineId: string;

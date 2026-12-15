@@ -144,6 +144,9 @@ const returnableOf = async (tx: Tx, order: Order, exceptReturnId?: string) => {
   }));
 };
 
+const leftOf = (line: { quantity: number; returned: number }) =>
+  Math.round((line.quantity - line.returned) * 1000) / 1000;
+
 const creditRefunded = async (tx: Tx, orderId: string, exceptReturnId?: string) => {
   const [row] = await tx
     .select({ amount: sql`coalesce(sum(${returnLines.amount}), 0)`.mapWith(Number) })
@@ -173,9 +176,9 @@ const pricedLines = async (tx: Tx, order: Order, input: ReturnFields, exceptRetu
   );
 
   const tooMany = input.lines.filter((line) => {
-    const left = returnable.get(line.orderLineId);
+    const ordered = returnable.get(line.orderLineId);
 
-    return left !== undefined && line.quantity > left.quantity - left.returned;
+    return ordered !== undefined && line.quantity > leftOf(ordered);
   });
 
   if (tooMany.length > 0)
@@ -189,7 +192,7 @@ const pricedLines = async (tx: Tx, order: Order, input: ReturnFields, exceptRetu
 
     if (!ordered) throw new ORPCError('NOT_ON_ORDER', returnErrors.NOT_ON_ORDER);
 
-    const last = line.quantity === ordered.quantity - ordered.returned;
+    const last = line.quantity === leftOf(ordered);
 
     return {
       position,

@@ -4,7 +4,7 @@ import { ProductsInline, ReportTable, useFormat } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Client } from '@retail/api';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 export type MonthlyReport = InferClientOutputs<Client>['reports']['monthly'];
 
@@ -49,7 +49,10 @@ export const Kpis = ({ report }: { report: MonthlyReport }) => {
       <Kpi
         label={t('report-received', 'Received from suppliers')}
         value={currency(received.value, CURRENCY)}
-        note={t('report-orders', { count: received.orders, defaultValue: '{{count}} orders' })}
+        note={t('report-receipts', {
+          count: received.receipts,
+          defaultValue: '{{count}} receipts',
+        })}
       />
       <Kpi
         label={t('report-shrinkage', 'Losses')}

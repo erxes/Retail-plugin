@@ -9,7 +9,7 @@ import { and, count, desc, eq, exists, getTableColumns, ilike, inArray, ne, or }
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { CONTACT_STATUSES, customers, orders, pointMoves } from '#/db/schema.ts';
+import { CONTACT_STATUSES, customers, orders, pointMoves, vouchers } from '#/db/schema.ts';
 import { activeCompanyOf } from '#/modules/contacts/companies.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
@@ -53,7 +53,10 @@ const CustomerFields = z.object({
 
 const customerErrors = {
   PHONE_TAKEN: { status: 409, message: 'Another customer has this phone' },
-  IN_USE: { status: 409, message: 'Orders or points name this customer: archive them instead' },
+  IN_USE: {
+    status: 409,
+    message: 'Orders, points or vouchers name this customer: archive them instead',
+  },
 };
 
 export const customerOf = async (tx: Tx, id: string) => {
@@ -173,11 +176,12 @@ const update = writes(PERMISSIONS.contactManage)
   .input(CustomerFields.extend({ id: z.string() }))
   .output(Customer)
   .handler(async ({ input: { id, ...fields }, context: { tx }, errors }) => {
-    await customerOf(tx, id);
+    const current = await customerOf(tx, id);
 
     if (await phoneTaken(tx, fields.primaryPhone, id)) throw errors.PHONE_TAKEN();
 
-    if (fields.companyId) await activeCompanyOf(tx, fields.companyId);
+    if (fields.companyId && fields.companyId !== current.companyId)
+      await activeCompanyOf(tx, fields.companyId);
 
     await tx.update(customers).set(fields).where(eq(customers.id, id));
 
@@ -201,6 +205,7 @@ const usedBy = (tx: Tx, id: string) =>
     .select({
       buys: exists(tx.select().from(orders).where(eq(orders.customerId, id))),
       points: exists(tx.select().from(pointMoves).where(eq(pointMoves.customerId, id))),
+      vouchers: exists(tx.select().from(vouchers).where(eq(vouchers.customerId, id))),
     })
     .from(customers)
     .where(eq(customers.id, id));
@@ -215,7 +220,7 @@ const remove = writes(PERMISSIONS.contactManage)
 
     if (!customer) throw new ORPCError('NOT_FOUND', { message: 'No such customer' });
 
-    if (customer.buys || customer.points) throw errors.IN_USE();
+    if (Object.values(customer).some(Boolean)) throw errors.IN_USE();
 
     await tx.delete(customers).where(eq(customers.id, input.id));
 

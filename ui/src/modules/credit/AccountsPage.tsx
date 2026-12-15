@@ -33,12 +33,8 @@ import {
   sticky,
   TextCell,
 } from '~/components/columns.tsx';
-import {
-  CREDIT_ACCOUNT_TYPE,
-  type CreditAccount,
-  CURRENCY,
-  useCreditAccounts,
-} from './useCredit.ts';
+import { CREDIT_ACCOUNT_TYPE, type CreditAccount, useCreditAccounts } from './useCredit.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 

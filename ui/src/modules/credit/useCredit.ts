@@ -20,8 +20,6 @@ export const CREDIT_ACCOUNT_TYPE = `${PLUGIN}:credit_account`;
 
 export const ADJUST_TAB = 'adjust';
 
-export const CURRENCY = 'MNT';
-
 export const CREDIT_REASONS: CreditReason[] = ['charge', 'repayment', 'return', 'adjustment'];
 
 export const REPAYMENT_METHODS: RepaymentMethod[] = ['cash', 'bank', 'card', 'other'];

@@ -27,8 +27,6 @@ export const ACCEPT_TAB = 'accept';
 
 export const DELIVERY_TAB = 'delivery';
 
-export const CURRENCY = 'MNT';
-
 export const ORDER_STATUSES: OrderStatus[] = [
   'draft',
   'accepted',
@@ -83,6 +81,7 @@ export const useSellingRefresh = () => {
       orpc.pickLists.key(),
       orpc.fulfilment.key(),
       orpc.returns.key(),
+      orpc.receipts.key(),
       orpc.credit.key(),
       orpc.priceLists.key(),
       orpc.stock.key(),

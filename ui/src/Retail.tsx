@@ -43,10 +43,6 @@ import { ORDER_TYPE, PRICE_LIST_TYPE } from '@/selling/useOrders.ts';
 import { MonthlyReportPage } from '@/reports/MonthlyReportPage.tsx';
 import { MovementReportPage } from '@/reports/MovementReportPage.tsx';
 import { SalesReportPage } from '@/reports/SalesReportPage.tsx';
-import { PurchaseOrdersPage } from '@/purchases/PurchaseOrdersPage.tsx';
-import { PURCHASE_ORDER_TYPE } from '@/purchases/usePurchaseOrders.ts';
-import { StockLevelsPage } from '@/replenishment/StockLevelsPage.tsx';
-import { STOCK_LEVEL_TYPE } from '@/replenishment/useStockLevels.ts';
 import { BalancesPage } from '@/stock/BalancesPage.tsx';
 import { LotsPage } from '@/stock/LotsPage.tsx';
 import { ReservationsPage } from '@/stock/ReservationsPage.tsx';
@@ -91,12 +87,6 @@ const RECORD_ROUTES = [
   { path: 'stock/trip/:id', contentType: TRIP_TYPE, listPath: paths.trips },
   { path: 'settings/vehicle/:id', contentType: VEHICLE_TYPE, listPath: paths.vehicles },
   { path: 'field/rep/:id', contentType: REP_TYPE, listPath: paths.reps },
-  {
-    path: 'procurement/order/:id',
-    contentType: PURCHASE_ORDER_TYPE,
-    listPath: paths.purchaseOrders,
-  },
-  { path: 'procurement/reorder/:id', contentType: STOCK_LEVEL_TYPE, listPath: paths.stockLevels },
   { path: 'field/visit/:id', contentType: STORE_VISIT_TYPE, listPath: paths.visits },
   { path: 'b2b/store/:id', contentType: B2B_STORE_TYPE, listPath: paths.b2bStores },
   { path: 'b2b/zone/:id', contentType: ZONE_TYPE, listPath: paths.zones },
@@ -147,8 +137,6 @@ export const Retail = () => {
         <Route path="stock/documents" element={<StockDocumentsPage />} />
         <Route path="stock/lots" element={<LotsPage />} />
         <Route path="stock/reservations" element={<ReservationsPage />} />
-        <Route path="procurement/orders" element={<PurchaseOrdersPage />} />
-        <Route path="procurement/reorder" element={<StockLevelsPage />} />
         <Route path="field/visits" element={<VisitsPage />} />
         <Route path="field/reps" element={<RepsPage />} />
         <Route path="b2b/stores" element={<StoresPage />} />

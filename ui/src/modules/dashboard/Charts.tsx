@@ -3,7 +3,7 @@ import { BranchesInline, useFormat, useMoney } from 'erxes-ui';
 import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { paths } from '~/layout/paths.ts';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import { Nothing, Tile } from './Tile.tsx';
 import type { Overview } from './useRetailSummary.ts';
 

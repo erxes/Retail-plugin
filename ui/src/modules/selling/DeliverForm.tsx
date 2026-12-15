@@ -15,7 +15,8 @@ import { useTranslation } from 'react-i18next';
 import { productQueries } from '@/products/productQueries.ts';
 import { RETURN_REASONS, type ReturnReason, useReturnLabels } from '@/returns/useReturns.ts';
 import { orpc } from '~/orpc.ts';
-import { CURRENCY, type Order, useSellingRefresh } from './useOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
+import { type Order, useSellingRefresh } from './useOrders.ts';
 
 interface DeliverValues {
   collected: string;

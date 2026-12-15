@@ -129,23 +129,9 @@ describe('places', () => {
       quantity: 20,
     });
 
-    const supplier = await companyIn(client, 'Ус ХХК');
-
-    const purchase = await client.purchaseOrders.create({
-      supplierId: supplier,
-      branchId: warehouse.branchId,
-      expectedAt: new Date('2027-02-01T00:00:00Z'),
-      lines: [
-        { productId: water, quantity: 10, unitCost: 500_000 },
-        { productId: milk, quantity: 30, unitCost: 300_000 },
-      ],
-    });
-
-    await client.purchaseOrders.send({ id: purchase.id });
-    await client.purchaseOrders.receive({
-      id: purchase.id,
-      lines: [{ productId: water, quantity: 10 }],
-    });
+    await stockIn(client, warehouse.branchId, [
+      { productId: water, quantity: 10, unitCost: 500_000 },
+    ]);
 
     await expect(balanceOf(client, water, drinks)).resolves.toMatchObject({ quantity: 110 });
 
@@ -197,7 +183,7 @@ describe('places', () => {
       onHand: 55,
       free: 55,
       gateBranchId: cold,
-      restockAt: new Date('2027-02-01T00:00:00Z'),
+      restockAt: null,
     });
     expect(row(flour)).toMatchObject({ onHand: 20, free: 18, gateBranchId: null });
 

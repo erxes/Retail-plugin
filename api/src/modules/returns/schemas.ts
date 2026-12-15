@@ -29,7 +29,7 @@ const Id = z.string().trim().min(1).max(100);
 
 const LineInput = z.object({
   orderLineId: Id,
-  quantity: z.number().positive().max(1e9),
+  quantity: z.number().min(0.001).multipleOf(0.001).max(1e9),
   reason: z.enum(RETURN_REASONS),
   restock: z.boolean().optional(),
 });

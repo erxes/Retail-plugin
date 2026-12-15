@@ -18,8 +18,8 @@ logic, as sales and core have theirs; branches stay core's units.
   supplier (a brand rep's scope) and alcohol. erxes-ui's product pickers read them through
   `ui/src/modules/products/productQueries.ts`.
 - Customers and companies (`api/src/modules/contacts`): suppliers, stores and buyers. erxes-ui's
-  contact pickers read them through `ui/src/modules/contacts/contactQueries.ts`. Purchase orders,
-  reorder rules, store visits, B2B stores and orders check the company or customer exists.
+  contact pickers read them through `ui/src/modules/contacts/contactQueries.ts`. Store visits,
+  B2B stores and orders check the company or customer exists.
 - Stock is retail's: stock documents (receipt, issue, transfer, write-off act, count) and the
   ledger of posted moves (`api/src/modules/stock`). Balances come from the ledger.
 - Orders (`api/src/modules/selling`): a till's (`pos`), a rep's or the office's (`rep`), a shop's
@@ -80,16 +80,11 @@ logic, as sales and core have theirs; branches stay core's units.
 - Goods may come in with a lot number and expiry date; goods leaving without one take the lots
   that expire first (`posting.ts`), and `stock.lots` lists what is left, the first to expire
   first.
-- Purchase orders are retail's (`api/src/modules/purchases`): a draft to a supplier is sent,
-  then each delivery posts a stock receipt at its landed cost, the extra cost (transport,
-  customs) shared by value, until all of it has arrived. Goods turned away at the door (damaged,
-  expired, wrong item) count on the line with the reason and are never stocked; the order waits
-  for them until it is closed with what arrived.
 - What is free is on hand less what open orders (draft and accepted) hold.
-- Reorder rules (`api/src/modules/replenishment`) give a product a minimum and a maximum per
-  place. Once what is free and on order falls below the minimum, `stockLevels.reorder` drafts a
-  purchase order per supplier and place up to the maximum, at the average cost, or a transfer
-  from the place the rule gets its goods from.
+- Goods from suppliers come in on a stock receipt. Retail has no purchase orders or reorder
+  rules: their tables (`retail_purchase_orders`, `retail_purchase_order_lines`,
+  `retail_purchase_rejections`, `retail_stock_levels`) stay in the schema, unused, as migrations
+  only add or alter.
 - Store visits (`api/src/modules/visits`) plan a merchandiser's visit to a store with a
   checklist: planned, checked in, ticked, done; or missed.
 - `dashboard.summary` (`api/src/modules/dashboard`) feeds the dashboard page and the sidebar's
@@ -104,7 +99,7 @@ logic, as sales and core have theirs; branches stay core's units.
 - `reports.movement` (`api/src/modules/reports`) gives each product's opening, received, out by
   source (POS, delivered orders, other), transfers (transfer orders too), acts and closing for a
   period, from the ledger; the page downloads it as a CSV Excel opens.
-- `ui/src/modules/home/catalog.ts` lists the strategy's 17 plugins in the order Gem works, the phase
+- `ui/src/modules/home/catalog.ts` lists the strategy's plugins in the order Gem works, the phase
   Gem puts each to work in, and which modules are built.
 
 An erxes plugin for the new core (Postgres). `api/` is the API: Express 5,
@@ -147,7 +142,7 @@ without line-by-line review.
   run in `ui/`, explains a React Doctor hit.
 - `pnpm dev` runs core from its published images (`dev/compose.yml`: Postgres on 5434, core
   on 3400, web on 3500), then retail's API and UI, so retail needs no core checkout.
-  `dev/setup.sh` writes `dev/.env`, `dev/secrets` and `.env` once.
+  `dev/setup.sh` writes `dev/.env`, core's keys and `.env` once.
 - Other gates: `vp run test` on real Postgres via `DATA_TEST_URL`,
   `pnpm check:rls`, `pnpm build`. `vp run fix` formats and fixes lint.
 - Core finds the plugin by these names, so they stay fixed: plugin `retail`,

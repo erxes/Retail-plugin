@@ -66,4 +66,4 @@ export const stockOf = async (tx: Tx, branchId: string, productIds: string[]) =>
       };
 
 export const averageCost = (balance: Balance | undefined) =>
-  balance && balance.quantity > 0 ? balance.value / balance.quantity : 0;
+  balance && balance.quantity !== 0 ? Math.max(balance.value / balance.quantity, 0) : 0;

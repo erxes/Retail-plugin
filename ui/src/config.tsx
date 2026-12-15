@@ -1,5 +1,4 @@
 import {
-  IconAdjustments,
   IconGavel,
   IconMap2,
   IconSettings,
@@ -15,8 +14,6 @@ import type { IUIConfig } from 'erxes-ui';
 import { lazy } from 'react';
 import { paths } from '~/layout/paths.ts';
 import { B2B_STORE_TYPE, DECISION_TAB, ZONE_TYPE } from '@/b2b/useB2b.tsx';
-import { PURCHASE_ORDER_TYPE } from '@/purchases/usePurchaseOrders.ts';
-import { STOCK_LEVEL_TYPE } from '@/replenishment/useStockLevels.ts';
 import { STORE_VISIT_TYPE } from '@/visits/useVisits.tsx';
 import { STOCK_DOCUMENT_TYPE } from '@/stock/useStockDocuments.ts';
 import { PRODUCT_CATEGORY_TYPE, PRODUCT_TYPE } from '@/products/useProducts.ts';
@@ -51,18 +48,6 @@ const Detail = lazy(async () => ({ default: (await panel()).StockDocumentDetail 
 const Actions = lazy(async () => ({ default: (await panel()).StockDocumentActions }));
 const New = lazy(async () => ({ default: (await panel()).StockDocumentNew }));
 
-const orderPanel = () => import('@/purchases/PurchaseOrderPanel.tsx');
-const OrderTitle = lazy(async () => ({ default: (await orderPanel()).PurchaseOrderTitle }));
-const OrderDetail = lazy(async () => ({ default: (await orderPanel()).PurchaseOrderDetail }));
-const OrderActions = lazy(async () => ({ default: (await orderPanel()).PurchaseOrderActions }));
-const OrderNew = lazy(async () => ({ default: (await orderPanel()).PurchaseOrderNew }));
-
-const levelPanel = () => import('@/replenishment/StockLevelPanel.tsx');
-const LevelTitle = lazy(async () => ({ default: (await levelPanel()).StockLevelTitle }));
-const LevelDetail = lazy(async () => ({ default: (await levelPanel()).StockLevelDetail }));
-const LevelActions = lazy(async () => ({ default: (await levelPanel()).StockLevelActions }));
-const LevelNew = lazy(async () => ({ default: (await levelPanel()).StockLevelNew }));
-
 const visitPanel = () => import('@/visits/VisitPanel.tsx');
 const VisitTitle = lazy(async () => ({ default: (await visitPanel()).VisitTitle }));
 const VisitDetail = lazy(async () => ({ default: (await visitPanel()).VisitDetail }));
@@ -88,10 +73,10 @@ export const CONFIG: IUIConfig = {
   icon: IconBuildingStore,
   modules: [{ name: PLUGIN, path: PLUGIN, icon: IconBuildingStore }],
   settings: [
-    { path: 'settings/b2b', label: 'B2B settings', icon: IconSettings },
-    { path: 'settings/loyalty', label: 'Loyalty points', icon: IconStar },
-    { path: 'settings/ebarimt', label: 'eBarimt', icon: IconFileInvoice },
-    { path: 'settings/vehicles', label: 'Vehicles', icon: IconTruck },
+    { path: paths.settings, label: 'B2B settings', icon: IconSettings },
+    { path: paths.loyaltySettings, label: 'Loyalty points', icon: IconStar },
+    { path: paths.ebarimtSettings, label: 'eBarimt', icon: IconFileInvoice },
+    { path: paths.vehicles, label: 'Vehicles', icon: IconTruck },
   ],
   recordTypes: [
     ...contactRecordTypes,
@@ -131,26 +116,6 @@ export const CONFIG: IUIConfig = {
       Detail,
       Actions,
       New,
-    },
-    {
-      contentType: PURCHASE_ORDER_TYPE,
-      title: 'Purchase order',
-      icon: IconTruck,
-      detailPath: paths.purchaseOrder,
-      Title: OrderTitle,
-      Detail: OrderDetail,
-      Actions: OrderActions,
-      New: OrderNew,
-    },
-    {
-      contentType: STOCK_LEVEL_TYPE,
-      title: 'Reorder rule',
-      icon: IconAdjustments,
-      detailPath: paths.stockLevel,
-      Title: LevelTitle,
-      Detail: LevelDetail,
-      Actions: LevelActions,
-      New: LevelNew,
     },
     {
       contentType: STORE_VISIT_TYPE,

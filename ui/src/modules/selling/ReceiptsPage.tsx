@@ -48,12 +48,11 @@ import {
 import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
 import { ORDER_TYPE } from './useOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
 type Receipt = InferClientOutputs<Client>['receipts']['list']['data'][number];
-
-const CURRENCY = 'MNT';
 
 const STATUSES: Receipt['status'][] = ['pending', 'success', 'failed', 'cancelled'];
 
@@ -242,7 +241,7 @@ const fieldsOf = (t: Translate): TListFilterField[] => [
     path: 'subject.totalAmount',
     label: t('amount', 'Amount'),
     type: 'number',
-    currency: 'MNT',
+    currency: CURRENCY,
     icon: IconReceipt2,
   },
   { path: 'subject.createdAt', label: t('date', 'Date'), type: 'date', icon: IconCalendar },

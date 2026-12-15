@@ -40,11 +40,11 @@ import {
   CREDIT_ACCOUNT_TYPE,
   CREDIT_REASONS,
   type CreditMove,
-  CURRENCY,
   REPAYMENT_METHODS,
   useCreditLabels,
   useCreditMoves,
 } from './useCredit.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 

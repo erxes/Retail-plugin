@@ -17,9 +17,6 @@ export const PERMISSIONS = {
   stockPost: 'retail.stock.post',
   placeManage: 'retail.place.manage',
   pickWork: 'retail.pick.work',
-  purchaseView: 'retail.purchase.view',
-  purchaseManage: 'retail.purchase.manage',
-  purchaseReceive: 'retail.purchase.receive',
   visitView: 'retail.visit.view',
   visitManage: 'retail.visit.manage',
   visitWork: 'retail.visit.work',
@@ -101,17 +98,6 @@ export const PERMISSION_LIST = [
     group: 'Stock',
   },
   { action: PERMISSIONS.stockPost, label: 'Post stock documents to the ledger', group: 'Stock' },
-  { action: PERMISSIONS.purchaseView, label: 'See purchase orders', group: 'Procurement' },
-  {
-    action: PERMISSIONS.purchaseManage,
-    label: 'Create, send and cancel purchase orders',
-    group: 'Procurement',
-  },
-  {
-    action: PERMISSIONS.purchaseReceive,
-    label: 'Receive purchased goods into stock',
-    group: 'Procurement',
-  },
   { action: PERMISSIONS.visitView, label: 'See store visits', group: 'Field team' },
   {
     action: PERMISSIONS.visitManage,

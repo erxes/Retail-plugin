@@ -20,7 +20,7 @@ import { productQueries } from '@/products/productQueries.ts';
 import { orpc } from '~/orpc.ts';
 import { EMPTY_LINE } from './OrderLines.tsx';
 import type { OrderValues } from './OrderForm.tsx';
-import { CURRENCY } from './useOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 export type SaleValues = OrderValues;
 
@@ -51,13 +51,20 @@ export const SaleFields = ({ control }: { control: Control<SaleValues> }) => {
           control={control}
           name="branchId"
           rules={{ required: true }}
-          render={({ field }) => (
-            <SelectBranches.Field
-              units={unitQueries}
-              value={field.value}
-              onValueChange={(value) => field.onChange(pickedId(value))}
-              placeholder={t('pick-branch', 'Pick a branch')}
-            />
+          render={({ field, fieldState }) => (
+            <>
+              <SelectBranches.Field
+                units={unitQueries}
+                value={field.value}
+                onValueChange={(value) => field.onChange(pickedId(value))}
+                placeholder={t('pick-branch', 'Pick a branch')}
+              />
+              {fieldState.error && (
+                <p role="alert" className="text-xs text-destructive">
+                  {t('required', 'Required')}
+                </p>
+              )}
+            </>
           )}
         />
       </Field>

@@ -1,5 +1,5 @@
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import {
   IconBuildingStore,
   IconCalendarDollar,

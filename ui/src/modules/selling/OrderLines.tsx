@@ -14,7 +14,8 @@ import { Controller, type Control, useFieldArray } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { productQueries } from '@/products/productQueries.ts';
 import type { OrderValues } from './OrderForm.tsx';
-import { CURRENCY, type Order } from './useOrders.ts';
+import { type Order } from './useOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 export interface LineValues {
   productId: string;

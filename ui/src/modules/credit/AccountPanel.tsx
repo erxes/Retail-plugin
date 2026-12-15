@@ -34,12 +34,12 @@ import { AdjustForm, RepayForm } from './CreditForms.tsx';
 import {
   type CreditAccount,
   type CreditMove,
-  CURRENCY,
   useCreditAccount,
   useCreditLabels,
   useCreditMoves,
   useCreditRefresh,
 } from './useCredit.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 export const AccountTitle = ({ contentId }: TRecordSlotProps) => {
   const account = useCreditAccount(contentId);
@@ -162,7 +162,11 @@ const Moves = ({ companyId }: { companyId: string }) => {
           <MoveLine
             key={move.id}
             move={move}
-            onRemove={canManage && move.reason !== 'charge' ? () => remove(move.id) : undefined}
+            onRemove={
+              canManage && (move.reason === 'repayment' || move.reason === 'adjustment')
+                ? () => remove(move.id)
+                : undefined
+            }
           />
         ))}
       </ul>

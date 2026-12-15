@@ -199,4 +199,22 @@ describe('B2B stores', () => {
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
+
+  it('shows the settings to whoever may change them or works by them', async () => {
+    const settings = clientAs('org-settings-read', [PERMISSIONS.settingsManage]);
+
+    await expect(settings.settings.set({ ebarimt: true })).resolves.toMatchObject({
+      ebarimt: true,
+    });
+    await expect(settings.settings.get({})).resolves.toMatchObject({ ebarimt: true });
+    await expect(
+      clientAs('org-settings-read', [PERMISSIONS.orderView]).settings.get({}),
+    ).resolves.toMatchObject({ ebarimt: true });
+    await expect(
+      clientAs('org-settings-read', [PERMISSIONS.loyaltyView]).settings.get({}),
+    ).resolves.toMatchObject({ pointValue: 0 });
+    await expect(
+      clientAs('org-settings-read', [PERMISSIONS.stockView]).settings.get({}),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
 });

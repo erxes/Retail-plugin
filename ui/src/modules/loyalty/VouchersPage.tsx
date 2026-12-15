@@ -35,8 +35,10 @@ import {
   StateCell,
   sticky,
 } from '~/components/columns.tsx';
+import { dayBefore } from '~/components/days.ts';
 import { useCan } from '~/components/useCan.ts';
-import { CURRENCY, useVouchers, type Voucher, VOUCHER_TYPE } from './useLoyalty.ts';
+import { useVouchers, type Voucher, VOUCHER_TYPE } from './useLoyalty.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
@@ -80,7 +82,7 @@ const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnD
     id: 'expiresAt',
     header: head(IconCalendarOff, t('expires', 'Expires')),
     size: 130,
-    cell: ({ row }) => <DateCell value={row.original.expiresAt} />,
+    cell: ({ row }) => <DateCell value={dayBefore(row.original.expiresAt)} />,
   },
   {
     id: 'createdAt',

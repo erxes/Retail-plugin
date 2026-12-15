@@ -90,9 +90,9 @@ export interface PointsReturn {
   number: string;
   orderId: string;
   customerId: string;
-  total: number;
+  subtotal: number;
   pointsSpent: number;
-  refunded: number;
+  returned: number;
   userId: string;
 }
 
@@ -116,8 +116,8 @@ export const takeBackPoints = async (tx: Tx, orgId: string, input: PointsReturn)
   const { earned = 0, settled = 0 } = row ?? {};
 
   const keptOf = (points: number) =>
-    input.total > 0
-      ? Math.floor((points * Math.max(0, input.total - input.refunded)) / input.total)
+    input.subtotal > 0
+      ? Math.floor((points * Math.max(0, input.subtotal - input.returned)) / input.subtotal)
       : 0;
 
   const owed = input.pointsSpent - keptOf(input.pointsSpent) - (earned - keptOf(earned));
