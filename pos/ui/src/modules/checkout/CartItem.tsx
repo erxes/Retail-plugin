@@ -1,5 +1,5 @@
 import { IconMinus, IconPlus } from '@tabler/icons-react';
-import { Button, Collapsible, cn, Input, Label } from 'erxes-ui';
+import { Button, Checkbox, Collapsible, cn, Input, Label } from 'erxes-ui';
 import { useSetAtom } from 'jotai';
 import { m } from 'motion/react';
 import { useState } from 'react';
@@ -121,10 +121,13 @@ export const CartItem = ({
   item,
   line,
   first,
+  picking,
 }: {
   item: Item;
   line: PricedLine | undefined;
   first: boolean;
+  /** Picking lines to take off: whether this one is picked, and how to change it. */
+  picking?: { picked: boolean; onPick: (picked: boolean) => void };
 }) => {
   const { config, currency } = useConfig();
   const { productId, name, unitPrice, quantity, description } = item;
@@ -149,6 +152,13 @@ export const CartItem = ({
         )}
       >
         <div className={cn(CART_COLUMNS.row, 'py-2')}>
+          {picking && (
+            <Checkbox
+              aria-label={`${shown} сонгох`}
+              checked={picking.picked}
+              onCheckedChange={(checked) => picking.onPick(checked)}
+            />
+          )}
           <div className="min-w-0 flex-1">
             <p title={shown} className="truncate text-sm font-medium">
               {shown}

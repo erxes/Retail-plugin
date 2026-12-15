@@ -82,3 +82,15 @@ export const updateCartAtom = atom(
     set(cartAtom, after);
   },
 );
+
+/** Takes the picked lines off the cart at once, as their change log records. */
+export const removeFromCartAtom = atom(null, (get, set, keys: string[]) => {
+  const before = get(cartAtom);
+  const after = before.filter((item) => !keys.includes(item.key));
+
+  if (after.length === before.length) return;
+
+  set(recordCartAuditAtom, { orderId: get(activeOrderIdAtom), before, after });
+  set(cartChangedAtom, true);
+  set(cartAtom, after);
+});
