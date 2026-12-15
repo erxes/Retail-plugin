@@ -1,10 +1,12 @@
+import type { BUYER_KINDS } from '@retail/api/pos-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast, useConfirm, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
 import { COMPANY_TYPE, type ContactStatus, CUSTOMER_TYPE } from './useContacts.ts';
 
-export type ContactKind = 'customer' | 'company';
+/** A contact as the till and retail's pages tell them apart: a person, or a company. */
+export type ContactKind = (typeof BUYER_KINDS)[number];
 
 export const useContactsRefresh = () => {
   const queryClient = useQueryClient();

@@ -1,0 +1,105 @@
+import { IconArrowLeft, IconCircleCheck, IconPrinter } from '@tabler/icons-react';
+import { Button, Dialog, ScrollArea } from 'erxes-ui';
+import { useAtom } from 'jotai';
+import { useState } from 'react';
+import { useActiveOrder } from '@/hooks/useActiveOrder';
+import { useConfig } from '@/hooks/useConfig';
+import { checkoutDialogOpenAtom, currentPaymentTypeAtom } from '@/store/ui.store';
+import { GatewayEntry } from './GatewayEntry';
+import { GATEWAY_PREFIX, paymentLabel } from './labels';
+import { PaymentDetail } from './PaymentDetail';
+import { PaymentEntry } from './PaymentEntry';
+import { SelectPaymentType } from './SelectPaymentType';
+
+const EntryOf = ({ type }: { type: string }) => {
+  if (type.startsWith(GATEWAY_PREFIX)) {
+    return <GatewayEntry gatewayId={type.slice(GATEWAY_PREFIX.length)} />;
+  }
+
+  return <PaymentEntry />;
+};
+
+const Paid = ({ onPrint }: { onPrint: () => void }) => (
+  <div className="flex flex-col items-center gap-3 py-16 text-center">
+    <span className="flex size-14 items-center justify-center rounded-full bg-success/10 text-success-text">
+      <IconCircleCheck className="size-7" />
+    </span>
+    <div>
+      <p className="text-base font-semibold">Төлбөр бүрэн төлөгдлөө</p>
+      <p className="mt-1 text-sm text-muted-foreground">Баримтаа хэвлэж захиалгаа дуусгана уу</p>
+    </div>
+    <Button size="lg" className="mt-2 h-11" onClick={onPrint}>
+      <IconPrinter />
+      Баримт хэвлэх
+    </Button>
+  </div>
+);
+
+const PaymentSection = ({ isPaid, onPrint }: { isPaid: boolean; onPrint: () => void }) => {
+  const [type, setType] = useAtom(currentPaymentTypeAtom);
+  const { config } = useConfig();
+  const term = isPaid ? null : type;
+
+  const description = isPaid
+    ? 'Төлбөр төлөгдсөн'
+    : term
+      ? 'Төлөх дүнгээ оруулаад гүйлгээ хийнэ үү'
+      : 'Төлбөрийн нөхцөлөө сонгоно уу';
+
+  return (
+    <section className="flex min-w-0 flex-auto flex-col md:overflow-hidden">
+      <header className="flex h-16 flex-none items-center gap-3 border-b px-6">
+        {term && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="-ml-2"
+            aria-label="Буцах"
+            onClick={() => setType(null)}
+          >
+            <IconArrowLeft />
+          </Button>
+        )}
+        <div className="flex min-w-0 flex-col gap-1">
+          <Dialog.Title className="truncate">
+            {term ? paymentLabel(config, term) : 'Төлбөр төлөх'}
+          </Dialog.Title>
+          <Dialog.Description>{description}</Dialog.Description>
+        </div>
+      </header>
+      <ScrollArea className="md:min-h-0 md:flex-1" fitWidth>
+        <div className="p-6">
+          {isPaid ? (
+            <Paid onPrint={onPrint} />
+          ) : term ? (
+            <EntryOf key={term} type={term} />
+          ) : (
+            <SelectPaymentType />
+          )}
+        </div>
+      </ScrollArea>
+    </section>
+  );
+};
+
+export const CheckoutDialog = () => {
+  const [open, setOpen] = useAtom(checkoutDialogOpenAtom);
+  const [ebarimtOpen, setEbarimtOpen] = useState(false);
+  const { paidUp } = useActiveOrder();
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog.Content
+        variant="bare"
+        className="h-155 max-h-[calc(100dvh-2rem)] w-240 max-w-[calc(100vw-2rem)]"
+      >
+        <div className="flex size-full flex-col overflow-y-auto rounded-lg border bg-background shadow-lg md:flex-row md:overflow-hidden">
+          <PaymentSection isPaid={paidUp} onPrint={() => setEbarimtOpen(true)} />
+          <aside className="flex flex-none flex-col border-t bg-muted md:w-80 md:border-t-0 md:border-l">
+            <PaymentDetail ebarimtOpen={ebarimtOpen} onEbarimtOpen={setEbarimtOpen} />
+          </aside>
+        </div>
+      </Dialog.Content>
+    </Dialog>
+  );
+};

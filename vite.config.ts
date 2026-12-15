@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { preset } from '@erxes/lint';
 import { configDefaults, defineConfig } from 'vite-plus';
 import { noSkips } from './tools/test/no-skips.ts';
@@ -8,6 +9,35 @@ const tsrs = 'OXLINT_TSGOLINT_PATH=node_modules/.bin/tsrs-lint';
 const reactDoctor = 'react-doctor --no-score --no-supply-chain --blocking warning';
 
 const tracked = { input: [{ auto: true }, 'pnpm-lock.yaml'] };
+
+// The POS hub's server is a plugin's api/ again, run in the shop: every preset rule for a path in
+// api/ holds for the same path in pos/server.
+const presetOverrides = preset.overrides.map((override) => ({
+  ...override,
+  files: override.files.flatMap((glob) =>
+    glob.startsWith('api/') ? [glob, `pos/server/${glob.slice('api/'.length)}`] : [glob],
+  ),
+}));
+
+// The till (pos/ui) is its own app, not a remote web loads, so the rules that keep a plugin page on
+// erxes-ui and web's styles are not its rules. Every React rule of ui/ holds for it.
+const uiOverride = preset.overrides.find((override) => override.files.includes('ui/**'));
+
+const tillOverride = uiOverride && {
+  ...uiOverride,
+  files: ['pos/ui/**'],
+  rules: Object.fromEntries(
+    Object.entries(uiOverride.rules ?? {}).filter(
+      ([rule]) => rule.startsWith('react/') || rule === 'import/no-unassigned-import',
+    ),
+  ),
+};
+
+const tillConfigs = {
+  // The bundler reads its config's default export and the dev server's ports from the shell.
+  files: ['pos/ui/rsbuild.config.ts'],
+  rules: { 'node/no-process-env': 'off' as const, 'import/no-default-export': 'off' as const },
+};
 
 export default defineConfig({
   run: {
@@ -28,12 +58,14 @@ export default defineConfig({
       '**/dist/**',
       'coverage/**',
       'api/drizzle/**',
+      'pos/server/drizzle/**',
       'pnpm-lock.yaml',
     ],
   },
   lint: {
     ...preset,
     ignorePatterns: ['**/node_modules/**', '**/dist/**', 'coverage/**'],
+    overrides: [...presetOverrides, ...(tillOverride ? [tillOverride, tillConfigs] : [])],
   },
   test: {
     reporters: [...configDefaults.reporters, noSkips()],
@@ -48,6 +80,23 @@ export default defineConfig({
           env: {
             CORE_URL: 'http://127.0.0.1:9',
             PLUGIN_SECRET: 'test-secret-'.padEnd(32, 'x'),
+            LOG_LEVEL: 'silent',
+          },
+        },
+      },
+      {
+        root: 'pos/server',
+        test: {
+          name: 'pos-server',
+          include: ['src/**/*.test.ts'],
+          environment: 'node',
+          // The files share the database file and the stand-in's port.
+          fileParallelism: false,
+          // Its own file each run: libSQL's in-memory database drops data between connections.
+          env: {
+            DATA_URL: `file:${join(tmpdir(), `retail-pos-test-${process.pid}.db`)}`,
+            // The tests' stand-in for the retail API listens here (src/__tests__/retailApi.ts).
+            RETAIL_URL: 'http://127.0.0.1:29417',
             LOG_LEVEL: 'silent',
           },
         },

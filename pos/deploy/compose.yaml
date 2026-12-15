@@ -1,0 +1,23 @@
+# The POS hub on a shop computer: `docker compose up -d` next to a `.env` with RETAIL_URL
+# (README.md). The till opens at http://<this computer>:3489 from every device in the shop.
+name: retail-pos-hub
+
+services:
+  hub:
+    image: erxes/retail-pos-hub:${HUB_TAG:-main}
+    restart: unless-stopped
+    environment:
+      # The retail plugin's public address, where /pos-client answers.
+      RETAIL_URL: ${RETAIL_URL:?Set RETAIL_URL in .env}
+    ports:
+      - '3489:3489'
+    volumes:
+      # The hub's SQLite file: orders waiting to sync survive a new image.
+      - hub-data:/data
+    # PosAPI 3.0 runs on this computer, not in Docker: the hub reaches it as
+    # host.docker.internal (Docker Desktop has the name; Linux needs this line).
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+volumes:
+  hub-data:

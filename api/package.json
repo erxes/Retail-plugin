@@ -13,7 +13,9 @@
   },
   "exports": {
     ".": "./src/router.ts",
-    "./permissions": "./src/permissions.ts"
+    "./ebarimt": "./src/modules/ebarimt/till.ts",
+    "./permissions": "./src/permissions.ts",
+    "./pos-client": "./src/modules/pos/client/contract.ts"
   },
   "scripts": {
     "dev": "node --env-file-if-exists=../.env --import ./src/telemetry.ts --watch-path=src src/main.ts",

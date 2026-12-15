@@ -12,3 +12,5 @@ coverage/
 
 # dev/setup.sh
 dev/secrets
+.runtime-pos/
+pos/server/pos.db*

@@ -28,6 +28,8 @@ export interface Buyer {
   buyerType: (typeof BUYER_TYPES)[number];
   customerTin: string | null;
   customerName: string | null;
+  /** A person's eBarimt consumer number, 8 digits: their receipt goes to their account. */
+  consumerNo?: string | null;
 }
 
 export interface KeptLine {
@@ -119,6 +121,7 @@ export const buildReceipt = ({ config, lines, buyer, ...input }: ReceiptInput) =
       posNo: config.posNo,
       type: buyer.buyerType,
       ...(buyer.customerTin && { customerTin: buyer.customerTin }),
+      ...(buyer.consumerNo && { consumerNo: buyer.consumerNo }),
       ...(earlier && { reportMonth: paidOn }),
       ...(input.inactiveId && { inactiveId: input.inactiveId }),
       data: {},
