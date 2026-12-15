@@ -1,8 +1,7 @@
 import { toast } from 'erxes-ui';
-import { useSetAtom } from 'jotai';
 import { type ReactNode, useEffect } from 'react';
 import { useConfig } from '@/hooks/useConfig';
-import { addToCartAtom } from '@/store/cart.store';
+import { useAddToCart } from '@/hooks/useStock';
 import { menuOf } from './catalog';
 
 const SCAN_GAP = 50;
@@ -17,7 +16,7 @@ const dialogOpen = () =>
 
 export const BarcodeListener = ({ children }: { children: ReactNode }) => {
   const { config } = useConfig();
-  const addToCart = useSetAtom(addToCartAtom);
+  const addToCart = useAddToCart();
 
   useEffect(() => {
     let code = '';

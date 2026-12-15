@@ -1,0 +1,1 @@
+ALTER TABLE "retail_pos" ALTER COLUMN "check_remainder" SET DEFAULT true;

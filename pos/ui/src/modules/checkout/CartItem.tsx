@@ -5,6 +5,7 @@ import { m } from 'motion/react';
 import { useState } from 'react';
 import type { PricedLine } from '@/hooks/useCartPrices';
 import { useConfig } from '@/hooks/useConfig';
+import { shortOf, useInCart, useStockLimit } from '@/hooks/useStock';
 import { toMajor } from '@/lib/money';
 import { menuOf } from '@/modules/products/catalog';
 import { type CartItem as Item, updateCartAtom } from '@/store/cart.store';
@@ -27,10 +28,31 @@ const Count = ({ item }: { item: Item }) => {
   const change = useSetAtom(updateCartAtom);
   const { config } = useConfig();
   const { key, quantity } = item;
+  const limit = useStockLimit()(item.productId);
+  const others = useInCart()(item.productId, key);
+  // What this line may hold: the stock less the product's other lines.
+  const most = limit === undefined ? undefined : Math.max(0, limit - others);
+
+  /** A new quantity, held to the stock when the POS sells no more than it. */
+  const set = (next: number) => {
+    if (most !== undefined && next > most) {
+      shortOf(item.name, limit ?? 0);
+
+      if (quantity !== most) change({ key, quantity: most });
+
+      return;
+    }
+
+    change({ key, quantity: next });
+  };
 
   return (
     <div
-      className={cn(CART_COLUMNS.count, 'flex h-7 items-center rounded-md border bg-background')}
+      className={cn(
+        CART_COLUMNS.count,
+        'flex h-7 items-center rounded-md border bg-background',
+        most !== undefined && quantity > most && 'border-destructive',
+      )}
     >
       <Button
         variant="ghost"
@@ -54,7 +76,7 @@ const Count = ({ item }: { item: Item }) => {
             ? Number.parseInt(event.target.value, 10)
             : Number(event.target.value);
 
-          change({ key, quantity: Number.isNaN(value) ? 0 : value });
+          set(Number.isNaN(value) ? 0 : value);
         }}
       />
       <Button
@@ -63,7 +85,8 @@ const Count = ({ item }: { item: Item }) => {
         tone="muted"
         aria-label="Нэмэх"
         className="size-6 flex-none"
-        onClick={() => change({ key, quantity: quantity + 1 })}
+        disabled={most !== undefined && quantity >= most}
+        onClick={() => set(quantity + 1)}
       >
         <IconPlus />
       </Button>

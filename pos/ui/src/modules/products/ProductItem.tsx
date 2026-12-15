@@ -1,10 +1,9 @@
 import { IconPlus } from '@tabler/icons-react';
 import { cn } from 'erxes-ui';
-import { useSetAtom } from 'jotai';
 import { useConfig } from '@/hooks/useConfig';
+import { useAddToCart, useStockLimit } from '@/hooks/useStock';
 import { formatNum, symbolOf, toMajor } from '@/lib/money';
 import type { Product } from '@/lib/types';
-import { addToCartAtom } from '@/store/cart.store';
 import { type Kept, Remainder } from './Remainder';
 
 const initialsOf = (value: string) =>
@@ -25,9 +24,11 @@ export const ProductItem = ({
   kept?: Kept;
   inCart: number;
 }) => {
-  const addToCart = useSetAtom(addToCartAtom);
-  const { config, currency } = useConfig();
-  const soldOut = config.pos.checkRemainder && kept?.remainder === 0;
+  const addToCart = useAddToCart();
+  const { currency } = useConfig();
+  const limit = useStockLimit()(product.id);
+  // The stock has no more of it than the cart already holds.
+  const soldOut = limit !== undefined && inCart >= limit;
 
   return (
     <div

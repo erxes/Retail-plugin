@@ -26,7 +26,7 @@ export const pos = table(
     maxSkipNumber: integer(),
     banFractions: boolean().notNull().default(false),
     showRemainder: boolean().notNull().default(true),
-    checkRemainder: boolean().notNull().default(false),
+    checkRemainder: boolean().notNull().default(true),
     /** Paid orders get an eBarimt receipt from core's config (`ebarimtId`, else its default). */
     issueEbarimt: boolean().notNull().default(false),
     ebarimtId: text(),
