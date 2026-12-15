@@ -26,7 +26,7 @@ export const lastDays = (zone: string, days: number) => {
   );
 };
 
-/** Gem's and Өргил's days: delivery days, cut-offs, today's board and a rep's day. */
+/** Gem's and Бүтэн Оргил's days: delivery days, cut-offs, today's board and a rep's day. */
 export const LOCAL_ZONE = 'Asia/Ulaanbaatar';
 
 export const addDays = (day: string, days: number) =>

@@ -2,9 +2,9 @@
 
 Жижиглэн худалдаа: бараа, нөөц, касс, үнэ, урамшуулал, анализ
 
-erxes Retail, first built for gem.mn (beverages) and run by Өргил (a distributor with one big
-warehouse split into gates, store halls with tills, and delivery to shops), from the erxes Retail
-product strategy (Phase 1 MVP). Retail owns what they sell with, each module with its own tables and
+erxes Retail, first built for gem.mn (beverages) and run by Бүтэн Оргил (Buten Orgil, a
+distributor with one big warehouse split into gates, store halls with tills, and delivery to
+shops), from the erxes Retail product strategy (Phase 1 MVP). Retail owns what they sell with, each module with its own tables and
 logic, as sales and core have theirs; branches stay core's units.
 
 - Places (`api/src/modules/places`): a warehouse, a store or a gate, each a core branch with a row
