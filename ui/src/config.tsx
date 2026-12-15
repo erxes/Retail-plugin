@@ -8,7 +8,6 @@ import {
   IconPackage,
   IconFileInvoice,
   IconMapPin,
-  IconTruck,
 } from '@tabler/icons-react';
 import type { IUIConfig } from 'erxes-ui';
 import { lazy } from 'react';
@@ -76,7 +75,6 @@ export const CONFIG: IUIConfig = {
     { path: paths.settings, label: 'B2B settings', icon: IconSettings },
     { path: paths.loyaltySettings, label: 'Loyalty points', icon: IconStar },
     { path: paths.ebarimtSettings, label: 'eBarimt', icon: IconFileInvoice },
-    { path: paths.vehicles, label: 'Vehicles', icon: IconTruck },
   ],
   recordTypes: [
     ...contactRecordTypes,

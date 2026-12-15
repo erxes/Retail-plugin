@@ -1,6 +1,4 @@
 import { Button, Switch } from 'erxes-ui';
-import { Link, useLocation } from 'react-router-dom';
-import { paths } from '~/layout/paths.ts';
 import type { ReactNode } from 'react';
 import { type Control, Controller, type FieldValues, type Path } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -76,32 +74,5 @@ export const SaveBar = ({
         {t('save', 'Save')}
       </Button>
     </div>
-  );
-};
-
-export const SettingsNav = () => {
-  const { t } = useTranslation('retail');
-  const { pathname } = useLocation();
-
-  const pages = [
-    { to: paths.settings, label: t('b2b-settings', 'B2B settings') },
-    { to: paths.loyaltySettings, label: t('loyalty-points', 'Loyalty points') },
-    { to: paths.ebarimtSettings, label: t('ebarimt', 'eBarimt') },
-    { to: paths.vehicles, label: t('vehicles', 'Vehicles') },
-  ];
-
-  return (
-    <nav className="flex gap-1">
-      {pages.map((page) => (
-        <Link
-          key={page.to}
-          to={page.to}
-          aria-current={pathname === page.to ? 'page' : undefined}
-          className="rounded px-2 py-1 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground"
-        >
-          {page.label}
-        </Link>
-      ))}
-    </nav>
   );
 };

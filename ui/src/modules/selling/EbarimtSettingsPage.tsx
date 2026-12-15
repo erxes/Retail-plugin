@@ -12,7 +12,7 @@ import {
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
-import { SaveBar, SettingSwitch, SettingsCard, SettingsNav } from '~/components/settings.tsx';
+import { SaveBar, SettingSwitch, SettingsCard } from '~/components/settings.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { orpc, PLUGIN } from '~/orpc.ts';
 
@@ -78,9 +78,6 @@ export const EbarimtSettingsPage = () => {
         <PageHeader.Start>
           <AppBreadcrumb items={[{ label: t('ebarimt', 'eBarimt'), icon: IconFileInvoice }]} />
         </PageHeader.Start>
-        <PageHeader.End>
-          <SettingsNav />
-        </PageHeader.End>
       </PageHeader>
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">

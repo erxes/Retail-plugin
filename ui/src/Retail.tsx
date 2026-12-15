@@ -55,6 +55,7 @@ import { VEHICLE_TYPE } from '@/trips/useVehicles.ts';
 import { STORE_VISIT_TYPE } from '@/visits/useVisits.tsx';
 import { VisitsPage } from '@/visits/VisitsPage.tsx';
 import { paths } from '~/layout/paths.ts';
+import { SettingsLayout } from '~/layout/SettingsLayout.tsx';
 import { RetailSidebar } from '~/layout/RetailSidebar.tsx';
 import { PLUGIN } from '~/orpc.ts';
 
@@ -85,14 +86,32 @@ const RECORD_ROUTES = [
   { path: 'stock/document/:id', contentType: STOCK_DOCUMENT_TYPE, listPath: paths.documents },
   { path: 'stock/place/:id', contentType: PLACE_TYPE, listPath: paths.places },
   { path: 'stock/trip/:id', contentType: TRIP_TYPE, listPath: paths.trips },
-  { path: 'settings/vehicle/:id', contentType: VEHICLE_TYPE, listPath: paths.vehicles },
+  { path: 'stock/vehicle/:id', contentType: VEHICLE_TYPE, listPath: paths.vehicles },
   { path: 'field/rep/:id', contentType: REP_TYPE, listPath: paths.reps },
   { path: 'field/visit/:id', contentType: STORE_VISIT_TYPE, listPath: paths.visits },
   { path: 'b2b/store/:id', contentType: B2B_STORE_TYPE, listPath: paths.b2bStores },
   { path: 'b2b/zone/:id', contentType: ZONE_TYPE, listPath: paths.zones },
 ];
 
-export const Retail = () => {
+export const Retail = () => (
+  <Routes>
+    <Route path="settings/*" element={<RetailSettings />} />
+    <Route path="*" element={<RetailPages />} />
+  </Routes>
+);
+
+const RetailSettings = () => (
+  <SettingsLayout>
+    <Routes>
+      <Route path="b2b" element={<SettingsPage />} />
+      <Route path="loyalty" element={<LoyaltySettingsPage />} />
+      <Route path="ebarimt" element={<EbarimtSettingsPage />} />
+      <Route path="*" element={<Navigate to={paths.settings} replace />} />
+    </Routes>
+  </SettingsLayout>
+);
+
+const RetailPages = () => {
   const { t } = useTranslation('retail');
 
   return (
@@ -134,6 +153,7 @@ export const Retail = () => {
         <Route path="stock/places/:branchId/products" element={<PlacementPage />} />
         <Route path="stock/transfers" element={<TransfersPage />} />
         <Route path="stock/trips" element={<TripsPage />} />
+        <Route path="stock/vehicles" element={<VehiclesPage />} />
         <Route path="stock/documents" element={<StockDocumentsPage />} />
         <Route path="stock/lots" element={<LotsPage />} />
         <Route path="stock/reservations" element={<ReservationsPage />} />
@@ -152,10 +172,6 @@ export const Retail = () => {
         />
         <Route path="credit/accounts" element={<AccountsPage />} />
         <Route path="credit/moves" element={<MovesPage />} />
-        <Route path="settings/b2b" element={<SettingsPage />} />
-        <Route path="settings/loyalty" element={<LoyaltySettingsPage />} />
-        <Route path="settings/ebarimt" element={<EbarimtSettingsPage />} />
-        <Route path="settings/vehicles" element={<VehiclesPage />} />
         {RECORD_ROUTES.map(({ path, contentType, listPath }) => (
           <Route
             key={path}

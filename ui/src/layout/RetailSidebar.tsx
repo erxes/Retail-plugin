@@ -186,6 +186,7 @@ const useModules = () => {
         },
         { to: paths.transfers, label: t('transfers', 'Transfers') },
         { to: paths.trips, label: t('trips', 'Delivery trips') },
+        { to: paths.vehicles, label: t('vehicles', 'Vehicles') },
         { to: paths.places, label: t('places', 'Warehouses and stores') },
       ],
     },

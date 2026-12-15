@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
 import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
-import { SaveBar, SettingsCard, SettingsNav } from '~/components/settings.tsx';
+import { SaveBar, SettingsCard } from '~/components/settings.tsx';
 import { CURRENCY } from '~/components/currency.ts';
 
 interface RateValues {
@@ -144,9 +144,6 @@ export const LoyaltySettingsPage = () => {
             items={[{ label: t('loyalty-points', 'Loyalty points'), icon: IconStar }]}
           />
         </PageHeader.Start>
-        <PageHeader.End>
-          <SettingsNav />
-        </PageHeader.End>
       </PageHeader>
       <ScrollArea className="min-h-0 flex-1">
         {rules.isError && (

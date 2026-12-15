@@ -37,7 +37,6 @@ import {
   useEditAction,
 } from '~/components/columns.tsx';
 import { CursorTable } from '~/components/CursorTable.tsx';
-import { SettingsNav } from '~/components/settings.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { type Vehicle, VEHICLE_TYPE, useVehicles } from './useVehicles.ts';
 
@@ -142,10 +141,7 @@ export const VehiclesPage = () => {
         <PageHeader.Start>
           <AppBreadcrumb items={[{ label: t('vehicles', 'Vehicles'), icon: IconTruck }]} />
         </PageHeader.Start>
-        <PageHeader.End>
-          <SettingsNav />
-          {add}
-        </PageHeader.End>
+        <PageHeader.End>{add}</PageHeader.End>
       </PageHeader>
       <ViewBar allLabel={t('all-vehicles', 'All vehicles')}>
         <ListFilter

@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import type { Client } from '@retail/api';
 import { PERMISSIONS } from '@retail/api/permissions';
-import { SaveBar, SettingSwitch, SettingsCard, SettingsNav } from '~/components/settings.tsx';
+import { SaveBar, SettingSwitch, SettingsCard } from '~/components/settings.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
 import { useB2bRefresh } from './useB2bSteps.ts';
@@ -112,9 +112,6 @@ export const SettingsPage = () => {
             items={[{ label: t('b2b-settings', 'B2B settings'), icon: IconSettings }]}
           />
         </PageHeader.Start>
-        <PageHeader.End>
-          <SettingsNav />
-        </PageHeader.End>
       </PageHeader>
       <ScrollArea className="min-h-0 flex-1">
         {settings.isError && (
