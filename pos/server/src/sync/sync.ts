@@ -9,6 +9,7 @@ import { covers, orders, poses } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
 import { tillProcedure } from '#/orders/orders.ts';
 import { OrderRow } from '#/orders/shapes.ts';
+import { refreshStock } from '#/remainders/remainders.ts';
 import { pushOutbox } from './push.ts';
 
 const PUSH_EVERY = 30_000;
@@ -17,6 +18,9 @@ const PUSH_EVERY = 30_000;
 const CHECK_EVERY = 30_000;
 
 const PULL_EVERY = 60 * 60_000;
+
+/** How often each POS's stock is fetched again from retail. */
+const STOCK_EVERY = 60_000;
 
 const SyncStatus = z.object({
   pending: z.int().min(0),
@@ -186,7 +190,8 @@ const every = (ms: number, job: string, run: () => Promise<unknown>) => {
 };
 
 /**
- * Pushes the outbox every 30 s, and pulls each POS's config whose revision in erxes moved. Every
+ * Pushes the outbox every 30 s, pulls each POS's config whose revision in erxes moved, and fetches
+ * the stock every minute. Every
  * hour it pulls each config anyway, for what erxes counts no revision for (core's categories,
  * rates and gateways), opens the cash-ups erxes sent back, and sends again the ones it refused.
  * stop() ends them.
@@ -195,6 +200,7 @@ export const startSync = () => {
   const timers = [
     every(PUSH_EVERY, 'push', () => pushOutbox()),
     every(CHECK_EVERY, 'config', pullChanged),
+    every(STOCK_EVERY, 'stock', () => refreshStock()),
     every(PULL_EVERY, 'pull', async () => {
       const all = await db.select({ id: poses.id, token: poses.token }).from(poses);
 

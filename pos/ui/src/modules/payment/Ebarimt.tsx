@@ -85,7 +85,6 @@ export const Ebarimt = ({
   onOpenChange: (open: boolean) => void;
 }) => {
   const { order, paidUp } = useActiveOrder();
-  const { config } = useConfig();
   const { companyCode, consumerNo } = useBuyerCodes();
   const [billType, setBillType] = useState<NonNullable<Bill>>(companyCode ? 'company' : 'person');
   const check = useCompanyCheck(companyCode ?? null);
@@ -122,13 +121,7 @@ export const Ebarimt = ({
           <Dialog.Title>Төлбөрийн баримт авах</Dialog.Title>
           <Dialog.Description>Баримтын төрлөө сонгоно уу</Dialog.Description>
         </Dialog.Header>
-        <BillType
-          billType={billType}
-          onBillType={setBillType}
-          check={check}
-          onInner={config.pos.issueEbarimt ? undefined : () => print('person')}
-          innerLoading={settle.isPending}
-        />
+        <BillType billType={billType} onBillType={setBillType} check={check} />
         <Dialog.Footer>
           <Button
             size="lg"

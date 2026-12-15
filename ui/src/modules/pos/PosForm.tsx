@@ -56,11 +56,12 @@ const Staff = ({ control, locked }: { control: Control<PosValues>; locked: boole
       render={({ field }) => (
         <div className="flex flex-col gap-2">
           <Label>{label}</Label>
-          <SelectMember.FormItem
+          <SelectMember
             members={memberQueries}
             mode="multiple"
             disabled={locked}
             value={field.value}
+            placeholder={label}
             onValueChange={(next) => field.onChange(Array.isArray(next) ? next : [])}
           />
         </div>
@@ -109,9 +110,12 @@ const General = ({ control, locked }: { control: Control<PosValues>; locked: boo
             size="sm"
             disabled={locked}
             value={field.value}
-            onValueChange={(next) =>
-              field.onChange(ORDER_TYPES.filter((type) => next.includes(type)))
-            }
+            onValueChange={(next) => {
+              const picked = ORDER_TYPES.filter((type) => next.includes(type));
+
+              // A till sells at least one way.
+              if (picked.length > 0) field.onChange(picked);
+            }}
           >
             {ORDER_TYPES.map((type) => (
               <ToggleGroup.Item key={type} value={type}>
@@ -247,7 +251,6 @@ export const PosForm = ({ pos }: { pos: Pos }) => {
       id: pos.id,
       ebarimtId: ebarimtId === DEFAULT_EBARIMT ? null : ebarimtId,
       orderPassword: orderPassword || null,
-      paymentTypes: values.paymentTypes.filter((type) => type.type.trim() && type.title.trim()),
     }),
   );
 

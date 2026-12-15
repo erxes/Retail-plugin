@@ -1,7 +1,7 @@
 import { ORPCError } from '@orpc/server';
 import { and, eq } from 'drizzle-orm';
 import type { z } from 'zod';
-import { takeSold } from '#/remainders/remainders.ts';
+import { putBack, takeSold } from '#/remainders/remainders.ts';
 import { issuesReceipts, queueReceipt, queueReturns, sendWaiting } from '#/ebarimt/issue.ts';
 import { cancelWaitingInvoices } from '#/invoices/invoices.ts';
 import { db } from '#/db/client.ts';
@@ -204,6 +204,7 @@ const returnSale = (till: Till, input: z.infer<typeof ReturnInput>) =>
 
     await db.transaction(async (tx) => {
       await queueReturns(tx, till, order.id);
+      await putBack(tx, till.posId, order.items);
       await tx
         .update(orders)
         .set({

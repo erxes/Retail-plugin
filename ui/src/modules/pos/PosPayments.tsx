@@ -7,39 +7,47 @@ import { SettingSwitch, SettingsCard } from '~/components/settings.tsx';
 import { orpc } from '~/orpc.ts';
 import { DEFAULT_EBARIMT, type PosValues } from './usePos.ts';
 
-/** The ways the till takes money besides cash: a code the till keeps, and its name on the till. */
+/**
+ * The kinds of payment a till takes besides cash, by the code the till knows: a bank's terminal
+ * settles at the cash-up by its code, so those codes are the till's own.
+ */
+const PAYMENT_KINDS = [
+  { type: 'card', title: 'Карт' },
+  { type: 'golomtCard', title: 'Голомт терминал' },
+  { type: 'khaanCard', title: 'Хаан терминал' },
+  { type: 'TDBCard', title: 'ХХБ терминал' },
+  { type: 'capitron', title: 'Capitron терминал' },
+  { type: 'transfer', title: 'Дансаар шилжүүлэг' },
+  { type: 'storepay', title: 'Storepay' },
+  { type: 'lendmn', title: 'LendMN' },
+  { type: 'pocket', title: 'Pocket' },
+] as const;
+
+/** The ways the till takes money besides cash: each kind once, under the name the till shows. */
 const PaymentTypes = ({ control, locked }: { control: Control<PosValues>; locked: boolean }) => {
   const { t } = useTranslation('retail');
   const { fields, append, remove } = useFieldArray({ control, name: 'paymentTypes' });
+  const taken = new Set(fields.map((field) => field.type));
+  const left = PAYMENT_KINDS.filter((kind) => !taken.has(kind.type));
 
   return (
     <div className="flex flex-col gap-2">
       <Label>{t('payment-types', 'Payment types besides cash')}</Label>
       {fields.map((field, index) => (
         <div key={field.id} className="flex items-center gap-2">
+          <span className="w-40 shrink-0 truncate text-sm text-muted-foreground">
+            {PAYMENT_KINDS.find((kind) => kind.type === field.type)?.title ?? field.type}
+          </span>
           <Controller
             control={control}
             name={`paymentTypes.${index}.title`}
+            rules={{ validate: (value) => value.trim() !== '' }}
             render={({ field: title }) => (
               <Input
                 {...title}
                 disabled={locked}
                 aria-label={t('payment-title', 'Name on the till')}
-                placeholder={t('payment-title-placeholder', 'Card, QPay, transfer…')}
                 className="min-w-0 flex-1"
-              />
-            )}
-          />
-          <Controller
-            control={control}
-            name={`paymentTypes.${index}.type`}
-            render={({ field: type }) => (
-              <Input
-                {...type}
-                disabled={locked}
-                aria-label={t('payment-code', 'Code')}
-                placeholder="card"
-                className="w-32"
               />
             )}
           />
@@ -55,16 +63,31 @@ const PaymentTypes = ({ control, locked }: { control: Control<PosValues>; locked
           </Button>
         </div>
       ))}
-      <Button
-        type="button"
-        variant="secondary"
-        className="self-start"
-        disabled={locked}
-        onClick={() => append({ type: '', title: '' })}
-      >
-        <IconPlus />
-        {t('add-payment-type', 'Add a payment type')}
-      </Button>
+      {left.length > 0 && !locked && (
+        <Select<string>
+          value=""
+          onValueChange={(type) => {
+            const kind = left.find((one) => one.type === type);
+
+            if (kind) append({ type: kind.type, title: kind.title });
+          }}
+        >
+          <Select.Trigger
+            aria-label={t('add-payment-type', 'Add a payment type')}
+            className="w-auto self-start"
+          >
+            <IconPlus />
+            <Select.Value placeholder={t('add-payment-type', 'Add a payment type')} />
+          </Select.Trigger>
+          <Select.Content>
+            {left.map((kind) => (
+              <Select.Item key={kind.type} value={kind.type}>
+                {kind.title}
+              </Select.Item>
+            ))}
+          </Select.Content>
+        </Select>
+      )}
     </div>
   );
 };

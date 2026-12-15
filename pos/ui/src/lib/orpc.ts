@@ -27,7 +27,11 @@ export const orpc = createTanstackQueryUtils(hub);
  */
 export const refreshOrders = (queryClient: QueryClient) =>
   Promise.all(
-    [orpc.orders.detail.key(), orpc.orders.list.key(), orpc.orders.withItems.key()].map(
-      (queryKey) => queryClient.invalidateQueries({ queryKey }),
-    ),
+    [
+      orpc.orders.detail.key(),
+      orpc.orders.list.key(),
+      orpc.orders.withItems.key(),
+      // A paid order takes its goods off the stock the hub keeps.
+      orpc.remainders.list.key(),
+    ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
   );

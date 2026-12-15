@@ -50,7 +50,7 @@ export const ChooseConfig = () => {
   return (
     <div className="grid gap-2">
       <Label htmlFor={id} variant="plain">
-        Point of sale
+        Касс
       </Label>
       {configs.length === 1 && posId ? (
         <div

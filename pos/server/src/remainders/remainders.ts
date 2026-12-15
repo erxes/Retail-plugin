@@ -1,9 +1,11 @@
 import { ORPCError } from '@orpc/server';
 import { PosRemainders, type ClientConfig } from '@retail/api/pos-client';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { callRetail } from '#/configs/cloud.ts';
+import { storedPos } from '#/configs/stored.ts';
 import { db, type Tx } from '#/db/client.ts';
-import { remainders } from '#/db/schema.ts';
+import { orderItems, orders, poses, remainders } from '#/db/schema.ts';
+import { logger } from '#/logger.ts';
 import { categoryChain, productsById } from '#/orders/catalog.ts';
 import type { Till } from '#/orders/save.ts';
 
@@ -19,8 +21,37 @@ export const stockOf = async (posId: string) =>
     ]),
   );
 
-/** Fetches every product's free stock at the store again, replacing what the hub kept. */
-export const refetchRemainders = async (till: Till) => {
+/**
+ * What the POS sold that retail doesn't have yet, by product: paid orders still waiting to be
+ * pushed, which retail's stock doesn't count.
+ */
+const unpushedSales = async (posId: string) =>
+  new Map(
+    (
+      await db
+        .select({
+          productId: orderItems.productId,
+          quantity: sql<number>`sum(${orderItems.quantity})`.mapWith(Number),
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orders.id, orderItems.orderId))
+        .where(
+          and(
+            eq(orders.posId, posId),
+            isNotNull(orders.paidAt),
+            ne(orders.syncState, 'synced'),
+            ne(orders.status, 'return'),
+          ),
+        )
+        .groupBy(orderItems.productId)
+    ).map((row) => [row.productId, row.quantity]),
+  );
+
+/**
+ * Fetches every product's free stock where the till sells it again, replacing what the hub kept,
+ * less what it sold that retail doesn't have yet.
+ */
+export const refetchRemainders = async (till: Pick<Till, 'posId' | 'token' | 'config'>) => {
   const ids = till.config.products.map(({ id }) => id);
 
   const batches = Array.from({ length: Math.ceil(ids.length / BATCH) }, (_, index) =>
@@ -36,6 +67,7 @@ export const refetchRemainders = async (till: Till) => {
   ).flatMap((answer) => answer.remainders);
 
   const now = new Date();
+  const unpushed = await unpushedSales(till.posId);
 
   await db.transaction(async (tx) => {
     await tx.delete(remainders).where(eq(remainders.posId, till.posId));
@@ -45,7 +77,7 @@ export const refetchRemainders = async (till: Till) => {
         fetched.map((row) => ({
           posId: till.posId,
           productId: row.productId,
-          remainder: row.remainder,
+          remainder: row.remainder - (unpushed.get(row.productId) ?? 0),
           fetchedAt: now,
         })),
       );
@@ -55,21 +87,56 @@ export const refetchRemainders = async (till: Till) => {
   return { count: fetched.length, fetchedAt: now };
 };
 
-/** Takes a paid order's sold lines off the kept stock, until it is fetched again. */
-export const takeSold = async (
+/**
+ * Fetches the stock again for each POS that shows or checks it, the one asked or every one: retail
+ * keeps the stock, and the till's sales and other places' moves change it.
+ */
+export const refreshStock = async (posId?: string) => {
+  const all = await db
+    .select({ id: poses.id })
+    .from(poses)
+    .where(posId ? eq(poses.id, posId) : undefined);
+
+  await Promise.all(
+    all.map(async ({ id }) => {
+      const { token, config } = await storedPos(id);
+
+      if (config.pos.showRemainder || config.pos.checkRemainder)
+        await refetchRemainders({ posId: id, token, config });
+    }),
+  );
+};
+
+/** `refreshStock` for one POS, its failure only logged: offline, the till sells on what it has. */
+export const refreshStockQuietly = (posId: string) =>
+  refreshStock(posId).catch((error: unknown) => {
+    logger.warn({ err: error, posId }, 'the stock waits for the next round');
+  });
+
+/** Moves the kept stock by each line's quantity, `sign` -1 to take it off, until it is fetched again. */
+const moveKept = async (
   tx: Tx,
   posId: string,
   lines: { productId: string; quantity: number }[],
+  sign: 1 | -1,
 ) => {
   await Promise.all(
     lines.map((line) =>
       tx
         .update(remainders)
-        .set({ remainder: sql`${remainders.remainder} - ${line.quantity}` })
+        .set({ remainder: sql`${remainders.remainder} + ${sign * line.quantity}` })
         .where(and(eq(remainders.posId, posId), eq(remainders.productId, line.productId))),
     ),
   );
 };
+
+/** Takes a paid order's sold lines off the kept stock. */
+export const takeSold = (tx: Tx, posId: string, lines: { productId: string; quantity: number }[]) =>
+  moveKept(tx, posId, lines, -1);
+
+/** Puts a returned order's lines back on the kept stock. */
+export const putBack = (tx: Tx, posId: string, lines: { productId: string; quantity: number }[]) =>
+  moveKept(tx, posId, lines, 1);
 
 /**
  * Refuses a line that would sell more than the kept stock, when the POS checks it and the

@@ -5,8 +5,8 @@ import { LoginContainer } from './login';
 
 export const LoginPage = () => (
   <AuthShell
-    title="Welcome"
-    description="Please sign in to your account to continue"
+    title="Тавтай морил"
+    description="Үргэлжлүүлэхийн тулд нэвтэрнэ үү"
     action={<ClearSessionButton />}
   >
     <ChooseConfig />

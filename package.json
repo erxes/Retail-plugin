@@ -24,6 +24,7 @@
   "devDependencies": {
     "@erxes/lint": "0.1.4",
     "@types/node": "^26.6.6",
+    "happy-dom": "21.0.4",
     "knip": "^6.45.1",
     "react-doctor": "0.9.23",
     "tsrs": "0.25.0-ts7.1.0-beta",

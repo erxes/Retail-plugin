@@ -1,5 +1,5 @@
-import { IconBuilding, IconReceipt, IconUser } from '@tabler/icons-react';
-import { Button, ChoiceboxGroup, Kbd, Spinner } from 'erxes-ui';
+import { IconBuilding, IconUser } from '@tabler/icons-react';
+import { ChoiceboxGroup, Kbd } from 'erxes-ui';
 import { useHotkey } from '@/hooks/useHotkey';
 import type { BillType as Bill } from '@/lib/types';
 import { CheckRegister, type CompanyCheck } from './CheckRegister';
@@ -17,14 +17,10 @@ export const BillType = ({
   billType,
   onBillType,
   check,
-  onInner,
-  innerLoading,
 }: {
   billType: NonNullable<Bill>;
   onBillType: (type: NonNullable<Bill>) => void;
   check: CompanyCheck;
-  onInner?: () => void;
-  innerLoading: boolean;
 }) => {
   useHotkey('F10', () => onBillType('company'));
 
@@ -47,18 +43,6 @@ export const BillType = ({
         ))}
       </ChoiceboxGroup>
       {billType === 'company' && <CheckRegister check={check} />}
-      {onInner && (
-        <Button
-          variant="outline"
-          size="lg"
-          className="h-10 w-full"
-          disabled={innerLoading}
-          onClick={onInner}
-        >
-          {innerLoading ? <Spinner size="sm" /> : <IconReceipt />}
-          Түр баримт хэвлэх
-        </Button>
-      )}
     </div>
   );
 };

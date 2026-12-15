@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { db } from '#/db/client.ts';
 import { poses } from '#/db/schema.ts';
 import { base } from '#/orpc.ts';
+import { refreshStockQuietly } from '#/remainders/remainders.ts';
 import { savePos, storedPos } from './stored.ts';
 
 const PosId = z.object({ posId: z.string().min(1) });
@@ -35,6 +36,8 @@ const fetch = base
   .output(PosRow.omit({ pulledAt: true }))
   .handler(async ({ input }) => {
     const pulled = await savePos(input.token);
+
+    await refreshStockQuietly(pulled.pos.id);
 
     return { id: pulled.pos.id, name: pulled.pos.name };
   });
