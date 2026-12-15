@@ -112,6 +112,25 @@ describe('remainders', () => {
     await expect(sell(api, 1)).resolves.toMatchObject({ totalAmount: 850_000 });
   });
 
+  it('holds an open order’s goods against other orders, not against itself', async () => {
+    const api = await till({ checkRemainder: true });
+
+    stock.set('p1', 3);
+    await api.remainders.refetch();
+
+    const held = await sell(api, 3);
+
+    expect(await api.remainders.list({})).toMatchObject([{ productId: 'p1', remainder: 0 }]);
+    expect(await api.remainders.list({ orderId: held.id })).toMatchObject([
+      { productId: 'p1', remainder: 3 },
+    ]);
+    await expect(sell(api, 1)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(
+      api.orders.save({ id: held.id, type: 'take', items: [{ productId: 'p1', quantity: 2 }] }),
+    ).resolves.toMatchObject({ totalAmount: 1_700_000 });
+    await expect(sell(api, 1)).resolves.toMatchObject({ totalAmount: 850_000 });
+  });
+
   it('doesn’t check a category the POS excludes, nor a POS that doesn’t check', async () => {
     stock.set('p1', 0);
 

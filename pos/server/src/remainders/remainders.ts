@@ -1,6 +1,6 @@
 import { ORPCError } from '@orpc/server';
 import { PosRemainders, type ClientConfig } from '@retail/api/pos-client';
-import { and, eq, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { callRetail } from '#/configs/cloud.ts';
 import { storedPos } from '#/configs/stored.ts';
 import { db, type Tx } from '#/db/client.ts';
@@ -12,14 +12,47 @@ import type { Till } from '#/orders/save.ts';
 /** Retail answers at most this many products at a time. */
 const BATCH = 500;
 
-/** The POS's stock as the hub keeps it, by product id. */
-export const stockOf = async (posId: string) =>
+/**
+ * What the POS's open orders hold, by product: saved and not paid yet, so another sale can't take
+ * it; the order being changed (`exceptOrderId`) holds nothing against itself.
+ */
+const heldByOpenOrders = async (posId: string, exceptOrderId?: string) =>
   new Map(
-    (await db.select().from(remainders).where(eq(remainders.posId, posId))).map((row) => [
+    (
+      await db
+        .select({
+          productId: orderItems.productId,
+          quantity: sql<number>`sum(${orderItems.quantity})`.mapWith(Number),
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orders.id, orderItems.orderId))
+        .where(
+          and(
+            eq(orders.posId, posId),
+            isNull(orders.paidAt),
+            ne(orders.status, 'return'),
+            exceptOrderId ? ne(orders.id, exceptOrderId) : undefined,
+          ),
+        )
+        .groupBy(orderItems.productId)
+    ).map((row) => [row.productId, row.quantity]),
+  );
+
+/**
+ * The POS's free stock, by product id: what the hub keeps less what its open orders hold, the
+ * order being changed (`exceptOrderId`) left out.
+ */
+export const stockOf = async (posId: string, exceptOrderId?: string) => {
+  const held = await heldByOpenOrders(posId, exceptOrderId);
+  const kept = await db.select().from(remainders).where(eq(remainders.posId, posId));
+
+  return new Map(
+    kept.map((row) => [
       row.productId,
-      row,
+      { ...row, remainder: row.remainder - (held.get(row.productId) ?? 0) },
     ]),
   );
+};
 
 /**
  * What the POS sold that retail doesn't have yet, by product: paid orders still waiting to be

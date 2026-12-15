@@ -6,11 +6,14 @@ import { refetchRemainders, stockOf } from './remainders.ts';
 
 const RemainderRow = createSelectSchema(remainders).omit({ posId: true });
 
-/** The POS's stock as the hub keeps it. */
+/** The POS's free stock: what the hub keeps less what open orders hold, but the one open here. */
 const list = tillProcedure
+  .input(z.object({ orderId: z.string().min(1).optional() }).optional())
   .output(z.array(RemainderRow))
-  .handler(async ({ context: { till } }) =>
-    [...(await stockOf(till.posId)).values()].map(({ posId: _posId, ...row }) => row),
+  .handler(async ({ input, context: { till } }) =>
+    [...(await stockOf(till.posId, input?.orderId)).values()].map(
+      ({ posId: _posId, ...row }) => row,
+    ),
   );
 
 /** Fetches the store's stock from retail again. */

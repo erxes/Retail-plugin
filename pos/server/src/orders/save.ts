@@ -120,7 +120,7 @@ const keptPayments = (before: OrderDetail, total: number) =>
 
 /** The order again from the till's cart. */
 export const editOrder = async (till: Till, id: string, input: OrderInput) => {
-  checkStock(till.config, await stockOf(till.posId), input.items);
+  checkStock(till.config, await stockOf(till.posId, id), input.items);
 
   const { lines, total } = priced(till, input);
 
