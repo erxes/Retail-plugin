@@ -56,7 +56,6 @@ export const paths = {
   voucher: (id: string) => `/retail/loyalty/voucher/${encodeURIComponent(id)}`,
   loyaltySettings: '/retail/settings/loyalty',
   ebarimtSettings: '/retail/settings/ebarimt',
-  posSettings: '/retail/settings/pos',
   creditAccounts: '/retail/credit/accounts',
   creditAccount: (id: string) => `/retail/credit/account/${encodeURIComponent(id)}`,
   creditMoves: '/retail/credit/moves',

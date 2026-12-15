@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { db, type Tx } from '#/db/client.ts';
 import { posTokens } from '#/db/schema.ts';
 
-// A store's POS hub signs its requests with its POS's token; only the token's hash is kept, so a
+// A place's POS hub signs its requests with its POS's token; only the token's hash is kept, so a
 // leaked database opens no till. A cashier signs in at the till with a till password, whose scrypt
 // hash goes to the till with its config, so the till checks a sign-in itself, offline too.
 

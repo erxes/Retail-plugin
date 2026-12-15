@@ -37,6 +37,7 @@ import { PERMISSIONS } from '@retail/api/permissions';
 import { BranchCell, head, moreColumn, RowMenu, sticky, TextCell } from '~/components/columns.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { paths } from '~/layout/paths.ts';
+import { usePosList } from '@/pos/usePos.ts';
 import { gatesOf, KIND_INFO, type Place, PLACE_TYPE, usePlaces } from './usePlaces.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
@@ -110,6 +111,20 @@ const PlaceMenu = ({ row }: { row: Row }) => {
   );
 };
 
+/** Whether the place has its POS, and its hub is set up. */
+const TillsCell = ({ branchId }: { branchId: string }) => {
+  const { t } = useTranslation('retail');
+  const pos = usePosList().data?.items.find((one) => one.branchId === branchId);
+
+  if (!pos) return <TextCell>{''}</TextCell>;
+
+  return (
+    <TextCell muted={!pos.hasToken}>
+      {pos.hasToken ? t('yes', 'Yes') : t('hub-not-set-up', 'Not set up')}
+    </TextCell>
+  );
+};
+
 const YesCell = ({ value }: { value: boolean }) => {
   const { t } = useTranslation('retail');
 
@@ -173,7 +188,7 @@ const columnsOf = (t: Translate, open: (row: Row) => void): RecordTableColumnDef
     id: 'pos',
     header: head(IconCashRegister, t('tills', 'Tills')),
     size: 90,
-    cell: ({ row }) => <YesCell value={row.original.posEnabled} />,
+    cell: ({ row }) => <TillsCell branchId={row.original.branchId} />,
   },
   {
     id: 'portal',

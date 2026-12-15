@@ -62,7 +62,7 @@ const revisionOf = async (tx: Tx, posId: string) => {
 export const configRevision = ({ orgId, posId }: PosRef) =>
   withOrg(orgId, async (tx) => ({ revision: await revisionOf(tx, posId) }));
 
-/** The store's products with their shelf prices and the open price lists' tiers for it. */
+/** The products with their shelf prices and the open price lists' tiers for the place. */
 const productsOf = async (tx: Tx, branchId: string): Promise<z.input<typeof TillProduct>[]> => {
   const now = new Date();
 
@@ -210,7 +210,7 @@ const tillPos = (settings: Settings, revision: number) => ({
   updatedAt: settings.updatedAt,
 });
 
-/** Everything the till sells by: the POS, the store's products and prices, its users and taxes. */
+/** Everything the till sells by: the POS, the products and their prices, its users and taxes. */
 export const clientConfig = async ({
   orgId,
   posId,

@@ -5,16 +5,17 @@ import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { core } from '#/core.ts';
 import { type Tx, withOrg } from '#/db/client.ts';
-import { AIMAGS, PLACE_KINDS, places } from '#/db/schema.ts';
+import { AIMAGS, PLACE_KINDS, places, pos } from '#/db/schema.ts';
 import { callsCore, reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
-const { orgId: _orgId, ...columns } = getTableColumns(places);
+// Retired: whether a place has tills is whether it has a POS (`modules/pos`).
+const { orgId: _orgId, posEnabled: _posEnabled, ...columns } = getTableColumns(places);
 
-type PlaceRow = Omit<typeof places.$inferSelect, 'orgId'>;
+type PlaceRow = Omit<typeof places.$inferSelect, 'orgId' | 'posEnabled'>;
 
 const Place = createSelectSchema(places)
-  .omit({ orgId: true })
+  .omit({ orgId: true, posEnabled: true })
   .extend({ name: z.string(), code: z.string().nullable() });
 
 const PlaceWithGates = Place.extend({ gates: z.array(Place) });
@@ -126,7 +127,8 @@ const OpenInput = z
     aimag: z.enum(AIMAGS),
     address: Address.optional(),
     gates: z.array(GateInput).max(50).default([]),
-    posEnabled: z.boolean().default(false),
+    /** Opened with tills: its POS is made with it, named after it. */
+    withPos: z.boolean().default(false),
     portalEnabled: z.boolean().default(false),
     sourceBranchId: Id.nullish().transform((id) => id ?? null),
   })
@@ -137,43 +139,51 @@ const OpenInput = z
 
 const open = callsCore(PERMISSIONS.placeManage)
   .route({
-    summary: 'Open a warehouse or store where it stands: its branch and gates made in core',
+    summary:
+      'Open a warehouse or store where it stands: its branch and gates made in core, its POS with it',
   })
   .input(OpenInput)
   .output(PlaceWithGates)
-  .handler(async ({ input: { gates, name, code, ...input }, context: { member, inOrg } }) => {
-    const source = input.sourceBranchId;
+  .handler(
+    async ({ input: { gates, name, code, withPos, ...input }, context: { member, inOrg } }) => {
+      const source = input.sourceBranchId;
 
-    if (source) await inOrg((tx) => placeOf(tx, source));
+      if (source) await inOrg((tx) => placeOf(tx, source));
 
-    const { id: branchId } = await newBranch(member.orgId, { name, code });
+      const { id: branchId } = await newBranch(member.orgId, { name, code });
 
-    const made = await Promise.all(gates.map((gate) => newBranch(member.orgId, gate, branchId)));
+      const made = await Promise.all(gates.map((gate) => newBranch(member.orgId, gate, branchId)));
 
-    await inOrg(async (tx) => {
-      await tx.insert(places).values({
-        orgId: member.orgId,
-        branchId,
-        ...input,
-        createdBy: member.userId,
+      await inOrg(async (tx) => {
+        await tx.insert(places).values({
+          orgId: member.orgId,
+          branchId,
+          ...input,
+          createdBy: member.userId,
+        });
+
+        if (made.length > 0)
+          await tx.insert(places).values(
+            made.map((unit, position) => ({
+              orgId: member.orgId,
+              branchId: unit.id,
+              kind: 'gate' as const,
+              parentBranchId: branchId,
+              keeperId: gates[position]?.keeperId ?? null,
+              position,
+              createdBy: member.userId,
+            })),
+          );
+
+        if (withPos)
+          await tx
+            .insert(pos)
+            .values({ orgId: member.orgId, name, branchId, createdBy: member.userId });
       });
 
-      if (made.length > 0)
-        await tx.insert(places).values(
-          made.map((unit, position) => ({
-            orgId: member.orgId,
-            branchId: unit.id,
-            kind: 'gate' as const,
-            parentBranchId: branchId,
-            keeperId: gates[position]?.keeperId ?? null,
-            position,
-            createdBy: member.userId,
-          })),
-        );
-    });
-
-    return placeWithGates(member.orgId, branchId);
-  });
+      return placeWithGates(member.orgId, branchId);
+    },
+  );
 
 const addGate = callsCore(PERMISSIONS.placeManage)
   .route({ summary: 'Add a gate to a warehouse: a branch under it in core' })
@@ -212,15 +222,13 @@ const addGate = callsCore(PERMISSIONS.placeManage)
 
 const update = callsCore(PERMISSIONS.placeManage)
   .route({
-    summary:
-      'Change a place’s keeper, order, location, tills, portal or source; what is left out stays',
+    summary: 'Change a place’s keeper, order, location, portal or source; what is left out stays',
   })
   .input(
     z.object({
       branchId: Id,
       keeperId: Id.nullable().optional(),
       position: z.number().int().min(0).max(10_000).optional(),
-      posEnabled: z.boolean().optional(),
       portalEnabled: z.boolean().optional(),
       sourceBranchId: Id.nullable().optional(),
       aimag: z.enum(AIMAGS).optional(),

@@ -9,7 +9,7 @@ import { PERMISSIONS } from '#/permissions.ts';
 import { posFor } from './pos.ts';
 import { hashPassword, issueToken } from './tokens.ts';
 
-// Who signs in at a till, and the token a store's hub sets up with. Setting a till password or
+// Who signs in at a till, and the token a place's hub sets up with. Setting a till password or
 // issuing a token hands a credential over, so those two are the web's own (`tillCredentials`) and
 // never offered to scripts or the assistant.
 

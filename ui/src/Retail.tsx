@@ -27,7 +27,6 @@ import { VouchersPage } from '@/loyalty/VouchersPage.tsx';
 import { PlacementPage } from '@/places/PlacementPage.tsx';
 import { PlacesPage } from '@/places/PlacesPage.tsx';
 import { CoversPage } from '@/pos/CoversPage.tsx';
-import { PosSettingsPage } from '@/pos/PosSettingsPage.tsx';
 import { PLACE_TYPE } from '@/places/usePlaces.ts';
 import { RepsPage } from '@/reps/RepsPage.tsx';
 import { REP_TYPE } from '@/reps/useReps.ts';
@@ -107,7 +106,6 @@ const RetailSettings = () => (
       <Route path="b2b" element={<SettingsPage />} />
       <Route path="loyalty" element={<LoyaltySettingsPage />} />
       <Route path="ebarimt" element={<EbarimtSettingsPage />} />
-      <Route path="pos" element={<PosSettingsPage />} />
       <Route path="*" element={<Navigate to={paths.settings} replace />} />
     </Routes>
   </SettingsLayout>

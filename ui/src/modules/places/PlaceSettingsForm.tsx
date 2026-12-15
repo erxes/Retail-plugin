@@ -30,7 +30,6 @@ export const PlaceSettingsForm = ({ place, before }: { place: Place; before?: Re
       ...(place.kind === 'gate'
         ? {}
         : {
-            posEnabled: values.posEnabled,
             portalEnabled: values.portalEnabled,
             sourceBranchId: values.sourceBranchId || null,
             address: values.address,

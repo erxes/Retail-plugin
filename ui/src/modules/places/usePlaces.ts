@@ -40,7 +40,12 @@ export const usePlacesRefresh = () => {
   const queryClient = useQueryClient();
 
   return () => {
-    for (const queryKey of [orpc.places.key(), orpc.productPlaces.key(), orpc.catalog.key()])
+    for (const queryKey of [
+      orpc.places.key(),
+      orpc.productPlaces.key(),
+      orpc.catalog.key(),
+      orpc.pos.key(),
+    ])
       void queryClient.invalidateQueries({ queryKey });
   };
 };

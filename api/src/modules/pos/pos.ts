@@ -9,8 +9,9 @@ import { placeOf } from '#/modules/places/places.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
-// A store's tills, as one POS: who works them, how they take money and what they check. The POS hub
-// in the store pulls these with its token (`client/`), and its till sells by them, offline too.
+// A warehouse's or store's tills, as one POS: who works them, how they take money and what they
+// check. The place's POS hub pulls these with its token (`client/`), and its till sells by them,
+// offline too.
 
 const { orgId: _orgId, ...columns } = getTableColumns(pos);
 
@@ -56,7 +57,7 @@ const PosFields = z
   .partial();
 
 const posErrors = {
-  POS_TAKEN: { status: 409, message: 'This store has a POS already' },
+  POS_TAKEN: { status: 409, message: 'This place has a POS already' },
 };
 
 export const notFound = () => new ORPCError('NOT_FOUND', { message: 'No such POS' });
@@ -75,15 +76,15 @@ export const posFor = async (tx: Tx, id: string) => {
   return { ...found, hasToken: token !== undefined };
 };
 
-const checkStore = async (tx: Tx, branchId: string) => {
-  if ((await placeOf(tx, branchId)).kind !== 'store')
-    throw new ORPCError('BAD_REQUEST', { message: 'A POS sells at a store' });
+const checkPlace = async (tx: Tx, branchId: string) => {
+  if ((await placeOf(tx, branchId)).kind === 'gate')
+    throw new ORPCError('BAD_REQUEST', { message: 'A POS sells at a warehouse or a store' });
 };
 
 const list = reads(PERMISSIONS.orderView, PERMISSIONS.settingsManage)
   .route({
     method: 'GET',
-    summary: 'List the stores’ POSes, with whether a hub is set up for each',
+    summary: 'List the places’ POSes, with whether a hub is set up for each',
   })
   .input(z.object({}).optional())
   .output(z.object({ items: z.array(Pos) }))
@@ -108,12 +109,14 @@ const get = reads(PERMISSIONS.orderView, PERMISSIONS.settingsManage)
   .handler(({ input, context: { tx } }) => posFor(tx, input.id));
 
 const create = writes(PERMISSIONS.settingsManage)
-  .route({ summary: 'Give a store its POS: its hub then sets up with a token issued for it' })
+  .route({
+    summary: 'Give a warehouse or store its POS: its hub then sets up with a token issued for it',
+  })
   .errors(posErrors)
   .input(PosFields.required({ name: true }).extend({ branchId: Id }))
   .output(Pos)
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    await checkStore(tx, input.branchId);
+    await checkPlace(tx, input.branchId);
 
     const [made] = await tx
       .insert(pos)

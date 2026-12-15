@@ -10,7 +10,7 @@ import { CompanyLookup } from './contract.ts';
 import { reopenedCovers, saveCover, settleReopened } from './covers.ts';
 import { cancelTillInvoice, checkTillInvoice, createTillInvoice } from './invoices.ts';
 import { saveOrders } from './orders.ts';
-import { storeRemainders } from './remainders.ts';
+import { placeRemainders } from './remainders.ts';
 import {
   PosBuyerCreate,
   PosBuyerSearch,
@@ -22,7 +22,7 @@ import {
   TillInvoiceRef,
 } from './schemas.ts';
 
-// The routes a store's POS hub (pos/server) calls, mounted at /pos-client. It signs each request
+// The routes a place's POS hub (pos/server) calls, mounted at /pos-client. It signs each request
 // with its POS's token (`Authorization: Bearer pos_…`), which says the organisation and the POS.
 // Every answer parses with `@retail/api/pos-client` on the hub.
 
@@ -71,7 +71,7 @@ export const posClientRoutes = () => {
 
   router.use(express.json({ limit: '5mb' }));
 
-  /** The POS, the store's products with their prices, its till users, eBarimt and gateways. */
+  /** The POS, the products with their prices, its till users, eBarimt and gateways. */
   router.get('/config', signedIn(clientConfig));
 
   /** The config's revision now: the hub pulls the config again when it moved. */
@@ -96,8 +96,8 @@ export const posClientRoutes = () => {
   /** The company a receipt is made out to, by its registration or tax number. */
   post(router, '/companies/find', CompanyLookup, findBuyerCompany);
 
-  /** The products' free stock at the store. */
-  post(router, '/remainders', PosRemainderQuery, storeRemainders);
+  /** The products' free stock where the till sells them. */
+  post(router, '/remainders', PosRemainderQuery, placeRemainders);
 
   /** An online payment: core's invoice for the till's unpaid order, through one of its gateways. */
   post(router, '/invoices', TillInvoiceCreate, createTillInvoice);

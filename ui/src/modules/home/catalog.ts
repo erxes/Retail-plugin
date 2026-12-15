@@ -100,7 +100,7 @@ export const CATALOG: CatalogGroup[] = [
         icon: IconCashRegister,
         phase: 1,
         modules: [
-          { key: 'module-till', label: 'Tills (POS)', path: paths.posSettings },
+          { key: 'module-till', label: 'Tills (POS)', path: paths.places },
           { key: 'module-covers', label: 'Cash-ups', path: paths.covers },
           { key: 'module-pos-registers', label: 'POS orders', path: paths.posOrders },
           { key: 'module-pos-receipts', label: 'eBarimt receipts', path: paths.receipts },

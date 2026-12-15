@@ -84,7 +84,7 @@ export const OpenPlaceForm = ({
   const refresh = usePlacesRefresh();
 
   const form = useForm<PlaceValues>({
-    defaultValues: { ...valuesOf(), kind, aimag: aimag ?? '', posEnabled: kind === 'store' },
+    defaultValues: { ...valuesOf(), kind, aimag: aimag ?? '', withPos: kind === 'store' },
   });
 
   const warehouse = useWatch({ control: form.control, name: 'kind' }) === 'warehouse';
@@ -145,7 +145,7 @@ export const OpenPlaceForm = ({
             )}
           />
         )}
-        <SellingRows control={form.control} />
+        <SellingRows control={form.control} opening />
         <Errors error={open.error} />
       </PanelFormLayout>
     </form>

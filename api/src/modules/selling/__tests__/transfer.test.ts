@@ -153,7 +153,6 @@ describe('the till', () => {
       kind: 'store',
       aimag: 'khovsgol',
       name: 'Дэлгүүр',
-      posEnabled: true,
     });
 
     const cola = await productIn(client, 'cola', 300_000);

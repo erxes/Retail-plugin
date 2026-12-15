@@ -11,11 +11,11 @@ const StaffPermissions = z.object({
   directDiscountLimit: z.number().min(0).max(100).optional(),
 });
 
-/** A store's POS: what its till sells as, and how. */
+/** A warehouse's or store's POS: what its till sells as, and how. */
 export const TillPos = z.object({
   id: z.string(),
   name: z.string(),
-  /** The store it sells from: its stock goes down with each paid order. */
+  /** The place it sells from: a paid order's goods leave its stock, a warehouse's at their gates. */
   branchId: z.string(),
   adminIds: z.array(z.string()),
   cashierIds: z.array(z.string()),
@@ -60,7 +60,7 @@ const PriceTier = z.object({
 });
 
 /**
- * A product the till sells: its shelf price and the price lists' tiers for the store, so the hub
+ * A product the till sells: its shelf price and the price lists' tiers for the place, so the hub
  * prices a sale as retail does, offline too: the lowest of the shelf price and each tier the
  * product's quantity reaches.
  */
@@ -185,7 +185,7 @@ export type PosBuyer = z.infer<typeof PosBuyer>;
 /** `POST /pos-client/buyers/search`. */
 export const PosBuyers = z.object({ buyers: z.array(PosBuyer) });
 
-/** `POST /pos-client/remainders`: each product's free stock at the store. */
+/** `POST /pos-client/remainders`: each product's free stock where the till sells it. */
 export const PosRemainders = z.object({
   remainders: z.array(z.object({ productId: z.string(), remainder: z.number() })),
 });

@@ -13,8 +13,8 @@ import type { PosRef } from './config.ts';
 import type { ClientOrder, TillReceipt } from './schemas.ts';
 
 // A till's paid orders come to retail through `/pos-client/orders`: each becomes a delivered POS
-// order at the store, its goods leaving the store's stock, and a returned one comes back. The till
-// issued their eBarimt receipts at the store's PosAPI; the ones that went through are recorded here
+// order at its place, its goods leaving the place's stock, and a returned one comes back. The till
+// issued their eBarimt receipts at the place's PosAPI; the ones that went through are recorded here
 // and in core's register, and retail issues none of its own for them.
 
 type Order = Awaited<ReturnType<typeof orderWithLines>>;
@@ -54,7 +54,7 @@ const buyerOf = async (tx: Tx, pushed: ClientOrder) => {
 const amountOf = (line: ClientOrder['lines'][number]) =>
   Math.round(line.quantity * line.unitPrice) - line.discount;
 
-/** The paid order as retail keeps it: delivered at the store, at the till's prices. */
+/** The paid order as retail keeps it: delivered at its place, at the till's prices. */
 const create = async (
   tx: Tx,
   { orgId, posId }: PosRef,

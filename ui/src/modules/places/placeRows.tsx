@@ -30,7 +30,8 @@ export interface PlaceValues {
   code: string;
   gates: string[];
   keeperId: string;
-  posEnabled: boolean;
+  /** Opening it: its POS opens with it. */
+  withPos: boolean;
   portalEnabled: boolean;
   sourceBranchId: string;
   aimag: Aimag | '';
@@ -43,7 +44,7 @@ export const valuesOf = (place?: Place): PlaceValues => ({
   code: '',
   gates: [],
   keeperId: place?.keeperId ?? '',
-  posEnabled: place?.posEnabled ?? false,
+  withPos: false,
   portalEnabled: place?.portalEnabled ?? false,
   sourceBranchId: place?.sourceBranchId ?? '',
   aimag: place?.aimag ?? '',
@@ -111,7 +112,7 @@ const SwitchRow = ({
   icon,
 }: {
   control: Control<PlaceValues>;
-  name: 'posEnabled' | 'portalEnabled';
+  name: 'withPos' | 'portalEnabled';
   label: string;
   icon: typeof IconCashRegister;
 }) => (
@@ -130,13 +131,18 @@ const SwitchRow = ({
   />
 );
 
-/** What a store or warehouse runs: tills, the shop portal, and the warehouse it gets goods from. */
+/**
+ * What a store or warehouse runs: the shop portal and the warehouse it gets goods from, and, as
+ * it opens, its tills; later its Tills tab sets them up.
+ */
 export const SellingRows = ({
   control,
   branchId,
+  opening = false,
 }: {
   control: Control<PlaceValues>;
   branchId?: string;
+  opening?: boolean;
 }) => {
   const { t } = useTranslation('retail');
 
@@ -146,12 +152,14 @@ export const SellingRows = ({
 
   return (
     <>
-      <SwitchRow
-        control={control}
-        name="posEnabled"
-        label={t('tills', 'Tills')}
-        icon={IconCashRegister}
-      />
+      {opening && (
+        <SwitchRow
+          control={control}
+          name="withPos"
+          label={t('with-tills', 'With tills')}
+          icon={IconCashRegister}
+        />
+      )}
       <SwitchRow
         control={control}
         name="portalEnabled"

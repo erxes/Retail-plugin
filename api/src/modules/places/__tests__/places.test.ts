@@ -36,7 +36,7 @@ describe('places', () => {
       aimag: 'khovsgol',
       name: 'Төв дэлгүүр',
       address: '  Мөрөн, 3-р баг  ',
-      posEnabled: true,
+      withPos: true,
       sourceBranchId: warehouse.branchId,
     });
 
@@ -45,13 +45,15 @@ describe('places', () => {
       name: 'Төв дэлгүүр',
       aimag: 'khovsgol',
       address: 'Мөрөн, 3-р баг',
-      posEnabled: true,
       sourceBranchId: warehouse.branchId,
       gates: [],
     });
+    await expect(manager.pos.list()).resolves.toMatchObject({
+      items: [{ name: 'Төв дэлгүүр', branchId: store.branchId, hasToken: false }],
+    });
     await expect(
       manager.places.update({ branchId: store.branchId, aimag: 'ovorkhangai', address: '' }),
-    ).resolves.toMatchObject({ aimag: 'ovorkhangai', address: null, posEnabled: true });
+    ).resolves.toMatchObject({ aimag: 'ovorkhangai', address: null });
     await expect(
       manager.places.open({
         kind: 'store',

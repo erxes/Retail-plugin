@@ -70,9 +70,12 @@ logic, as sales and core have theirs; branches stay core's units.
 - Prices (`prices.ts`): a line's unit price is the lowest of the product's shelf price and what
   active price lists give it in the branch now, from its quantity up. The VAT (10%) is inside the
   total. Every amount is in minor units, 1/100 MNT.
-- POS (`api/src/modules/pos`, `pos/`): a store's tills sell through the POS hub in the store
-  (`pos/AGENTS.md`), offline too. A store has one POS: its cashiers and admins, payment types,
-  gateways, eBarimt and checks (`pos.*`); the hub sets up with a token and a cashier signs in with
+- POS (`api/src/modules/pos`, `pos/`): a warehouse's or store's tills sell through the POS hub in
+  the place (`pos/AGENTS.md`), offline too. A place has one POS, opened with it (`places.open`
+  `withPos`) or from its Tills tab: its cashiers and admins, payment types, gateways, eBarimt and
+  checks (`pos.*`); a warehouse's till sells from each product's gate. Whether a place has tills
+  is whether it has a POS: `retail_places.pos_enabled` stays, unused. The hub sets up with a
+  token and a cashier signs in with
   a till password (`tillCredentials`, the web's only: they hand over a credential). The hub calls
   `/pos-client` with its token: the config (the store's products with shelf prices and price list
   tiers, so it prices as retail does), its revision (a fingerprint of what the config reads), the
