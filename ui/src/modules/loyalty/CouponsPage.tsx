@@ -29,7 +29,8 @@ import { CursorTable } from '~/components/CursorTable.tsx';
 import { AnchorCell, DateCell, head, StateCell, sticky, TextCell } from '~/components/columns.tsx';
 import { dayBefore } from '~/components/days.ts';
 import { useCan } from '~/components/useCan.ts';
-import { COUPON_TYPE, type Coupon, CURRENCY, useCoupons } from './useLoyalty.ts';
+import { COUPON_TYPE, type Coupon, useCoupons } from './useLoyalty.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 

@@ -42,6 +42,7 @@ import { useCan } from '~/components/useCan.ts';
 import { PRODUCT_UNITS, UNIT_LABELS } from './units.ts';
 import { PRODUCT_TYPE, type Product, useCategories, useProducts } from './useProducts.ts';
 import { useProductSteps } from './useProductSteps.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
@@ -161,7 +162,7 @@ const useFields = (): TListFilterField[] => {
       type: 'select',
       options: PRODUCT_UNITS.map((unit) => ({ value: unit, label: t(...UNIT_LABELS[unit]) })),
     },
-    { path: 'subject.price', label: t('price', 'Price'), type: 'number', currency: 'MNT' },
+    { path: 'subject.price', label: t('price', 'Price'), type: 'number', currency: CURRENCY },
     { path: 'subject.createdAt', label: t('created', 'Created'), type: 'date' },
   ];
 };
@@ -212,7 +213,7 @@ export const ProductsPage = () => {
             <Empty.Header>
               <Empty.Title>{t('products-empty', 'No products yet')}</Empty.Title>
               <Empty.Description>
-                {t('products-empty-hint', 'The goods your stores sell, stock and reorder.')}
+                {t('products-empty-hint', 'The goods your stores sell and stock.')}
               </Empty.Description>
             </Empty.Header>
             {addButton}

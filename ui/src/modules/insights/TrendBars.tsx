@@ -1,7 +1,7 @@
 import { type ChartConfig, ChartContainer, formatAmount, useFormat, useMoney } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import type * as Recharts from 'recharts';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import type { InsightCharts } from './useInsights.ts';
 
 type Day = InsightCharts['days'][number];

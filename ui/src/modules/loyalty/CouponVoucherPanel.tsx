@@ -37,6 +37,7 @@ import { CouponForm } from './CouponForm.tsx';
 import { useCoupon, useVoucher, type Voucher } from './useLoyalty.ts';
 import { useLoyaltySteps } from './useLoyaltySteps.ts';
 import { VoucherForm } from './VoucherForm.tsx';
+import { CURRENCY } from '~/components/currency.ts';
 
 const Failed = ({ error }: { error: Error }) => (
   <p role="alert" className="p-3 text-xs text-destructive">
@@ -158,7 +159,7 @@ const VoucherFacts = ({ voucher }: { voucher: Voucher }) => {
   return (
     <PanelSection title={t('voucher', 'Voucher')}>
       <PanelField icon={IconCurrencyDollar} label={t('amount', 'Amount')}>
-        <span className="px-2 text-xs tabular-nums">{money(voucher.amount, 'MNT')}</span>
+        <span className="px-2 text-xs tabular-nums">{money(voucher.amount, CURRENCY)}</span>
       </PanelField>
       <PanelField icon={IconCircleDot} label={t('status', 'Status')}>
         <span className="px-2 text-xs">

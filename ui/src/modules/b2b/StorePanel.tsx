@@ -16,7 +16,7 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import { useCan } from '~/components/useCan.ts';
 import { DecisionForm } from './DecisionForm.tsx';
 import { StoreForm } from './StoreForm.tsx';

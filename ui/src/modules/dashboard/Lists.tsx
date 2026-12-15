@@ -1,27 +1,16 @@
 import { unitQueries } from '@erxes/core-contract/client';
-import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { productQueries } from '@/products/productQueries.ts';
-import {
-  Badge,
-  BranchesInline,
-  CompaniesInline,
-  ProductsInline,
-  useFormat,
-  useOpenRecord,
-} from 'erxes-ui';
+import { Badge, BranchesInline, ProductsInline, useFormat, useOpenRecord } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CURRENCY } from '~/components/currency.ts';
 import { paths } from '~/layout/paths.ts';
-import { CURRENCY, PURCHASE_ORDER_TYPE } from '@/purchases/usePurchaseOrders.ts';
-import { STOCK_LEVEL_TYPE } from '@/replenishment/useStockLevels.ts';
 import { KIND_INFO } from '@/stock/kinds.ts';
 import { STOCK_DOCUMENT_TYPE } from '@/stock/useStockDocuments.ts';
 import { Nothing, Tile } from './Tile.tsx';
 import type { Overview } from './useRetailSummary.ts';
 
 const isPast = (moment: Date) => moment.getTime() < Date.now();
-
-const beforeToday = (day: Date) => day.getTime() < new Date().setHours(0, 0, 0, 0);
 
 const ROW = 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs';
 
@@ -52,43 +41,6 @@ const Branch = ({ id }: { id: string }) => (
 const Count = ({ count }: { count: number }) =>
   count > 0 ? <Badge variant="warning">{count}</Badge> : null;
 
-export const ReorderTile = ({ reorder }: { reorder: Overview['reorder'] }) => {
-  const { t } = useTranslation('retail');
-  const { number } = useFormat();
-  const { open } = useOpenRecord();
-
-  return (
-    <Tile
-      title={t('to-order', 'To reorder')}
-      badge={<Count count={reorder.count} />}
-      to={paths.stockLevels}
-      more={t('reorder', 'Reorder')}
-    >
-      {reorder.rules.length === 0 ? (
-        <Nothing>{t('reorder-empty', 'Every product is above its minimum')}</Nothing>
-      ) : (
-        <ul className="-mx-2 flex flex-col">
-          {reorder.rules.map((rule) => (
-            <Row
-              key={rule.id}
-              onOpen={() => open({ contentType: STOCK_LEVEL_TYPE, contentId: rule.id })}
-            >
-              <Product id={rule.productId} />
-              <Branch id={rule.branchId} />
-              <span className="w-20 text-right tabular-nums text-muted-foreground">
-                {number(rule.available)} / {number(rule.minQuantity)}
-              </span>
-              <span className="w-14 text-right font-medium tabular-nums text-warning-text">
-                +{number(rule.toOrder)}
-              </span>
-            </Row>
-          ))}
-        </ul>
-      )}
-    </Tile>
-  );
-};
-
 export const LotsTile = ({ lots }: { lots: Overview['lots'] }) => {
   const { t } = useTranslation('retail');
   const { number, relative } = useFormat();
@@ -112,47 +64,6 @@ export const LotsTile = ({ lots }: { lots: Overview['lots'] }) => {
               <Badge variant={isPast(lot.expiresAt) ? 'destructive' : 'warning'}>
                 {relative(lot.expiresAt)}
               </Badge>
-            </Row>
-          ))}
-        </ul>
-      )}
-    </Tile>
-  );
-};
-
-export const AwaitedTile = ({ purchases }: { purchases: NonNullable<Overview['purchases']> }) => {
-  const { t } = useTranslation('retail');
-  const { currency, date } = useFormat();
-  const { open } = useOpenRecord();
-
-  return (
-    <Tile
-      title={t('awaited', 'Awaited deliveries')}
-      badge={<Count count={purchases.overdue} />}
-      to={paths.purchaseOrders}
-      more={t('purchase-orders', 'Purchase orders')}
-    >
-      {purchases.orders.length === 0 ? (
-        <Nothing>{t('awaited-empty', 'No sent order is waiting for goods')}</Nothing>
-      ) : (
-        <ul className="-mx-2 flex flex-col">
-          {purchases.orders.map((order) => (
-            <Row
-              key={order.id}
-              onOpen={() => open({ contentType: PURCHASE_ORDER_TYPE, contentId: order.id })}
-            >
-              <span className="font-medium">{order.number}</span>
-              <span className="min-w-0 flex-1 truncate">
-                <CompaniesInline contacts={contactSearchQueries} companyIds={[order.supplierId]} />
-              </span>
-              <span className="tabular-nums text-muted-foreground">
-                {currency(order.value, CURRENCY)}
-              </span>
-              {order.expectedAt && (
-                <Badge variant={beforeToday(order.expectedAt) ? 'destructive' : 'secondary'}>
-                  {date(order.expectedAt)}
-                </Badge>
-              )}
             </Row>
           ))}
         </ul>

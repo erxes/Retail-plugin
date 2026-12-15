@@ -26,8 +26,9 @@ import { type Control, Controller, useFieldArray, useForm } from 'react-hook-for
 import { useTranslation } from 'react-i18next';
 import { productQueries } from '@/products/productQueries.ts';
 import { orpc } from '~/orpc.ts';
-import { CURRENCY, type PriceList, useSellingRefresh } from './useOrders.ts';
+import { type PriceList, useSellingRefresh } from './useOrders.ts';
 import { afterDay, dayBefore } from '~/components/days.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 interface ItemValues {
   productId: string;

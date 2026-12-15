@@ -1,57 +1,10 @@
 import { and, countDistinct, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
-import {
-  b2bStores,
-  orders,
-  purchaseOrderLines,
-  purchaseOrders,
-  returns,
-  stockReservations,
-  storeVisits,
-} from '#/db/schema.ts';
+import { b2bStores, orders, returns, stockReservations, storeVisits } from '#/db/schema.ts';
 import { inBranch } from './stock.ts';
-
-const awaitedValue = sql`(select coalesce(sum((line.quantity - line.received_quantity) * line.unit_cost), 0) from ${purchaseOrderLines} line where line.order_id = ${purchaseOrders}.id)`;
 
 const startOfToday = (zone: string) =>
   sql`date_trunc('day', now() at time zone ${zone}) at time zone ${zone}`;
-
-export const purchases = async (tx: Tx, zone: string, branchId?: string) => {
-  const overdue = sql`${purchaseOrders.expectedAt} < ${startOfToday(zone)}`;
-  const where = inBranch(purchaseOrders.branchId, branchId);
-
-  const [counts] = await tx
-    .select({
-      drafts: sql`count(*) filter (where ${purchaseOrders.status} = 'draft')`.mapWith(Number),
-      awaited: sql`count(*) filter (where ${purchaseOrders.status} = 'ordered')`.mapWith(Number),
-      overdue:
-        sql`count(*) filter (where ${purchaseOrders.status} = 'ordered' and ${overdue})`.mapWith(
-          Number,
-        ),
-      value:
-        sql`coalesce(sum(${awaitedValue}) filter (where ${purchaseOrders.status} = 'ordered'), 0)`.mapWith(
-          Number,
-        ),
-    })
-    .from(purchaseOrders)
-    .where(where);
-
-  const sent = await tx
-    .select({
-      id: purchaseOrders.id,
-      number: purchaseOrders.number,
-      supplierId: purchaseOrders.supplierId,
-      branchId: purchaseOrders.branchId,
-      expectedAt: purchaseOrders.expectedAt,
-      value: awaitedValue.mapWith(Number),
-    })
-    .from(purchaseOrders)
-    .where(and(where, eq(purchaseOrders.status, 'ordered')))
-    .orderBy(sql`${purchaseOrders.expectedAt} asc nulls last`)
-    .limit(6);
-
-  return { ...(counts ?? { drafts: 0, awaited: 0, overdue: 0, value: 0 }), orders: sent };
-};
 
 export const held = async (tx: Tx, branchId?: string) => {
   const [row] = await tx

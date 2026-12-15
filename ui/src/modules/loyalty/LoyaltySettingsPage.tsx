@@ -18,8 +18,8 @@ import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
 import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
-import { CURRENCY } from './useLoyalty.ts';
 import { SaveBar, SettingsCard, SettingsNav } from '~/components/settings.tsx';
+import { CURRENCY } from '~/components/currency.ts';
 
 interface RateValues {
   spendPerPoint: string;

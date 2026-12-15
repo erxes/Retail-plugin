@@ -1,4 +1,16 @@
-import { and, desc, eq, gte, inArray, lt, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import { stockDocuments, stockMoves } from '#/db/schema.ts';
 import { inBranch } from '#/modules/dashboard/stock.ts';
@@ -87,7 +99,7 @@ export const received = async (tx: Tx, period: Period, branchId?: string) => {
   const [row] = await tx
     .select({
       value: sql`coalesce(sum(${stockMoves.quantity} * ${stockMoves.unitCost}), 0)`.mapWith(Number),
-      orders: sql`count(distinct ${stockDocuments.referenceId})`.mapWith(Number),
+      receipts: sql`count(distinct ${stockDocuments.id})`.mapWith(Number),
     })
     .from(stockMoves)
     .innerJoin(stockDocuments, ofDocument)
@@ -96,11 +108,11 @@ export const received = async (tx: Tx, period: Period, branchId?: string) => {
         ['receipt'],
         period,
         branchId,
-        eq(stockDocuments.referenceType, 'retail.purchase_order'),
+        or(isNull(stockDocuments.referenceType), notInArray(stockDocuments.referenceType, SOLD)),
       ),
     );
 
-  return row ?? { value: 0, orders: 0 };
+  return row ?? { value: 0, receipts: 0 };
 };
 
 export const shrinkage = async (tx: Tx, period: Period, branchId?: string) => {

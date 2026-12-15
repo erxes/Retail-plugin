@@ -18,7 +18,7 @@ import { productQueries } from '@/products/productQueries.ts';
 import { orpc } from '~/orpc.ts';
 import { EMPTY_LINE } from './OrderLines.tsx';
 import type { OrderValues } from './OrderForm.tsx';
-import { CURRENCY } from './useOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 export type SaleValues = OrderValues;
 

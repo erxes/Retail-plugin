@@ -18,13 +18,7 @@ export const PURCHASE_STATUSES = ['draft', 'ordered', 'received', 'cancelled'] a
 
 export const REJECT_REASONS = ['damaged', 'expired', 'wrong_item', 'other'] as const;
 
-export const NUMBER_SERIES = [
-  ...STOCK_KINDS,
-  'purchase_order',
-  'pos_order',
-  'rep_order',
-  'return',
-] as const;
+export const NUMBER_SERIES = [...STOCK_KINDS, 'pos_order', 'rep_order', 'return'] as const;
 
 const DOCUMENT_NUMBER_INDEX = 'retail_stock_documents_org_number_key';
 

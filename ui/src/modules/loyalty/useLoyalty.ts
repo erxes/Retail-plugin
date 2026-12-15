@@ -19,8 +19,6 @@ export const VOUCHER_TYPE = `${PLUGIN}:voucher`;
 
 export const MEMBER_TYPE = `${PLUGIN}:member`;
 
-export const CURRENCY = 'MNT';
-
 const offsetOf = (cursor: string | undefined) =>
   cursor === undefined ? undefined : Number(cursor);
 

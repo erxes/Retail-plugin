@@ -10,7 +10,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { downloadCsv } from '~/components/csv.ts';
 import { ReportPeriodPickers, useReportPeriod } from './ReportPeriod.tsx';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import { Kpi, percent, Section } from './ReportSections.tsx';
 import { ProductSalesTable, SalesTable, tugrik, useSalesColumns } from './SalesTables.tsx';
 import {

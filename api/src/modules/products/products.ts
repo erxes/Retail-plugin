@@ -27,8 +27,6 @@ import {
   PRODUCT_STATUSES,
   PRODUCT_UNITS,
   products,
-  purchaseOrderLines,
-  stockLevels,
   stockLines,
   stockReservations,
 } from '#/db/schema.ts';
@@ -260,10 +258,6 @@ const usedBy = (tx: Tx, id: string) =>
   tx
     .select({
       stocked: exists(tx.select().from(stockLines).where(eq(stockLines.productId, id))),
-      ordered: exists(
-        tx.select().from(purchaseOrderLines).where(eq(purchaseOrderLines.productId, id)),
-      ),
-      ruled: exists(tx.select().from(stockLevels).where(eq(stockLevels.productId, id))),
       held: exists(tx.select().from(stockReservations).where(eq(stockReservations.productId, id))),
       sold: exists(tx.select().from(orderLines).where(eq(orderLines.productId, id))),
     })

@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { CREDIT_ACCOUNT_TYPE } from '@/credit/useCredit.ts';
 import { PRODUCT_TYPE } from '@/products/useProducts.ts';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import { Sparkline } from './Sparkline.tsx';
 import { type Insight, useDismissInsight } from './useInsights.ts';
 import { useTold } from './useTold.ts';

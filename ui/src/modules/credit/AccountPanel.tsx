@@ -34,12 +34,12 @@ import { AdjustForm, RepayForm } from './CreditForms.tsx';
 import {
   type CreditAccount,
   type CreditMove,
-  CURRENCY,
   useCreditAccount,
   useCreditLabels,
   useCreditMoves,
   useCreditRefresh,
 } from './useCredit.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 export const AccountTitle = ({ contentId }: TRecordSlotProps) => {
   const account = useCreditAccount(contentId);

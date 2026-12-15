@@ -84,12 +84,10 @@ describe('dashboard', () => {
     const keeper = clientAs('org-dashboard-stock', [PERMISSIONS.stockView]);
 
     await expect(keeper.dashboard.overview({})).resolves.toMatchObject({
-      purchases: null,
       visits: null,
       sales: null,
     });
     await expect(keeper.dashboard.summary({})).resolves.toMatchObject({
-      awaited: null,
       openVisits: null,
       pendingStores: null,
       overdueCompanies: null,

@@ -15,7 +15,6 @@ import {
   IconRoute,
   IconShieldCheck,
   IconShoppingCart,
-  IconTruck,
   IconWorld,
 } from '@tabler/icons-react';
 import { paths } from '~/layout/paths.ts';
@@ -56,17 +55,6 @@ export const CATALOG: CatalogGroup[] = [
           { key: 'module-products', label: 'Products and categories', path: paths.products },
           { key: 'module-variants', label: 'Variants' },
           { key: 'module-barcodes', label: 'Barcodes and SKUs' },
-        ],
-      },
-      {
-        key: 'plugin-procurement',
-        label: 'Procurement',
-        icon: IconTruck,
-        phase: 1,
-        modules: [
-          { key: 'module-purchase-orders', label: 'Purchase orders', path: paths.purchaseOrders },
-          { key: 'module-reorder', label: 'Reorder rules', path: paths.stockLevels },
-          { key: 'module-suppliers', label: 'Suppliers', path: paths.companies },
         ],
       },
       {

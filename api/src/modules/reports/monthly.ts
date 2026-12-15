@@ -28,7 +28,7 @@ const MonthlyReport = z.object({
   month: z.string(),
   issued: Issued,
   previousIssued: z.number(),
-  received: z.object({ value: z.number(), orders: z.number() }),
+  received: z.object({ value: z.number(), receipts: z.number() }),
   shrinkage: z.number(),
   weeks: z.array(z.object({ week: z.string(), value: z.number() })),
   products: z.array(z.object({ productId: z.string(), units: z.number(), value: z.number() })),

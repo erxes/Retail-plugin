@@ -67,7 +67,7 @@ interface Expiry {
   onChange: (day: Date | null) => void;
 }
 
-export const LotFields = ({ lot, expiry }: { lot: UseFormRegisterReturn; expiry: Expiry }) => {
+const LotFields = ({ lot, expiry }: { lot: UseFormRegisterReturn; expiry: Expiry }) => {
   const { t } = useTranslation('retail');
 
   return (

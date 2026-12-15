@@ -22,8 +22,9 @@ import type { ReactNode } from 'react';
 import { type Control, Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
-import { type Coupon, CURRENCY, useLoyaltyRefresh } from './useLoyalty.ts';
+import { type Coupon, useLoyaltyRefresh } from './useLoyalty.ts';
 import { afterDay, dayBefore } from '~/components/days.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 interface CouponValues {
   code: string;

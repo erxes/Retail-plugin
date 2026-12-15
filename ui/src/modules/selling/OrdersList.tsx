@@ -50,6 +50,7 @@ import {
   type OrderRow,
   useOrders,
 } from './useOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
@@ -150,7 +151,7 @@ const useFields = (): TListFilterField[] => {
     { path: 'subject.customerId', label: t('customer', 'Customer'), type: 'customer' },
     { path: 'subject.companyId', label: t('company', 'Company'), type: 'company' },
     { path: 'subject.createdBy', label: t('sold-by', 'Sold by'), type: 'member' },
-    { path: 'subject.total', label: t('total', 'Total'), type: 'number', currency: 'MNT' },
+    { path: 'subject.total', label: t('total', 'Total'), type: 'number', currency: CURRENCY },
     { path: 'subject.createdAt', label: t('taken', 'Taken'), type: 'date' },
     { path: 'subject.paidAt', label: t('paid', 'Paid'), type: 'date' },
   ];

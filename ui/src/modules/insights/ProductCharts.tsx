@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { paths } from '~/layout/paths.ts';
 import { Nothing, Tile } from '@/dashboard/Tile.tsx';
 import { PRODUCT_TYPE } from '@/products/useProducts.ts';
-import { CURRENCY } from '@/purchases/usePurchaseOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 import type { InsightCharts } from './useInsights.ts';
 
 type Abc = InsightCharts['classes'][number]['abc'];
@@ -116,8 +116,8 @@ export const CoverageChart = ({ coverage }: Pick<InsightCharts, 'coverage'>) => 
   return (
     <Tile
       title={t('insights-coverage', 'Days of stock left')}
-      to={paths.stockLevels}
-      more={t('reorder', 'Reorder')}
+      to={paths.balances}
+      more={t('stock-balances', 'Stock balances')}
     >
       {coverage.length === 0 ? (
         <Nothing>{t('insights-no-cover', 'Nothing sold in the last two weeks')}</Nothing>

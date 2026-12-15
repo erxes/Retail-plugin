@@ -25,8 +25,6 @@ export const PRICE_LIST_TYPE = `${PLUGIN}:price_list`;
 
 export const PAYMENT_TAB = 'payment';
 
-export const CURRENCY = 'MNT';
-
 export const ORDER_STATUSES: OrderStatus[] = [
   'draft',
   'confirmed',

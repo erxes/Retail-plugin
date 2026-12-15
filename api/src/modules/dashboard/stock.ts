@@ -1,8 +1,7 @@
 import { and, asc, type Column, desc, eq, gt, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import { lastDays, localDay, withinDays } from '#/days.ts';
-import { stockDocuments, stockLevels, stockMoves } from '#/db/schema.ts';
-import { levelColumns } from '#/modules/replenishment/levels.ts';
+import { stockDocuments, stockMoves } from '#/db/schema.ts';
 import { quantitySum, valueSum } from '#/modules/stock/ledger.ts';
 
 const EXPIRING_DAYS = 30;
@@ -135,31 +134,6 @@ export const movesByDay = async (tx: Tx, zone: string, branchId?: string) => {
   const byDay = new Map(rows.map((row) => [row.day, row]));
 
   return lastDays(zone, CHART_DAYS).map((day) => byDay.get(day) ?? { day, in: 0, out: 0 });
-};
-
-export const dueRules = async (tx: Tx, branchId?: string) => {
-  const due = and(inBranch(stockLevels.branchId, branchId), gt(levelColumns.toOrder, 0));
-
-  const rules = await tx
-    .select({
-      id: stockLevels.id,
-      productId: stockLevels.productId,
-      branchId: stockLevels.branchId,
-      available: levelColumns.available,
-      minQuantity: stockLevels.minQuantity,
-      toOrder: levelColumns.toOrder,
-    })
-    .from(stockLevels)
-    .where(due)
-    .orderBy(desc(levelColumns.toOrder))
-    .limit(TOP);
-
-  const [all] = await tx
-    .select({ count: sql`count(*)`.mapWith(Number) })
-    .from(stockLevels)
-    .where(due);
-
-  return { count: all?.count ?? 0, rules };
 };
 
 export const recentDocuments = (tx: Tx, branchId?: string) =>

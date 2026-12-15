@@ -20,26 +20,6 @@ export interface ReferencedDocument extends Reference {
   lines: LineRow[];
 }
 
-export const documentsOf = (tx: Tx, { referenceType, referenceId }: Reference) =>
-  tx
-    .select({
-      id: stockDocuments.id,
-      number: stockDocuments.number,
-      kind: stockDocuments.kind,
-      branchId: stockDocuments.branchId,
-      documentDate: stockDocuments.documentDate,
-      note: stockDocuments.note,
-      createdBy: stockDocuments.createdBy,
-    })
-    .from(stockDocuments)
-    .where(
-      and(
-        eq(stockDocuments.referenceType, referenceType),
-        eq(stockDocuments.referenceId, referenceId),
-      ),
-    )
-    .orderBy(stockDocuments.createdAt);
-
 export const postReferenced = async (tx: Tx, orgId: string, input: ReferencedDocument) => {
   const { lines, userId, ...fields } = input;
   const number = await nextNumber(tx, orgId, fields.kind);

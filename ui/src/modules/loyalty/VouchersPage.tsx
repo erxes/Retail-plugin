@@ -37,7 +37,8 @@ import {
 } from '~/components/columns.tsx';
 import { dayBefore } from '~/components/days.ts';
 import { useCan } from '~/components/useCan.ts';
-import { CURRENCY, useVouchers, type Voucher, VOUCHER_TYPE } from './useLoyalty.ts';
+import { useVouchers, type Voucher, VOUCHER_TYPE } from './useLoyalty.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 

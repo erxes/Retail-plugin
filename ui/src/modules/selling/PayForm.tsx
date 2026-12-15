@@ -20,7 +20,8 @@ import type { ReactNode } from 'react';
 import { type UseFormRegister, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
-import { CURRENCY, type Order, useSellingRefresh } from './useOrders.ts';
+import { type Order, useSellingRefresh } from './useOrders.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 interface PayValues {
   cashAmount: string;

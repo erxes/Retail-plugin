@@ -21,6 +21,7 @@ import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
 import { useLoyaltyRefresh, usePointBalance, usePointMoves } from './useLoyalty.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 export const MemberTitle = ({ contentId }: TRecordSlotProps) => {
   const customer = useCustomer(contentId);
@@ -49,7 +50,7 @@ const Balance = ({ customerId }: { customerId: string }) => {
         {balance && balance.pointValue > 0 && (
           <span className="text-muted-foreground tabular-nums">
             {t('worth', {
-              amount: money(balance.balance * balance.pointValue, 'MNT'),
+              amount: money(balance.balance * balance.pointValue, CURRENCY),
               defaultValue: 'worth {{amount}}',
             })}
           </span>

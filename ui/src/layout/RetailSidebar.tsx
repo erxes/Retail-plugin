@@ -13,7 +13,6 @@ import {
   IconPackage,
   IconReportAnalytics,
   IconShoppingCart,
-  IconTruck,
   IconWallet,
 } from '@tabler/icons-react';
 import { cn, Sidebar } from 'erxes-ui';
@@ -154,22 +153,6 @@ const useModules = () => {
       pages: [
         { to: paths.customers, label: t('customers', 'Customers') },
         { to: paths.companies, label: t('companies', 'Companies') },
-      ],
-    },
-    {
-      icon: IconTruck,
-      label: t('procurement', 'Procurement'),
-      pages: [
-        {
-          to: paths.purchaseOrders,
-          label: t('purchase-orders', 'Purchase orders'),
-          count: summary?.awaited ?? undefined,
-        },
-        {
-          to: paths.stockLevels,
-          label: t('reorder-rules', 'Reorder'),
-          count: summary?.toReorder ?? undefined,
-        },
       ],
     },
     {

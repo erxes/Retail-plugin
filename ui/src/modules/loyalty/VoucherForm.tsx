@@ -20,8 +20,9 @@ import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { orpc } from '~/orpc.ts';
-import { CURRENCY, type Voucher, useLoyaltyRefresh } from './useLoyalty.ts';
+import { type Voucher, useLoyaltyRefresh } from './useLoyalty.ts';
 import { afterDay } from '~/components/days.ts';
+import { CURRENCY } from '~/components/currency.ts';
 
 interface VoucherValues {
   code: string;
