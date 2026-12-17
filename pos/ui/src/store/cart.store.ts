@@ -1,5 +1,6 @@
 import { atom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
+import { v4 as uuid } from 'uuid';
 import type { Product } from '@/lib/types';
 import { recordCartAuditAtom } from './cartAudit.store';
 
@@ -50,7 +51,7 @@ export const addToCartAtom = atom(null, (get, set, product: Product) => {
 
   set(cartAtom, [
     {
-      key: crypto.randomUUID(),
+      key: uuid(),
       productId: product.id,
       name: nameOf(product),
       unitPrice: product.price,

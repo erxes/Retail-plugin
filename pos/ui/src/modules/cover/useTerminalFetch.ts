@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useAtomValue } from 'jotai';
 import { useRef, useState } from 'react';
+import { v4 as uuid } from 'uuid';
 import { z } from 'zod';
 import { toast } from 'erxes-ui';
 import { useConfig } from '@/hooks/useConfig';
@@ -113,7 +114,7 @@ export const useTerminalFetch = (cover: Cover, saveCounts: () => Promise<unknown
     void alone(async () => {
       await saveCounts();
 
-      const booked: Pending = { coverId: cover.id, resultId: crypto.randomUUID(), bank };
+      const booked: Pending = { coverId: cover.id, resultId: uuid(), bank };
 
       localStorage.setItem(storageKey(cover.id), JSON.stringify(booked));
       setPending(booked);

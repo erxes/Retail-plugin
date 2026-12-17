@@ -38,5 +38,10 @@ plans and its loyalty left out.
   applies migrations on start; `pnpm check:generated` fails on drift.
 - Development: `RETAIL_URL=http://localhost:3391 pnpm dev:pos` runs the hub on 3489 and the till
   on 3488, which proxies `/rpc` to the hub. `RETAIL_URL` can go in `pos/server/.env`.
+- A till on another device (a tablet, the store's PC) opens the hub itself: build the till
+  (`pnpm --filter @retail/pos-ui build`), put `UI_DIR=../ui/dist` in `pos/server/.env` and open
+  `http://<this machine's IP>:3489` there.
+- Plain http on the store's network is no secure context, so the till gets its ids from `uuid`,
+  never `crypto.randomUUID`, and copying through `navigator.clipboard` may fail.
 - Image: `pnpm image:pos-context`, then `docker build -f pos/Dockerfile .` from the repo root;
   `deploy/compose.yaml` runs it in a store.

@@ -1,6 +1,7 @@
 import type { Inputs } from '@retail/pos-server';
 import { atom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
+import { v4 as uuid } from 'uuid';
 import type { CartItem } from './cart.store';
 import { currentPosIdAtom, currentUserAtom } from './config.store';
 
@@ -54,13 +55,13 @@ export const recordCartAuditAtom = atom(
 
     if (!reduced || !actorId || !posId) return;
 
-    const draftId = get(draftCartIdAtom) ?? crypto.randomUUID();
+    const draftId = get(draftCartIdAtom) ?? uuid();
 
     set(draftCartIdAtom, draftId);
     set(cartAuditQueueAtom, [
       ...get(cartAuditQueueAtom),
       {
-        id: crypto.randomUUID(),
+        id: uuid(),
         cartId: change.orderId ? `order:${change.orderId}` : draftId,
         orderId: change.orderId ?? undefined,
         actorId,
