@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, lt, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import { b2bStores, storeVisits, zones } from '#/db/schema.ts';
-import type { Period } from './stock.ts';
+import type { Period } from '#/modules/stock/flows.ts';
 
 export const visitsIn = async (tx: Tx, period: Period) => {
   const [row] = await tx

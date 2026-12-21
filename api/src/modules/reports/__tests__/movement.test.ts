@@ -74,15 +74,10 @@ describe('movement report', () => {
     expect(november).toMatchObject({
       productId: beer,
       openingUnits: 100,
-      openingValue: 200_000,
       received: 50,
-      receivedValue: 100_000,
       transferred: -10,
-      transferredValue: -20_000,
       otherOut: 5,
-      outValue: 10_000,
       adjusted: -2,
-      adjustedValue: -4000,
       closingUnits: 133,
     });
 
@@ -95,9 +90,6 @@ describe('movement report', () => {
     expect(row.openingUnits + row.received + row.transferred + row.adjusted).toBe(
       row.closingUnits + row.pos + row.orders + row.otherOut,
     );
-    expect(
-      row.openingValue + row.receivedValue + row.transferredValue + row.adjustedValue,
-    ).toBeCloseTo(row.closingValue + row.outValue, 2);
   });
 
   it('refuses a period that ends before it starts, and members who cannot see stock', async () => {
@@ -118,26 +110,27 @@ describe('movement report', () => {
 describe('monthly report in a time zone', () => {
   it('counts a move in the month it falls in where the member is', async () => {
     const client = clientAs('org-monthly-zone');
+    const beer = await productIn(client, 'beer');
 
     await posted(client, {
       kind: 'receipt',
       branchId: 'shop',
       documentDate: new Date('2026-10-01T00:00:00Z'),
-      lines: [{ productId: 'beer', quantity: 100, unitCost: 1000 }],
+      lines: [{ productId: beer, quantity: 100, unitCost: 1000 }],
     });
     await posted(client, {
       kind: 'issue',
       branchId: 'shop',
       documentDate: new Date('2026-10-31T17:00:00Z'),
-      lines: [{ productId: 'beer', quantity: 7 }],
+      lines: [{ productId: beer, quantity: 7 }],
     });
 
     await expect(
       client.reports.monthly({ month: '2026-11', timeZone: ZONE }),
-    ).resolves.toMatchObject({ issued: { units: 7, value: 7000 }, previousIssued: 0 });
+    ).resolves.toMatchObject({ issued: { units: 7 }, previousIssued: 0 });
     await expect(client.reports.monthly({ month: '2026-11' })).resolves.toMatchObject({
       issued: { units: 0 },
-      previousIssued: 7000,
+      previousIssued: 7,
     });
   });
 });

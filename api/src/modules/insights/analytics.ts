@@ -113,7 +113,7 @@ const analytics = reads(PERMISSIONS.orderView)
     hours: await hourlySales(tx, timeZone, branchId),
     ...(await abcProducts(tx, timeZone, branchId)),
     coverage: member.can(PERMISSIONS.stockView)
-      ? (await coverage(tx, timeZone, branchId)).slice(0, COVERED)
+      ? (await coverage(tx, member.orgId, timeZone, branchId)).slice(0, COVERED)
       : [],
   }));
 

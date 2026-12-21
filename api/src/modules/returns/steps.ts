@@ -7,10 +7,8 @@ import { returnLines, returns } from '#/db/schema.ts';
 import { refundCredit } from '#/modules/credit/ledger.ts';
 import { receiptForKept } from '#/modules/ebarimt/orders.ts';
 import { takeBackPoints } from '#/modules/loyalty/points.ts';
-import { lockedOrder, orderWithLines } from '#/modules/selling/orders.ts';
-import { referenceOf } from '#/modules/selling/sync.ts';
-import { lockLedger } from '#/modules/stock/post.ts';
-import { linesBack, postReferenced } from '#/modules/stock/referenced.ts';
+import { lockedOrder, orderWithLines } from '#/modules/selling/rows.ts';
+import { sendOrderLater } from '#/modules/selling/sync.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { lockedReturn, returnErrors, returnWithLines } from './returns.ts';
@@ -92,28 +90,9 @@ const returnedValue = async (tx: Tx, order: Order) => {
 
 type Member = Pick<PluginMember, 'orgId' | 'userId'>;
 
+/** Goods the return brings back go to the gates they left: the order's document takes less. */
 const restock = async (tx: Tx, member: Member, order: Order, received: Received) => {
-  const goods = [
-    ...Map.groupBy(
-      received.lines.filter((line) => line.restock),
-      (line) => line.productId,
-    ),
-  ].map(([productId, lines]) => ({
-    productId,
-    quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
-  }));
-
-  if (goods.length === 0) return;
-
-  await postReferenced(tx, member.orgId, {
-    ...referenceOf(order),
-    kind: 'receipt',
-    branchId: order.branchId,
-    documentDate: new Date(),
-    note: `Return ${received.number}`,
-    userId: member.userId,
-    lines: await linesBack(tx, referenceOf(order), goods),
-  });
+  if (received.lines.some((line) => line.restock)) await sendOrderLater(tx, member.orgId, order);
 };
 
 /**
@@ -179,8 +158,6 @@ const receive = writes(PERMISSIONS.orderReturn)
   .input(z.object({ id: z.string() }))
   .output(ReturnWithLines)
   .handler(async ({ input, context: { tx, member, afterCommit }, errors }) => {
-    await lockLedger(tx, member.orgId);
-
     const { status, orderId } = await lockedReturn(tx, input.id);
 
     if (status !== 'approved') throw errors.NOT_APPROVED();

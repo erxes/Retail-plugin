@@ -16,15 +16,16 @@ const lotsLeft = async (client: Client) =>
   );
 
 describe('stock edges', () => {
-  it('counts a lot and the goods with no lot apart when a count lists both', async () => {
+  it('counts each lot by its number, and the whole product without one', async () => {
     const client = clientAs('org-count-lots');
+    const milk = await productIn(client, 'milk');
 
     await posted(client, {
       kind: 'receipt',
       branchId: 'shop',
       lines: [
-        { productId: 'milk', quantity: 10, unitCost: 1000, lotNumber: 'M1', expiresAt: january },
-        { productId: 'milk', quantity: 5, unitCost: 1000 },
+        { productId: milk, quantity: 10, lotNumber: 'M1', expiresAt: january },
+        { productId: milk, quantity: 5, lotNumber: 'M2', expiresAt: march },
       ],
     });
 
@@ -32,31 +33,28 @@ describe('stock edges', () => {
       kind: 'count',
       branchId: 'shop',
       lines: [
-        { productId: 'milk', quantity: 10, lotNumber: 'M1' },
-        { productId: 'milk', quantity: 4 },
+        { productId: milk, quantity: 10, lotNumber: 'M1' },
+        { productId: milk, quantity: 4, lotNumber: 'M2' },
       ],
     });
 
     expect(count.lines).toMatchObject([
       { lotNumber: 'M1', quantity: 10, systemQuantity: 10 },
-      { lotNumber: null, quantity: 4, systemQuantity: 5 },
+      { lotNumber: 'M2', quantity: 4, systemQuantity: 5 },
     ]);
-    await expect(balanceOf(client, 'milk', 'shop')).resolves.toMatchObject({
-      quantity: 14,
-      value: 14000,
-    });
-    await expect(lotsLeft(client)).resolves.toEqual(['M1 shop 10']);
+    await expect(balanceOf(client, milk, 'shop')).resolves.toMatchObject({ quantity: 14 });
+    await expect(lotsLeft(client)).resolves.toEqual(['M1 shop 10', 'M2 shop 4']);
 
     await posted(client, {
       kind: 'count',
       branchId: 'shop',
-      lines: [{ productId: 'milk', quantity: 12 }],
+      lines: [{ productId: milk, quantity: 12 }],
     });
 
-    await expect(lotsLeft(client)).resolves.toEqual(['M1 shop 8']);
+    await expect(lotsLeft(client)).resolves.toEqual(['M1 shop 8', 'M2 shop 4']);
   });
 
-  it('keeps the cost of goods counted or bought back into stock that went below 0', async () => {
+  it('lets a till sale take stock below 0, and a count set it right', async () => {
     const client = clientAs('org-negative');
     const soda = await productIn(client, 'soda', 2000);
 
@@ -72,10 +70,7 @@ describe('stock edges', () => {
       payment: { cashAmount: 16_000 },
     });
 
-    await expect(balanceOf(client, soda, 'shop')).resolves.toMatchObject({
-      quantity: -3,
-      value: -300,
-    });
+    await expect(balanceOf(client, soda, 'shop')).resolves.toMatchObject({ quantity: -3 });
 
     await client.orders.checkout({
       kind: 'pos',
@@ -84,24 +79,19 @@ describe('stock edges', () => {
       payment: { cashAmount: 2000 },
     });
 
-    await expect(balanceOf(client, soda, 'shop')).resolves.toMatchObject({
-      quantity: -4,
-      value: -400,
-    });
+    await expect(balanceOf(client, soda, 'shop')).resolves.toMatchObject({ quantity: -4 });
 
-    await posted(client, {
+    const count = await posted(client, {
       kind: 'count',
       branchId: 'shop',
       lines: [{ productId: soda, quantity: 2 }],
     });
 
-    await expect(balanceOf(client, soda, 'shop')).resolves.toMatchObject({
-      quantity: 2,
-      value: 200,
-    });
+    expect(count.lines).toMatchObject([{ quantity: 2, systemQuantity: -4 }]);
+    await expect(balanceOf(client, soda, 'shop')).resolves.toMatchObject({ quantity: 2 });
   });
 
-  it('gives a sale back into a lot that came in twice with two expiry dates', async () => {
+  it('keeps a lot’s first expiry date, and gives a sale back into it', async () => {
     const client = clientAs('org-lot-twice');
     const draft = await productIn(client, 'draft', 5000);
 
@@ -129,20 +119,22 @@ describe('stock edges', () => {
 
     await client.orders.return({ id: sale.id });
 
-    await expect(balanceOf(client, draft, 'shop')).resolves.toMatchObject({
-      quantity: 10,
-      value: 30000,
-    });
-    await expect(lotsLeft(client)).resolves.toEqual(['L1 shop 8', 'L1 shop 2']);
+    await expect(balanceOf(client, draft, 'shop')).resolves.toMatchObject({ quantity: 10 });
+    await expect(lotsLeft(client)).resolves.toEqual(['L1 shop 10']);
+
+    const [lot] = (await client.stock.lots({})).items;
+
+    expect(lot).toMatchObject({ expiresAt: january });
   });
 
   it('posts a draft once when two members post it at the same time', async () => {
     const client = clientAs('org-post-twice');
+    const tea = await productIn(client, 'tea');
 
     const draft = await client.stockDocuments.create({
       kind: 'receipt',
       branchId: 'shop',
-      lines: [{ productId: 'tea', quantity: 3, unitCost: 10 }],
+      lines: [{ productId: tea, quantity: 3, unitCost: 10 }],
     });
 
     const results = await Promise.allSettled([
@@ -151,6 +143,6 @@ describe('stock edges', () => {
     ]);
 
     expect(results.map((result) => result.status).toSorted()).toEqual(['fulfilled', 'rejected']);
-    await expect(balanceOf(client, 'tea', 'shop')).resolves.toMatchObject({ quantity: 3 });
+    await expect(balanceOf(client, tea, 'shop')).resolves.toMatchObject({ quantity: 3 });
   });
 });

@@ -1,19 +1,23 @@
 import { and, countDistinct, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
-import { b2bStores, orders, returns, stockReservations, storeVisits } from '#/db/schema.ts';
-import { inPlace } from '#/modules/places/leaves.ts';
+import { b2bStores, orderLines, orders, returns, storeVisits } from '#/db/schema.ts';
+import { inPlace, withinPlace } from '#/modules/places/leaves.ts';
+import { lineGate } from '#/modules/selling/rows.ts';
+import { holding } from '#/modules/stock/reservations.ts';
 
 const startOfToday = (zone: string) =>
   sql`date_trunc('day', now() at time zone ${zone}) at time zone ${zone}`;
 
+/** What open orders hold at a place and its gates: units, and how many orders. */
 export const held = async (tx: Tx, branchId?: string) => {
   const [row] = await tx
     .select({
-      quantity: sql`coalesce(sum(${stockReservations.quantity}), 0)`.mapWith(Number),
-      orders: countDistinct(stockReservations.referenceId),
+      quantity: sql`coalesce(sum(${orderLines.quantity}), 0)`.mapWith(Number),
+      orders: countDistinct(orders.id),
     })
-    .from(stockReservations)
-    .where(inPlace(stockReservations.branchId, branchId));
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .where(and(holding, branchId ? withinPlace(lineGate(orders.branchId), branchId) : undefined));
 
   return row ?? { quantity: 0, orders: 0 };
 };

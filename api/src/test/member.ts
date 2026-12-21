@@ -29,7 +29,7 @@ export type Client = ReturnType<typeof clientAs>;
 export const balanceOf = async (client: Client, productId: string, branchId: string) => {
   const { items } = await client.stock.balances({ branchId, productIds: productId });
 
-  return items[0] ?? { quantity: 0, value: 0 };
+  return items[0] ?? { quantity: 0, reserved: 0, free: 0 };
 };
 
 export const productIn = async (client: Client, code: string, price = 0) =>

@@ -41,7 +41,12 @@ export const CategoryDetail = ({ contentId }: TRecordSlotProps) => {
       </p>
     );
 
-  return <CategoryForm key={category.updatedAt.toISOString()} category={category} />;
+  return (
+    <CategoryForm
+      key={`${category.id}:${category.name}:${category.code ?? ''}:${category.parentId ?? ''}`}
+      category={category}
+    />
+  );
 };
 
 export const CategoryActions = ({ contentId }: TRecordSlotProps) => {

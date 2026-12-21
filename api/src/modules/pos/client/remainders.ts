@@ -27,7 +27,7 @@ export const placeRemainders = (
 
     const leafOf = await leavesOf(tx, settings.branchId, productIds);
     const pairs = productIds.map((productId) => ({ branchId: leafOf(productId), productId }));
-    const freeOf = await freeAt(tx, pairs, { referenceType: '', referenceId: '' });
+    const freeOf = await freeAt(orgId, pairs);
 
     return {
       remainders: pairs.map((pair) => ({

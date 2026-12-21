@@ -1,9 +1,11 @@
-import { and, asc, desc, eq, gt, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
-import { lastDays, localDay, withinDays } from '#/days.ts';
-import { stockDocuments, stockMoves } from '#/db/schema.ts';
-import { inPlace } from '#/modules/places/leaves.ts';
-import { quantitySum, valueSum } from '#/modules/stock/ledger.ts';
+import { dayIn, lastDays, LOCAL_ZONE, momentIn } from '#/days.ts';
+import { stockDocuments } from '#/db/schema.ts';
+import { branchesWithin, inPlace } from '#/modules/places/leaves.ts';
+import { listProducts } from '#/modules/products/core.ts';
+import { lotsOf, stockRows } from '#/modules/stock/core.ts';
+import { flowsOf } from '#/modules/stock/flows.ts';
 
 const EXPIRING_DAYS = 30;
 
@@ -11,124 +13,91 @@ export const CHART_DAYS = 14;
 
 const TOP = 6;
 
-const balances = (tx: Tx, branchId?: string) =>
-  tx
-    .select({
-      productId: stockMoves.productId,
-      branchId: stockMoves.branchId,
-      quantity: quantitySum.as('quantity'),
-      value: valueSum.as('value'),
-    })
-    .from(stockMoves)
-    .where(inPlace(stockMoves.branchId, branchId))
-    .groupBy(stockMoves.productId, stockMoves.branchId)
-    .as('balance');
+const DAY_MS = 86_400_000;
 
-const positive = (expr: SQL | SQL.Aliased, quantity: SQL.Aliased) =>
-  sql`coalesce(sum(${expr}) filter (where ${quantity} > 0), 0)`.mapWith(Number);
+/** Core's stock of retail's products, over a place and its gates or every place. */
+export const placeStock = async (tx: Tx, orgId: string, branchId?: string) => {
+  const ids = (await listProducts(orgId, {})).map((product) => product.id);
+  const within = branchId ? new Set(await branchesWithin(tx, branchId)) : undefined;
 
-export const stockTotals = async (tx: Tx, branchId?: string) => {
-  const balance = balances(tx, branchId);
+  const inside = (one: { branchId: string | null }) =>
+    one.branchId !== null && (!within || within.has(one.branchId));
 
-  const [row] = await tx
-    .select({
-      value: positive(balance.value, balance.quantity),
-      units: positive(balance.quantity, balance.quantity),
-      inStock: sql`count(*) filter (where ${balance.quantity} > 0)`.mapWith(Number),
-      belowZero: sql`count(*) filter (where ${balance.quantity} < 0)`.mapWith(Number),
-    })
-    .from(balance);
-
-  return row ?? { value: 0, units: 0, inStock: 0, belowZero: 0 };
+  return {
+    rows: (await stockRows(orgId, ids)).filter(inside),
+    lots: (await lotsOf(orgId, ids)).filter(inside),
+  };
 };
 
-export const stockByBranch = (tx: Tx) => {
-  const balance = balances(tx);
+export type PlaceStock = Awaited<ReturnType<typeof placeStock>>;
 
-  return tx
-    .select({
-      branchId: balance.branchId,
-      value: positive(balance.value, balance.quantity),
-      units: positive(balance.quantity, balance.quantity),
-    })
-    .from(balance)
-    .groupBy(balance.branchId)
-    .orderBy(desc(positive(balance.value, balance.quantity)))
-    .limit(8);
-};
+const unitsOf = (rows: PlaceStock['rows']) =>
+  rows.reduce((sum, row) => sum + Math.max(row.remainder ?? 0, 0), 0);
 
-export const topProducts = (tx: Tx, branchId?: string) => {
-  const balance = balances(tx, branchId);
+export const stockTotals = ({ rows }: PlaceStock) => ({
+  units: unitsOf(rows),
+  inStock: rows.filter((row) => (row.remainder ?? 0) > 0).length,
+  belowZero: rows.filter((row) => (row.remainder ?? 0) < 0).length,
+});
 
-  return tx
-    .select({
-      productId: balance.productId,
-      quantity: positive(balance.quantity, balance.quantity),
-      value: positive(balance.value, balance.quantity),
-    })
-    .from(balance)
-    .groupBy(balance.productId)
-    .having(gt(positive(balance.quantity, balance.quantity), 0))
-    .orderBy(desc(positive(balance.value, balance.quantity)))
-    .limit(TOP);
-};
+export const stockByBranch = ({ rows }: PlaceStock) =>
+  [...Map.groupBy(rows, (row) => row.branchId ?? '')]
+    .map(([branchId, same]) => ({ branchId, units: unitsOf(same) }))
+    .toSorted((one, other) => other.units - one.units)
+    .slice(0, 8);
 
-const lots = (tx: Tx, branchId?: string) =>
-  tx
-    .select({
-      productId: stockMoves.productId,
-      branchId: stockMoves.branchId,
-      lotNumber: sql<string>`${stockMoves.lotNumber}`.as('lot_number'),
-      expiresAt: sql<Date>`${stockMoves.expiresAt}`.mapWith(stockMoves.expiresAt).as('expires_at'),
-      quantity: quantitySum.as('quantity'),
-    })
-    .from(stockMoves)
-    .where(
-      and(
-        inPlace(stockMoves.branchId, branchId),
-        isNotNull(stockMoves.lotNumber),
-        isNotNull(stockMoves.expiresAt),
-        lt(stockMoves.expiresAt, sql`now() + make_interval(days => ${EXPIRING_DAYS})`),
-      ),
+export const topProducts = ({ rows }: PlaceStock) =>
+  [...Map.groupBy(rows, (row) => row.productId)]
+    .map(([productId, same]) => ({ productId, quantity: unitsOf(same) }))
+    .filter((product) => product.quantity > 0)
+    .toSorted((one, other) => other.quantity - one.quantity)
+    .slice(0, TOP);
+
+/** Lots with stock that expire within 30 days, or have: how many of each, and the first few. */
+export const expiringLots = ({ lots }: PlaceStock) => {
+  const today = dayIn(new Date(), LOCAL_ZONE);
+  const until = dayIn(new Date(Date.now() + EXPIRING_DAYS * DAY_MS), LOCAL_ZONE);
+
+  const near = lots
+    .flatMap((lot) =>
+      lot.lotNumber && lot.expiresOn && lot.branchId && lot.count > 0 && lot.expiresOn < until
+        ? [
+            {
+              productId: lot.productId,
+              branchId: lot.branchId,
+              lotNumber: lot.lotNumber,
+              expiresOn: lot.expiresOn,
+              quantity: lot.count,
+            },
+          ]
+        : [],
     )
-    .groupBy(stockMoves.productId, stockMoves.branchId, stockMoves.lotNumber, stockMoves.expiresAt)
-    .having(gt(quantitySum, 0));
+    .toSorted((one, other) => one.expiresOn.localeCompare(other.expiresOn));
 
-export const expiringLots = async (tx: Tx, branchId?: string) => {
-  const lot = lots(tx, branchId).as('lot');
-
-  const [counts] = await tx
-    .select({
-      expired: sql`count(*) filter (where ${lot.expiresAt} < now())`.mapWith(Number),
-      soon: sql`count(*) filter (where ${lot.expiresAt} >= now())`.mapWith(Number),
-    })
-    .from(lot);
-
-  const first = await tx.select().from(lot).orderBy(asc(lot.expiresAt)).limit(TOP);
-
-  return { ...(counts ?? { expired: 0, soon: 0 }), lots: first };
+  return {
+    expired: near.filter((lot) => lot.expiresOn < today).length,
+    soon: near.filter((lot) => lot.expiresOn >= today).length,
+    lots: near
+      .slice(0, TOP)
+      .map(({ expiresOn, ...lot }) => ({ ...lot, expiresAt: new Date(`${expiresOn}T00:00:00Z`) })),
+  };
 };
 
+/** Units in and out each of the last 14 days, from retail's own records. */
 export const movesByDay = async (tx: Tx, zone: string, branchId?: string) => {
-  const rows = await tx
-    .select({
-      day: localDay(stockMoves.movedAt, zone),
-      in: sql`coalesce(sum(${stockMoves.quantity}) filter (where ${stockMoves.quantity} > 0), 0)`.mapWith(
-        Number,
-      ),
-      out: sql`coalesce(-sum(${stockMoves.quantity}) filter (where ${stockMoves.quantity} < 0), 0)`.mapWith(
-        Number,
-      ),
-    })
-    .from(stockMoves)
-    .where(
-      and(inPlace(stockMoves.branchId, branchId), withinDays(stockMoves.movedAt, zone, CHART_DAYS)),
-    )
-    .groupBy(sql`1`);
+  const days = lastDays(zone, CHART_DAYS);
+  const from = momentIn(days[0] ?? dayIn(new Date(), zone), 0, zone);
+  const flows = await flowsOf(tx, { from, to: new Date() }, zone, branchId);
 
-  const byDay = new Map(rows.map((row) => [row.day, row]));
+  return days.map((day) => {
+    const of = flows.filter((flow) => flow.day === day);
 
-  return lastDays(zone, CHART_DAYS).map((day) => byDay.get(day) ?? { day, in: 0, out: 0 });
+    return {
+      day,
+      in: of.filter((flow) => flow.quantity > 0).reduce((sum, flow) => sum + flow.quantity, 0),
+      out: -of.filter((flow) => flow.quantity < 0).reduce((sum, flow) => sum + flow.quantity, 0),
+    };
+  });
 };
 
 export const recentDocuments = (tx: Tx, branchId?: string) =>

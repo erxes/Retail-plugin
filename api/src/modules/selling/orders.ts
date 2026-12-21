@@ -2,62 +2,19 @@ import { QueryBoolean } from '@erxes/core-contract';
 import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { ORPCError } from '@orpc/server';
-import { and, asc, desc, eq, getTableColumns, isNotNull, isNull, not, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, not } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import {
-  companies,
-  coupons,
-  ORDER_KINDS,
-  ORDER_STATUSES,
-  orderLines,
-  orders,
-  pickLines,
-  pickLists,
-  productPlaces,
-  products,
-} from '#/db/schema.ts';
+import { ORDER_KINDS, ORDER_STATUSES, orderLines, orders } from '#/db/schema.ts';
 import { nextNumber, numberOrNoteMatch } from '#/modules/stock/numbers.ts';
 import { drivesOrder, onOpenTrip } from '#/modules/trips/stops.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { deliveryOf, type OrderKind } from './delivery.ts';
+import { lockedOrder, orderRows, orderWithLines } from './rows.ts';
 import { Order, OrderFields, OrderInput, OrderWithLines } from './schemas.ts';
 import { syncOrder } from './sync.ts';
 import { totalsOf } from './totals.ts';
-
-const { orgId: _orgId, confirmedAt: _retired, ...columns } = getTableColumns(orders);
-
-const { orgId: _lineOrg, orderId: _orderId, ...lineColumns } = getTableColumns(orderLines);
-
-const orderRows = (tx: Tx) =>
-  tx
-    .select({ ...columns, companyName: companies.primaryName })
-    .from(orders)
-    .leftJoin(companies, eq(companies.id, orders.companyId));
-
-/** Where a line's goods leave from: its pick list's gate, else its product's, else the place. */
-const lineGate = (branchId: string) =>
-  sql<string>`coalesce(
-    (select ${pickLists.gateBranchId} from ${pickLines} join ${pickLists} on ${pickLists.id} = ${pickLines.pickListId} where ${pickLines.orderLineId} = ${orderLines.id} limit 1),
-    (select ${productPlaces.gateBranchId} from ${productPlaces} where ${productPlaces.warehouseBranchId} = ${branchId} and ${productPlaces.productId} = ${orderLines.productId}),
-    ${branchId})`;
-
-const linesOf = (tx: Tx, order: { id: string; branchId: string }) =>
-  tx
-    .select({
-      ...lineColumns,
-      gateBranchId: lineGate(order.branchId),
-      code: products.code,
-      name: products.name,
-      unit: products.unit,
-      packSize: products.packSize,
-      weightGrams: products.weightGrams,
-    })
-    .from(orderLines)
-    .innerJoin(products, eq(products.id, orderLines.productId))
-    .where(eq(orderLines.orderId, order.id))
-    .orderBy(asc(orderLines.position));
 
 const FILTER_FIELDS = {
   'subject.status': { type: 'select', expr: orders.status },
@@ -87,8 +44,6 @@ const SERIES = {
   transfer: 'transfer_order',
 } as const satisfies Record<OrderKind, string>;
 
-const notFound = () => new ORPCError('NOT_FOUND', { message: 'No such order' });
-
 /** Selling takes `orderSell`; asking a warehouse for goods takes `stockManage`. */
 const mayWork = (member: Pick<PluginMember, 'can'>, kind: OrderKind) => {
   const action = kind === 'transfer' ? PERMISSIONS.stockManage : PERMISSIONS.orderSell;
@@ -111,32 +66,6 @@ const onTripIs = (onTrip: boolean | undefined) => {
   return onTrip ? onOpenTrip(orders.id) : not(onOpenTrip(orders.id));
 };
 
-export const orderWithLines = async (tx: Tx, id: string) => {
-  const [order] = await orderRows(tx).where(eq(orders.id, id));
-
-  if (!order) throw notFound();
-
-  const lines = await linesOf(tx, order);
-
-  const [coupon] = order.couponId
-    ? await tx.select({ code: coupons.code }).from(coupons).where(eq(coupons.id, order.couponId))
-    : [];
-
-  return { ...order, couponCode: coupon?.code ?? null, lines };
-};
-
-export const lockedOrder = async (tx: Tx, id: string) => {
-  const [order] = await tx
-    .select({ status: orders.status, kind: orders.kind, createdBy: orders.createdBy })
-    .from(orders)
-    .where(eq(orders.id, id))
-    .for('update');
-
-  if (!order) throw notFound();
-
-  return order;
-};
-
 const writeLines = async (
   tx: Tx,
   orgId: string,
@@ -145,16 +74,12 @@ const writeLines = async (
 ) => {
   await tx.delete(orderLines).where(eq(orderLines.orderId, orderId));
   await tx.insert(orderLines).values(
-    lines.map(({ productId, quantity, unitPrice, discount, amount, position }) => ({
+    lines.map(({ quantity, ...line }) => ({
+      ...line,
       orgId,
       orderId,
-      position,
-      productId,
       quantity,
       requestedQuantity: quantity,
-      unitPrice,
-      discount,
-      amount,
     })),
   );
 };

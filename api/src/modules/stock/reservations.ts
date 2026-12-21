@@ -1,52 +1,34 @@
 import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
-import { and, desc, eq, getTableColumns, sql, type Table } from 'drizzle-orm';
-import { createSelectSchema } from 'drizzle-zod';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
-import type { Tx } from '#/db/client.ts';
-import { stockReservations } from '#/db/schema.ts';
-import { productMatches } from '#/modules/products/products.ts';
+import { orderLines, orders } from '#/db/schema.ts';
+import { productIdsMatching } from '#/modules/products/core.ts';
+import { lineGate } from '#/modules/selling/rows.ts';
 import { reads } from '#/orpc.ts';
-import type { Reference, Wanted } from './referenced.ts';
 
-export const reserve = async (
-  tx: Tx,
-  orgId: string,
-  reference: Reference & { note: string },
-  wanted: Wanted[],
-) => {
-  const { referenceType, referenceId, note } = reference;
+/** Where an open order's line holds its goods. */
+const heldAt = lineGate(orders.branchId);
 
-  await tx
-    .delete(stockReservations)
-    .where(
-      and(
-        eq(stockReservations.referenceType, referenceType),
-        eq(stockReservations.referenceId, referenceId),
-      ),
-    );
-
-  if (wanted.length === 0) return;
-
-  await tx
-    .insert(stockReservations)
-    .values(wanted.map((line) => ({ ...line, orgId, referenceType, referenceId, note })));
-};
-
-export const reservedOf = (outer: Table) =>
-  sql`(select coalesce(sum(held.quantity), 0) from ${stockReservations} held where held.product_id = ${outer}.product_id and held.branch_id = ${outer}.branch_id)`.mapWith(
-    Number,
-  );
+/** Orders that hold their goods: drafts, and accepted ones until they ship. */
+export const holding = inArray(orders.status, ['draft', 'accepted']);
 
 const FILTER_FIELDS = {
-  'subject.productId': { type: 'product', expr: stockReservations.productId },
-  'subject.branchId': { type: 'select', expr: stockReservations.branchId },
-  'subject.createdAt': { type: 'date', expr: stockReservations.createdAt },
+  'subject.productId': { type: 'product', expr: orderLines.productId },
+  'subject.branchId': { type: 'select', expr: heldAt },
+  'subject.createdAt': { type: 'date', expr: orders.createdAt },
 } satisfies FilterFields;
 
-const { orgId: _orgId, ...columns } = getTableColumns(stockReservations);
-
-const Reservation = createSelectSchema(stockReservations).omit({ orgId: true });
+const Reservation = z.object({
+  id: z.string(),
+  referenceType: z.string(),
+  referenceId: z.string(),
+  note: z.string(),
+  branchId: z.string(),
+  productId: z.string(),
+  quantity: z.number(),
+  createdAt: z.date(),
+});
 
 const reservations = reads(PERMISSIONS.stockView)
   .route({ method: 'GET', summary: 'List the goods open orders hold, newest first' })
@@ -59,27 +41,37 @@ const reservations = reads(PERMISSIONS.stockView)
     }),
   )
   .output(z.object({ items: z.array(Reservation), nextCursor: z.number().nullable() }))
-  .handler(async ({ input, context: { tx } }) => {
+  .handler(async ({ input, context: { tx, member } }) => {
     const offset = input.cursor ?? 0;
+    const matching = input.search ? await productIdsMatching(member.orgId, input.search) : null;
 
     const rows = await tx
-      .select(columns)
-      .from(stockReservations)
+      .select({
+        id: orderLines.id,
+        referenceType: sql<string>`'retail.' || ${orders.kind} || '_order'`,
+        referenceId: orders.id,
+        note: orders.number,
+        branchId: heldAt,
+        productId: orderLines.productId,
+        quantity: orderLines.quantity,
+        createdAt: orders.createdAt,
+      })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
       .where(
         and(
+          holding,
           compileFilter(FILTER_FIELDS, input.filter),
-          productMatches(stockReservations.productId, input.search),
+          matching ? inArray(orderLines.productId, matching) : undefined,
         ),
       )
-      .orderBy(desc(stockReservations.createdAt), desc(stockReservations.id))
+      .orderBy(desc(orders.createdAt), desc(orderLines.id))
       .limit(input.limit + 1)
       .offset(offset);
 
-    const more = rows.length > input.limit;
-
     return {
       items: rows.slice(0, input.limit),
-      nextCursor: more ? offset + input.limit : null,
+      nextCursor: rows.length > input.limit ? offset + input.limit : null,
     };
   });
 

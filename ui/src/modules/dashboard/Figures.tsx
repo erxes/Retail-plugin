@@ -92,16 +92,16 @@ const SalesFigures = ({ sales, asOf }: { sales: Sales; asOf: number }) => {
 
 const StockValue = ({ stock }: { stock: Overview['stock'] }) => {
   const { t } = useTranslation('retail');
-  const { currency, number } = useFormat();
+  const { number } = useFormat();
 
   return (
     <Figure
       icon={IconCoins}
-      title={t('stock-value', 'Stock value')}
-      value={currency(stock.value, CURRENCY)}
-      note={t('stock-value-note', {
-        units: number(stock.units),
-        defaultValue: '{{units}} units on hand',
+      title={t('stock-units', 'Units on hand')}
+      value={number(stock.units)}
+      note={t('stock-kinds-note', {
+        count: stock.inStock,
+        defaultValue: '{{count}} products in stock',
       })}
       to={paths.balances}
     />

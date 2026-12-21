@@ -22,7 +22,7 @@ const list = reads(PERMISSIONS.stockView)
   .output(z.array(Insight))
   .handler(async ({ input: { branchId, timeZone }, context: { tx, member } }) => {
     const found = [
-      ...(await stockInsights(tx, timeZone, branchId)),
+      ...(await stockInsights(tx, member.orgId, timeZone, branchId)),
       ...(member.can(PERMISSIONS.orderView) ? await sellingInsights(tx, branchId) : []),
       ...(member.can(PERMISSIONS.creditView) && !branchId ? await creditInsights(tx) : []),
     ];

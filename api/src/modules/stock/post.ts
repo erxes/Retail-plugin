@@ -1,63 +1,17 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
-import { inTurn, type Tx } from '#/db/client.ts';
-import { stockDocuments, stockLines, stockMoves } from '#/db/schema.ts';
-import { writes } from '#/orpc.ts';
+import { inTurn } from '#/db/client.ts';
+import { stockDocuments, stockLines } from '#/db/schema.ts';
+import { logger } from '#/logger.ts';
+import { callsCore } from '#/orpc.ts';
+import { lotsAt } from './core.ts';
 import { documentErrors, documentWithLines, lockedDraft } from './documents.ts';
-import { leavesOf } from '#/modules/places/leaves.ts';
-import { stockOf } from './ledger.ts';
-import { planPosting, type Plan } from './posting.ts';
-import { Shortage, StockDocumentWithLines } from './schemas.ts';
+import { documentDoc, sendDocument } from './moves.ts';
+import { StockDocumentWithLines } from './schemas.ts';
+import { queueStock, Shortage, shortageOf } from './send.ts';
 
-type Draft = Awaited<ReturnType<typeof documentWithLines>>;
-
-export const lockLedger = (tx: Tx, orgId: string) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`retail_stock:${orgId}`}))`);
-
-/**
- * Goods coming into a warehouse land at each product's gate; `exact` posts them at the branch
- * named, as an order's own moves do.
- */
-export const planOf = async (tx: Tx, draft: Draft, exact = false) => {
-  const productIds = draft.lines.map((line) => line.productId);
-  const incoming = draft.toBranchId ?? draft.branchId;
-  const routed = !exact && (draft.kind === 'receipt' || draft.kind === 'transfer');
-
-  const landing = routed ? await leavesOf(tx, incoming, productIds) : () => incoming;
-
-  return planPosting(
-    { ...draft, landing },
-    draft.lines,
-    await stockOf(tx, draft.branchId, productIds),
-  );
-};
-
-export const writePosting = async (
-  tx: Tx,
-  { orgId, userId }: { orgId: string; userId: string },
-  draft: Draft,
-  plan: Plan,
-) => {
-  await inTurn(plan.counted, ({ lineId, systemQuantity }) =>
-    tx.update(stockLines).set({ systemQuantity }).where(eq(stockLines.id, lineId)),
-  );
-
-  if (plan.moves.length > 0)
-    await tx.insert(stockMoves).values(
-      plan.moves.map((move) => ({
-        ...move,
-        orgId,
-        documentId: draft.id,
-        movedAt: draft.documentDate,
-      })),
-    );
-
-  await tx
-    .update(stockDocuments)
-    .set({ status: 'posted', postedBy: userId, postedAt: new Date() })
-    .where(eq(stockDocuments.id, draft.id));
-};
+type Document = Awaited<ReturnType<typeof documentWithLines>>;
 
 const postErrors = {
   ...documentErrors,
@@ -69,27 +23,112 @@ const postErrors = {
   },
 };
 
-const post = writes(PERMISSIONS.stockPost)
-  .route({ summary: 'Post a draft stock document: its lines enter the ledger' })
+/**
+ * What a count found there, per line, from core: a line with a lot counts that lot; one without
+ * counts the product's goods in no lot the count lists, or all of them when it lists none.
+ */
+const systemQuantities = async (orgId: string, document: Document) => {
+  const lots = await lotsAt(
+    orgId,
+    document.branchId,
+    document.lines.map((line) => line.productId),
+  );
+
+  return document.lines.map((line) => {
+    const ofProduct = lots.filter((lot) => lot.productId === line.productId);
+
+    if (line.lotNumber !== null)
+      return {
+        lineId: line.id,
+        systemQuantity: ofProduct
+          .filter((lot) => lot.lotNumber === line.lotNumber)
+          .reduce((sum, lot) => sum + lot.count, 0),
+      };
+
+    const listed = new Set(
+      document.lines
+        .filter((other) => other.productId === line.productId && other.lotNumber !== null)
+        .map((other) => other.lotNumber),
+    );
+
+    return {
+      lineId: line.id,
+      systemQuantity: ofProduct
+        .filter((lot) => lot.lotNumber === null || !listed.has(lot.lotNumber))
+        .reduce((sum, lot) => sum + lot.count, 0),
+    };
+  });
+};
+
+const asked = (document: Document) => (productId: string) =>
+  document.lines
+    .filter((line) => line.productId === productId)
+    .reduce((sum, line) => sum + Math.abs(line.quantity), 0);
+
+/** Sends a document again as it is saved, after a post that core took but retail didn't keep. */
+const undo = (orgId: string, document: Document) =>
+  sendDocument(orgId, document.id).catch((error: unknown) => {
+    logger.warn({ err: error, orgId, ...documentDoc(document) }, 'stock waits for its job');
+  });
+
+const post = callsCore(PERMISSIONS.stockPost)
+  .route({ summary: 'Post a draft stock document: core moves its goods' })
   .errors(postErrors)
   .input(z.object({ id: z.string() }))
   .output(StockDocumentWithLines)
-  .handler(async ({ input, context: { tx, member }, errors }) => {
-    await lockLedger(tx, member.orgId);
-    await lockedDraft(tx, input.id, () => errors.DOCUMENT_POSTED());
+  .handler(async ({ input, context: { member, inOrg }, errors }) => {
+    const draft = await inOrg(async (tx) => {
+      await lockedDraft(tx, input.id, () => errors.DOCUMENT_POSTED());
 
-    const draft = await documentWithLines(tx, input.id);
+      const found = await documentWithLines(tx, input.id);
 
-    if (draft.lines.length === 0) throw errors.EMPTY_DOCUMENT();
+      if (found.lines.length === 0) throw errors.EMPTY_DOCUMENT();
 
-    const plan = await planOf(tx, draft);
+      // Sends what is saved later on, whatever becomes of the post.
+      await queueStock(tx, member.orgId, documentDoc(found));
 
-    if (plan.shortages.length > 0)
-      throw errors.INSUFFICIENT_STOCK({ data: { shortages: plan.shortages } });
+      return found;
+    });
 
-    await writePosting(tx, member, draft, plan);
+    const counted = draft.kind === 'count' ? await systemQuantities(member.orgId, draft) : [];
 
-    return documentWithLines(tx, draft.id);
+    const posted = await inOrg(async (tx) => {
+      await lockedDraft(tx, input.id, () => errors.DOCUMENT_POSTED());
+
+      await inTurn(counted, ({ lineId, systemQuantity }) =>
+        tx
+          .update(stockLines)
+          .set({ systemQuantity })
+          .where(and(eq(stockLines.id, lineId), eq(stockLines.documentId, input.id))),
+      );
+
+      await tx
+        .update(stockDocuments)
+        .set({ status: 'posted', postedBy: member.userId, postedAt: new Date() })
+        .where(eq(stockDocuments.id, input.id));
+
+      return documentWithLines(tx, input.id);
+    });
+
+    try {
+      await sendDocument(member.orgId, input.id, true);
+    } catch (error) {
+      await inOrg((tx) =>
+        tx
+          .update(stockDocuments)
+          .set({ status: 'draft', postedBy: null, postedAt: null })
+          .where(eq(stockDocuments.id, input.id)),
+      );
+      await undo(member.orgId, posted);
+
+      const short = shortageOf(error, asked(posted));
+
+      if (short) throw errors.INSUFFICIENT_STOCK({ data: { shortages: [short] } });
+
+      throw error;
+    }
+
+    return posted;
   });
 
 export const postProcedures = { post };

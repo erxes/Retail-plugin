@@ -30,16 +30,16 @@ export const Kpis = ({ report }: { report: MonthlyReport }) => {
   const { t } = useTranslation('retail');
   const { currency, number } = useFormat();
   const { issued, previousIssued, received, shrinkage, visits } = report;
-  const change = previousIssued > 0 ? Math.round((issued.value / previousIssued - 1) * 100) : null;
+  const change = previousIssued > 0 ? Math.round((issued.units / previousIssued - 1) * 100) : null;
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:grid-cols-2">
       <Kpi
-        label={t('report-issued', 'Goods out (at cost)')}
-        value={currency(issued.value, CURRENCY)}
+        label={t('report-issued-units', 'Goods out')}
+        value={t('report-units', { units: number(issued.units), defaultValue: '{{units}} units' })}
         note={
           change === null
-            ? t('report-units', { units: number(issued.units), defaultValue: '{{units}} units' })
+            ? ''
             : t('report-change', {
                 change: `${change > 0 ? '+' : ''}${change}%`,
                 defaultValue: '{{change}} on last month',
@@ -56,9 +56,9 @@ export const Kpis = ({ report }: { report: MonthlyReport }) => {
       />
       <Kpi
         label={t('report-shrinkage', 'Losses')}
-        value={currency(shrinkage, CURRENCY)}
+        value={t('report-units', { units: number(shrinkage), defaultValue: '{{units}} units' })}
         note={t('report-of-out', {
-          share: percent(shrinkage, issued.value),
+          share: percent(shrinkage, issued.units),
           defaultValue: '{{share}} of goods out',
         })}
       />
@@ -83,8 +83,8 @@ export const Kpis = ({ report }: { report: MonthlyReport }) => {
 const share = (value: number, top: number) => `${Math.round((value / Math.max(top, 1)) * 100)}%`;
 
 export const WeeksChart = ({ weeks }: { weeks: MonthlyReport['weeks'] }) => {
-  const { currency } = useFormat();
-  const top = Math.max(0, ...weeks.map((week) => week.value));
+  const { number } = useFormat();
+  const top = Math.max(0, ...weeks.map((week) => week.units));
 
   return (
     <div className="flex flex-col gap-1">
@@ -93,12 +93,12 @@ export const WeeksChart = ({ weeks }: { weeks: MonthlyReport['weeks'] }) => {
           <div
             key={week.week}
             className="flex h-full flex-1 items-end justify-center"
-            title={`${week.week}: ${currency(week.value, CURRENCY)}`}
+            title={`${week.week}: ${number(week.units)}`}
           >
             <div
               data-retail-report-chart-bar
               className="h-(--bar) w-full max-w-6 rounded-t bg-primary"
-              style={{ '--bar': share(week.value, top) }}
+              style={{ '--bar': share(week.units, top) }}
             />
           </div>
         ))}
@@ -116,7 +116,7 @@ export const WeeksChart = ({ weeks }: { weeks: MonthlyReport['weeks'] }) => {
 
 export const SourcesTable = ({ issued }: { issued: MonthlyReport['issued'] }) => {
   const { t } = useTranslation('retail');
-  const { currency } = useFormat();
+  const { number } = useFormat();
 
   const rows = [
     { key: 'pos', label: t('report-pos', 'POS sales'), value: issued.pos },
@@ -129,7 +129,7 @@ export const SourcesTable = ({ issued }: { issued: MonthlyReport['issued'] }) =>
       <ReportTable.Header>
         <ReportTable.Row>
           <ReportTable.Head>{t('report-source', 'Where it went')}</ReportTable.Head>
-          <ReportTable.Head className="text-right">{t('value', 'Value')}</ReportTable.Head>
+          <ReportTable.Head className="text-right">{t('units', 'Units')}</ReportTable.Head>
           <ReportTable.Head className="text-right">{t('share', 'Share')}</ReportTable.Head>
         </ReportTable.Row>
       </ReportTable.Header>
@@ -138,10 +138,10 @@ export const SourcesTable = ({ issued }: { issued: MonthlyReport['issued'] }) =>
           <ReportTable.Row key={row.key}>
             <ReportTable.Cell>{row.label}</ReportTable.Cell>
             <ReportTable.Cell className="text-right whitespace-nowrap break-normal">
-              {currency(row.value, CURRENCY)}
+              {number(row.value)}
             </ReportTable.Cell>
             <ReportTable.Cell className="text-right whitespace-nowrap break-normal">
-              {percent(row.value, issued.value)}
+              {percent(row.value, issued.units)}
             </ReportTable.Cell>
           </ReportTable.Row>
         ))}
@@ -152,7 +152,7 @@ export const SourcesTable = ({ issued }: { issued: MonthlyReport['issued'] }) =>
 
 export const ProductsTable = ({ products }: { products: MonthlyReport['products'] }) => {
   const { t } = useTranslation('retail');
-  const { currency, number } = useFormat();
+  const { number } = useFormat();
 
   return (
     <ReportTable>
@@ -160,7 +160,6 @@ export const ProductsTable = ({ products }: { products: MonthlyReport['products'
         <ReportTable.Row>
           <ReportTable.Head>{t('product', 'Product')}</ReportTable.Head>
           <ReportTable.Head className="text-right">{t('units', 'Units')}</ReportTable.Head>
-          <ReportTable.Head className="text-right">{t('value', 'Value')}</ReportTable.Head>
         </ReportTable.Row>
       </ReportTable.Header>
       <ReportTable.Body>
@@ -171,9 +170,6 @@ export const ProductsTable = ({ products }: { products: MonthlyReport['products'
             </ReportTable.Cell>
             <ReportTable.Cell className="text-right whitespace-nowrap break-normal">
               {number(product.units)}
-            </ReportTable.Cell>
-            <ReportTable.Cell className="text-right whitespace-nowrap break-normal">
-              {currency(product.value, CURRENCY)}
             </ReportTable.Cell>
           </ReportTable.Row>
         ))}

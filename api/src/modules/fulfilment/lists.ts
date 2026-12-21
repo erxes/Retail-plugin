@@ -7,15 +7,14 @@ import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import {
   companies,
+  orderLines,
   orders,
   PICK_STATUSES,
   pickLines,
   pickLists,
   places,
-  PRODUCT_UNITS,
-  products,
 } from '#/db/schema.ts';
-import type { orderWithLines } from '#/modules/selling/orders.ts';
+import type { orderWithLines } from '#/modules/selling/rows.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -51,13 +50,15 @@ const PickList = createSelectSchema(pickLists).omit({ orgId: true }).extend({
 
 const PickLine = createSelectSchema(pickLines)
   .omit({ orgId: true, pickListId: true })
-  .extend({
-    code: z.string(),
-    name: z.string(),
-    barcode: z.string().nullable(),
-    unit: z.enum(PRODUCT_UNITS),
-    packSize: z.number().nullable(),
-  });
+  .extend(
+    createSelectSchema(orderLines).pick({
+      code: true,
+      name: true,
+      barcode: true,
+      unit: true,
+      packSize: true,
+    }).shape,
+  );
 
 export const PickListWithLines = PickList.extend({ lines: z.array(PickLine) });
 
@@ -91,14 +92,14 @@ export const pickListWithLines = async (tx: Tx, id: string) => {
   const lines = await tx
     .select({
       ...lineColumns,
-      code: products.code,
-      name: products.name,
-      barcode: products.barcode,
-      unit: products.unit,
-      packSize: products.packSize,
+      code: orderLines.code,
+      name: orderLines.name,
+      barcode: orderLines.barcode,
+      unit: orderLines.unit,
+      packSize: orderLines.packSize,
     })
     .from(pickLines)
-    .innerJoin(products, eq(products.id, pickLines.productId))
+    .innerJoin(orderLines, eq(orderLines.id, pickLines.orderLineId))
     .where(eq(pickLines.pickListId, id))
     .orderBy(asc(pickLines.position));
 

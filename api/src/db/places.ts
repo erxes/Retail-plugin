@@ -1,5 +1,4 @@
 import { boolean, index, integer, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
-import { products } from './products.ts';
 import { AIMAGS } from './regions.ts';
 import { id, table } from './table.ts';
 
@@ -43,9 +42,7 @@ export const productPlaces = table(
     id: id(),
     orgId: text().notNull(),
     warehouseBranchId: text().notNull(),
-    productId: text()
-      .notNull()
-      .references(() => products.id, { onDelete: 'cascade' }),
+    productId: text().notNull(),
     gateBranchId: text().notNull(),
     updatedBy: text().notNull(),
     updatedAt: timestamp({ withTimezone: true })

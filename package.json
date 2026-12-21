@@ -19,7 +19,8 @@
     "dev:pos-server": "pnpm --filter @retail/pos-server dev",
     "dev:pos-ui": "pnpm --filter @retail/pos-ui dev",
     "image:context": "pnpm build && rm -rf .runtime && pnpm --filter @retail/api deploy --prod .runtime",
-    "image:pos-context": "pnpm --filter @retail/pos-server build && pnpm --filter @retail/pos-ui build && rm -rf .runtime-pos && pnpm --filter @retail/pos-server deploy --prod .runtime-pos"
+    "image:pos-context": "pnpm --filter @retail/pos-server build && pnpm --filter @retail/pos-ui build && rm -rf .runtime-pos && pnpm --filter @retail/pos-server deploy --prod .runtime-pos",
+    "seed": "pnpm --filter @retail/api seed"
   },
   "devDependencies": {
     "@erxes/lint": "0.1.4",

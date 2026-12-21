@@ -8,17 +8,7 @@ const StockLine = createSelectSchema(stockLines).omit({ orgId: true });
 
 export const StockDocumentWithLines = StockDocument.extend({ lines: z.array(StockLine) });
 
-export const StockKind = z.enum(STOCK_KINDS);
-
-export const Shortage = z.object({
-  productId: z.string(),
-  available: z.number(),
-  requested: z.number(),
-});
-
-export type Shortage = z.infer<typeof Shortage>;
-
-export type StockKind = z.infer<typeof StockKind>;
+const StockKind = z.enum(STOCK_KINDS);
 
 const Id = z.string().trim().min(1).max(100);
 

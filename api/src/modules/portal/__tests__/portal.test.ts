@@ -163,7 +163,7 @@ describe('the shop portal', () => {
       water: ['in_stock', true],
     });
     expect(rowOf(at.water)).toMatchObject({ unitPrice: 78_000, packSize: 12, unit: 'pcs' });
-    expect(rowOf(juice)).toMatchObject({ categoryId: drinks.id, restockAt: null });
+    expect(rowOf(juice)).toMatchObject({ categoryId: drinks.id });
     expect(rowOf(salt)?.unitPrice).toBe(12_000);
     await expect(shopper.catalog({ storeId, categoryId: drinks.id })).resolves.toMatchObject({
       items: [{ productId: juice }],

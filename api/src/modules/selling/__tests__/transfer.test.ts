@@ -62,7 +62,6 @@ describe('transfers', () => {
 
     await expect(balanceOf(manager, at.water, store.branchId)).resolves.toMatchObject({
       quantity: 4,
-      value: 2_000_000,
     });
     await expect(manager.receipts.list({ referenceId: asked.id })).resolves.toMatchObject({
       data: [],

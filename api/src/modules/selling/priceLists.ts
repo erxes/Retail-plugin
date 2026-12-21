@@ -90,7 +90,7 @@ const insertItems = async (
 ) => {
   if (items.length === 0) return;
 
-  await activeProducts(tx, [...new Set(items.map((item) => item.productId))]);
+  await activeProducts(orgId, [...new Set(items.map((item) => item.productId))]);
   await tx.insert(priceListItems).values(items.map((item) => ({ ...item, orgId, priceListId })));
 };
 

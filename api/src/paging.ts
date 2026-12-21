@@ -26,3 +26,23 @@ export const paged = <T>(
     totalCount,
   };
 };
+
+interface CursorPage<T> {
+  data: T[];
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+}
+
+/** Every row a cursor-paged list answers, page after page, up to `max`. */
+export const allPages = async <T>(
+  page: (cursor?: string) => Promise<CursorPage<T>>,
+  max = Number.POSITIVE_INFINITY,
+  cursor?: string,
+  found: T[] = [],
+): Promise<T[]> => {
+  const { data, pageInfo } = await page(cursor);
+  const all = [...found, ...data];
+
+  return pageInfo.hasNextPage && pageInfo.endCursor && all.length < max
+    ? allPages(page, max, pageInfo.endCursor, all)
+    : all;
+};

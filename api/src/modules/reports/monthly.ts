@@ -16,9 +16,9 @@ import { storesIn, visitsIn, zoneStores } from './team.ts';
 
 const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'A month is YYYY-MM');
 
+/** Units out: in all, at the till, on delivered orders, on other issues. */
 const Issued = z.object({
   units: z.number(),
-  value: z.number(),
   pos: z.number(),
   deals: z.number(),
   manual: z.number(),
@@ -30,8 +30,8 @@ const MonthlyReport = z.object({
   previousIssued: z.number(),
   received: z.object({ value: z.number(), receipts: z.number() }),
   shrinkage: z.number(),
-  weeks: z.array(z.object({ week: z.string(), value: z.number() })),
-  products: z.array(z.object({ productId: z.string(), units: z.number(), value: z.number() })),
+  weeks: z.array(z.object({ week: z.string(), units: z.number() })),
+  products: z.array(z.object({ productId: z.string(), units: z.number() })),
   visits: z.object({ planned: z.number(), done: z.number(), missed: z.number() }).nullable(),
   stores: z
     .object({
@@ -67,12 +67,13 @@ const monthly = reads(PERMISSIONS.stockView)
 
     return {
       month,
-      issued: await issued(tx, period, branchId),
-      previousIssued: (await issued(tx, periodOf(monthBefore(month), timeZone), branchId)).value,
+      issued: await issued(tx, period, timeZone, branchId),
+      previousIssued: (await issued(tx, periodOf(monthBefore(month), timeZone), timeZone, branchId))
+        .units,
       received: await received(tx, period, branchId),
-      shrinkage: await shrinkage(tx, period, branchId),
+      shrinkage: await shrinkage(tx, period, timeZone, branchId),
       weeks: await weeklyIssued(tx, month, timeZone, branchId),
-      products: await topProducts(tx, period, branchId),
+      products: await topProducts(tx, period, timeZone, branchId),
       visits: member.can(PERMISSIONS.visitView) ? await visitsIn(tx, period) : null,
       stores: b2b ? await storesIn(tx, period) : null,
       zones: b2b ? await zoneStores(tx) : [],

@@ -7,7 +7,8 @@ import { zoneProcedures } from '#/modules/b2b/zones.ts';
 import { dashboardProcedures } from '#/modules/dashboard/summary.ts';
 import { insightProcedures } from '#/modules/insights/insights.ts';
 import { categoryProcedures } from '#/modules/products/categories.ts';
-import { productProcedures } from '#/modules/products/products.ts';
+import { productWrites } from '#/modules/products/productWrites.ts';
+import { productReads } from '#/modules/products/products.ts';
 import { companyProcedures } from '#/modules/contacts/companies.ts';
 import { customerProcedures } from '#/modules/contacts/customers.ts';
 import { accountProcedures } from '#/modules/credit/accounts.ts';
@@ -41,6 +42,7 @@ import { runProcedures } from '#/modules/trips/run.ts';
 import { tripProcedures } from '#/modules/trips/trips.ts';
 import { vehicleProcedures } from '#/modules/trips/vehicles.ts';
 import { balanceProcedures } from '#/modules/stock/balances.ts';
+import { moveListProcedures } from '#/modules/stock/moveList.ts';
 import { documentProcedures } from '#/modules/stock/documents.ts';
 import { postProcedures } from '#/modules/stock/post.ts';
 import { reservationProcedures } from '#/modules/stock/reservations.ts';
@@ -60,7 +62,7 @@ export const router = {
   pickLists: { ...pickListProcedures, ...pickingProcedures },
   vehicles: vehicleProcedures,
   trips: { ...tripProcedures, ...planProcedures, ...autofillProcedures, ...runProcedures },
-  products: productProcedures,
+  products: { ...productReads, ...productWrites },
   productCategories: categoryProcedures,
   customers: customerProcedures,
   companies: companyProcedures,
@@ -79,7 +81,7 @@ export const router = {
   points: pointProcedures,
   credit: { ...accountProcedures, ...moveProcedures },
   stockDocuments: { ...documentProcedures, ...postProcedures },
-  stock: { ...balanceProcedures, ...reservationProcedures },
+  stock: { ...balanceProcedures, ...moveListProcedures, ...reservationProcedures },
   visits: { ...visitProcedures, ...workProcedures },
   zones: zoneProcedures,
   b2bStores: { ...storeProcedures, ...approvalProcedures },

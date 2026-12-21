@@ -31,3 +31,14 @@ export const withinPlace = (column: SQLWrapper, branchId: SQLWrapper | string) =
 /** `withinPlace`, or no condition when no place is named. */
 export const inPlace = (column: Column, branchId?: string) =>
   branchId ? withinPlace(column, branchId) : undefined;
+
+/** A place's branch and its gates' branches: where its stock lives. */
+export const branchesWithin = async (tx: Tx, branchId: string) => [
+  branchId,
+  ...(
+    await tx
+      .select({ branchId: places.branchId })
+      .from(places)
+      .where(eq(places.parentBranchId, branchId))
+  ).map((gate) => gate.branchId),
+];

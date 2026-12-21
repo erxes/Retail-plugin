@@ -9,6 +9,7 @@ import {
   CHART_DAYS,
   expiringLots,
   movesByDay,
+  placeStock,
   recentDocuments,
   stockByBranch,
   stockTotals,
@@ -29,12 +30,12 @@ const Summary = z.object({
   openReturns: z.number().nullable(),
 });
 
-const stockCounts = async (tx: Tx) => {
-  const stock = await stockTotals(tx);
-  const lots = await expiringLots(tx);
+const stockCounts = async (tx: Tx, orgId: string) => {
+  const stock = await placeStock(tx, orgId);
+  const lots = expiringLots(stock);
 
   return {
-    belowZero: stock.belowZero,
+    belowZero: stockTotals(stock).belowZero,
     expiring: lots.expired + lots.soon,
     heldOrders: (await held(tx)).orders,
   };
@@ -50,7 +51,7 @@ const summary = reads(...Object.values(PERMISSIONS))
     const visits = member.can(PERMISSIONS.visitView) ? await visitsToday(tx, timeZone) : null;
 
     return {
-      ...(member.can(PERMISSIONS.stockView) ? await stockCounts(tx) : NO_STOCK),
+      ...(member.can(PERMISSIONS.stockView) ? await stockCounts(tx, member.orgId) : NO_STOCK),
       openVisits: visits ? visits.planned + visits.inProgress : null,
       pendingStores: member.can(PERMISSIONS.b2bView) ? await pendingStores(tx) : null,
       overdueCompanies: member.can(PERMISSIONS.creditView)
@@ -61,14 +62,9 @@ const summary = reads(...Object.values(PERMISSIONS))
   });
 
 const Overview = z.object({
-  stock: z.object({
-    value: z.number(),
-    units: z.number(),
-    inStock: z.number(),
-    belowZero: z.number(),
-  }),
-  branches: z.array(z.object({ branchId: z.string(), value: z.number(), units: z.number() })),
-  products: z.array(z.object({ productId: z.string(), quantity: z.number(), value: z.number() })),
+  stock: z.object({ units: z.number(), inStock: z.number(), belowZero: z.number() }),
+  branches: z.array(z.object({ branchId: z.string(), units: z.number() })),
+  products: z.array(z.object({ productId: z.string(), quantity: z.number() })),
   held: z.object({ quantity: z.number(), orders: z.number() }),
   lots: z.object({
     expired: z.number(),
@@ -112,12 +108,15 @@ const overview = reads(PERMISSIONS.stockView)
   )
   .output(Overview)
   .handler(async ({ input: { branchId, timeZone }, context: { tx, member } }) => {
+    const stock = await placeStock(tx, member.orgId, branchId);
+    const everywhere = branchId ? await placeStock(tx, member.orgId) : stock;
+
     return {
-      stock: await stockTotals(tx, branchId),
-      branches: await stockByBranch(tx),
-      products: await topProducts(tx, branchId),
+      stock: stockTotals(stock),
+      branches: stockByBranch(everywhere),
+      products: topProducts(stock),
       held: await held(tx, branchId),
-      lots: await expiringLots(tx, branchId),
+      lots: expiringLots(stock),
       days: await movesByDay(tx, timeZone, branchId),
       documents: await recentDocuments(tx, branchId),
       visits: member.can(PERMISSIONS.visitView) ? await visitsToday(tx, timeZone) : null,

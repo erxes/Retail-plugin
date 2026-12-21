@@ -11,7 +11,8 @@ import { receiveReturn } from '#/modules/returns/steps.ts';
 import { drivesOrder, openStopOf, stopDelivered } from '#/modules/trips/stops.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { lockedOrder, orderErrors, orderWithLines } from './orders.ts';
+import { orderErrors } from './orders.ts';
+import { lockedOrder, orderWithLines } from './rows.ts';
 import { OrderWithLines } from './schemas.ts';
 import { moveTo, type Step } from './steps.ts';
 

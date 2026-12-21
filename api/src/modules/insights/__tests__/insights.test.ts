@@ -37,7 +37,6 @@ describe('insights', () => {
       kind: 'expiring_lots',
       severity: 'warning',
       count: 1,
-      amount: 10_000_00,
       productId: milk,
     });
 

@@ -5,17 +5,16 @@ import { dayIn, localDay, LOCAL_ZONE } from '#/days.ts';
 import {
   companies,
   creditMoves,
+  orderLines,
   orders,
   pickLists,
-  products,
-  stockMoves,
-  stockReservations,
   TRIP_OPEN,
   trips,
 } from '#/db/schema.ts';
 import { standingExprs } from '#/modules/credit/ledger.ts';
-import { inPlace } from '#/modules/places/leaves.ts';
 import { named, placeOf, placesUnder } from '#/modules/places/places.ts';
+import { lineGate } from '#/modules/selling/rows.ts';
+import { freeAt } from '#/modules/stock/free.ts';
 import { tripRows } from '#/modules/trips/rows.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
@@ -100,11 +99,9 @@ const gatesOf = async (tx: Tx, orgId: string, branchId: string) => {
   });
 };
 
-/** Draft orders holding goods at a gate that holds more than it has. */
-const shortages = async (tx: Tx, branchId: string): Promise<Alert[]> => {
-  const onHand = sql`(select coalesce(sum(${stockMoves.quantity}), 0) from ${stockMoves} where ${stockMoves.branchId} = ${stockReservations.branchId} and ${stockMoves.productId} = ${stockReservations.productId})`;
-
-  const held = sql`(select sum(other.quantity) from ${stockReservations} other where other.branch_id = ${stockReservations.branchId} and other.product_id = ${stockReservations.productId})`;
+/** Draft orders holding goods at a gate that holds more than it has for sale. */
+const shortages = async (tx: Tx, orgId: string, branchId: string): Promise<Alert[]> => {
+  const gate = lineGate(orders.branchId);
 
   const rows = await tx
     .select({
@@ -112,28 +109,25 @@ const shortages = async (tx: Tx, branchId: string): Promise<Alert[]> => {
       number: orders.number,
       companyId: orders.companyId,
       companyName: companies.primaryName,
-      product: products.name,
+      product: orderLines.name,
+      productId: orderLines.productId,
+      gateBranchId: gate,
     })
-    .from(stockReservations)
-    .innerJoin(
-      orders,
-      and(
-        eq(orders.id, stockReservations.referenceId),
-        sql`${stockReservations.referenceType} = 'retail.' || ${orders.kind} || '_order'`,
-      ),
-    )
-    .innerJoin(products, eq(products.id, stockReservations.productId))
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
     .leftJoin(companies, eq(companies.id, orders.companyId))
-    .where(
-      and(
-        eq(orders.branchId, branchId),
-        eq(orders.status, 'draft'),
-        inPlace(stockReservations.branchId, branchId),
-        sql`${held} > ${onHand}`,
-      ),
-    );
+    .where(and(eq(orders.branchId, branchId), eq(orders.status, 'draft')));
 
-  return [...Map.groupBy(rows, (row) => row.orderId).values()].flatMap((same) => {
+  const free = await freeAt(
+    orgId,
+    rows.map((row) => ({ branchId: row.gateBranchId, productId: row.productId })),
+  );
+
+  const short = rows.filter(
+    (row) => free({ branchId: row.gateBranchId, productId: row.productId }).free < 0,
+  );
+
+  return [...Map.groupBy(short, (row) => row.orderId).values()].flatMap((same) => {
     const [first] = same;
 
     return first
@@ -218,7 +212,7 @@ const board = reads(PERMISSIONS.orderAccept, PERMISSIONS.orderView)
       ...(await countsOf(tx, input.branchId, date)),
       gates: await gatesOf(tx, member.orgId, input.branchId),
       alerts: [
-        ...(await shortages(tx, input.branchId)),
+        ...(await shortages(tx, member.orgId, input.branchId)),
         ...(await overdue(tx, input.branchId)),
         ...(await overloads(tx, input.branchId, date)),
       ],

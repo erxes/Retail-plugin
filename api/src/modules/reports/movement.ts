@@ -1,52 +1,39 @@
 import { ORPCError } from '@orpc/server';
-import { type AnyColumn, and, asc, eq, lt, or, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { addDays, startOfDay, TimeZone } from '#/days.ts';
-import { products, stockDocuments, stockMoves } from '#/db/schema.ts';
-import { inPlace } from '#/modules/places/leaves.ts';
-import { SALE_REFERENCES, TRANSFER_REFERENCE } from '#/modules/selling/sync.ts';
+import { addDays, momentIn, TimeZone } from '#/days.ts';
+import { branchesWithin } from '#/modules/places/leaves.ts';
+import { listProducts, lookupProducts } from '#/modules/products/core.ts';
+import { stockAsOf } from '#/modules/stock/core.ts';
+import { type Flow, type FlowSource, flowsOf } from '#/modules/stock/flows.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { ofDocument } from './stock.ts';
-
-const [POS = '', ...DELIVERED] = SALE_REFERENCES;
-
-const among = (source: SQL, references: string[]) =>
-  sql`${source} in (${sql.join(
-    references.map((reference) => sql`${reference}`),
-    sql`, `,
-  )})`;
-
-const sumOf = (value: AnyColumn | SQL, where: SQL) =>
-  sql`coalesce(sum(${value}) filter (where ${where}), 0)`.mapWith(Number);
 
 const MovementRow = z.object({
   productId: z.string(),
   name: z.string(),
   code: z.string(),
   openingUnits: z.number(),
-  openingValue: z.number(),
   received: z.number(),
-  receivedValue: z.number(),
   pos: z.number(),
   orders: z.number(),
   otherOut: z.number(),
-  outValue: z.number(),
   transferred: z.number(),
-  transferredValue: z.number(),
   adjusted: z.number(),
-  adjustedValue: z.number(),
   closingUnits: z.number(),
-  closingValue: z.number(),
 });
 
 const Day = z.iso.date();
+
+const sumOf = (flows: Flow[], sources: FlowSource[], sign = 1) =>
+  flows
+    .filter((flow) => sources.includes(flow.source))
+    .reduce((sum, flow) => sum + sign * flow.quantity, 0);
 
 export const movement = reads(PERMISSIONS.stockView)
   .route({
     method: 'GET',
     summary:
-      'Stock movement by product for a period, in units and at cost: opening, received, out (POS, delivered orders, other issues), transfers, adjustments and closing',
+      'Stock movement by product for a period, in units: opening, received, out (POS, delivered orders, other issues), transfers, adjustments and closing',
   })
   .input(
     z.object({
@@ -57,60 +44,46 @@ export const movement = reads(PERMISSIONS.stockView)
     }),
   )
   .output(z.array(MovementRow))
-  .handler(async ({ input: { from, to, branchId, timeZone }, context: { tx } }) => {
+  .handler(async ({ input: { from, to, branchId, timeZone }, context: { tx, member } }) => {
     if (from > to) {
       throw new ORPCError('BAD_REQUEST', { message: 'The period starts after it ends' });
     }
 
-    const start = startOfDay(from, timeZone);
-    const end = startOfDay(addDays(to, 1), timeZone);
-    const { quantity, unitCost, movedAt } = stockMoves;
-    const { kind } = stockDocuments;
-    const source = sql`coalesce(${stockDocuments.referenceType}, 'manual')`;
-    const before = sql`${movedAt} < ${start}`;
-    const during = sql`${movedAt} >= ${start}`;
-    const fromSales = among(source, SALE_REFERENCES);
-    const ordered = sql`${source} = ${TRANSFER_REFERENCE}`;
-    const out = sql`-${quantity}`;
-    const value = sql`${quantity} * ${unitCost}`;
-    const receivedIn = sql`${during} and ${kind} = 'receipt' and not ${fromSales} and not ${ordered}`;
-    const otherOutIn = sql`${during} and ${kind} = 'issue' and not ${fromSales} and not ${ordered}`;
-    const transferIn = sql`${during} and (${kind} = 'transfer' or ${ordered})`;
-    const adjustedIn = sql`${during} and ${kind} in ('adjustment', 'count')`;
+    const period = { from: momentIn(from, 0, timeZone), to: momentIn(addDays(to, 1), 0, timeZone) };
 
-    return tx
-      .select({
-        productId: stockMoves.productId,
-        name: sql<string>`coalesce(${products.name}, ${stockMoves.productId})`,
-        code: sql<string>`coalesce(${products.code}, '')`,
-        openingUnits: sumOf(quantity, before),
-        openingValue: sumOf(value, before),
-        received: sumOf(quantity, receivedIn),
-        receivedValue: sumOf(value, receivedIn),
-        pos: sumOf(out, sql`${during} and ${source} = ${POS}`),
-        orders: sumOf(out, sql`${during} and ${among(source, DELIVERED)}`),
-        otherOut: sumOf(out, otherOutIn),
-        outValue: sumOf(
-          sql`-${value}`,
-          sql`${during} and (${fromSales} or (${kind} = 'issue' and not ${ordered}))`,
-        ),
-        transferred: sumOf(quantity, transferIn),
-        transferredValue: sumOf(value, transferIn),
-        adjusted: sumOf(quantity, adjustedIn),
-        adjustedValue: sumOf(value, adjustedIn),
-        closingUnits: sql`coalesce(sum(${quantity}), 0)`.mapWith(Number),
-        closingValue: sql`coalesce(sum(${value}), 0)`.mapWith(Number),
-      })
-      .from(stockMoves)
-      .innerJoin(stockDocuments, ofDocument)
-      .leftJoin(products, eq(products.id, stockMoves.productId))
-      .where(and(lt(movedAt, end), inPlace(stockMoves.branchId, branchId)))
-      .groupBy(stockMoves.productId, products.name, products.code)
-      .having(
-        or(
-          sql`sum(${quantity}) filter (where ${before}) <> 0`,
-          sql`count(*) filter (where ${during}) > 0`,
-        ),
-      )
-      .orderBy(asc(stockMoves.productId));
+    const flows = Map.groupBy(
+      await flowsOf(tx, period, timeZone, branchId),
+      (flow) => flow.productId,
+    );
+
+    const branches = branchId ? await branchesWithin(tx, branchId) : undefined;
+    const ids = (await listProducts(member.orgId, {})).map((product) => product.id);
+    const all = [...new Set([...ids, ...flows.keys()])];
+
+    const [opening, closing, named] = await Promise.all([
+      stockAsOf(member.orgId, all, branches, period.from),
+      stockAsOf(member.orgId, all, branches, period.to),
+      lookupProducts(member.orgId, all),
+    ]);
+
+    return all
+      .filter((productId) => opening(productId) !== 0 || flows.has(productId))
+      .toSorted()
+      .map((productId) => {
+        const of = flows.get(productId) ?? [];
+
+        return {
+          productId,
+          name: named.get(productId)?.name ?? productId,
+          code: named.get(productId)?.code ?? '',
+          openingUnits: opening(productId),
+          received: sumOf(of, ['receipt']),
+          pos: sumOf(of, ['pos'], -1),
+          orders: sumOf(of, ['orders'], -1),
+          otherOut: sumOf(of, ['issue'], -1),
+          transferred: sumOf(of, ['transfer']),
+          adjusted: sumOf(of, ['adjustment', 'count']),
+          closingUnits: closing(productId),
+        };
+      });
   });

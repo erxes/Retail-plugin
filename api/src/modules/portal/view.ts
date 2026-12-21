@@ -6,7 +6,7 @@ import { core } from '#/core.ts';
 import type { Tx } from '#/db/client.ts';
 import { orders, pickLists, tripStops, trips, vehicles } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
-import { orderWithLines } from '#/modules/selling/orders.ts';
+import { orderWithLines } from '#/modules/selling/rows.ts';
 import { Order, OrderLine } from '#/modules/selling/schemas.ts';
 
 /** An order as its shop sees it: when it moved through each step, and how it is paid. */

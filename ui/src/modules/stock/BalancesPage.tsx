@@ -5,7 +5,6 @@ import {
   IconBuildingStore,
   IconBuildingWarehouse,
   IconCircleCheck,
-  IconCoins,
   IconLock,
   IconStack2,
 } from '@tabler/icons-react';
@@ -28,14 +27,12 @@ import { useTranslation } from 'react-i18next';
 import {
   BranchCell,
   head,
-  MoneyCell,
   productMoreColumn,
   NumberCell,
   ProductCell,
   sticky,
 } from '~/components/columns.tsx';
 import { CursorTable } from '~/components/CursorTable.tsx';
-import { CURRENCY } from '~/components/currency.ts';
 import { orpc } from '~/orpc.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
@@ -47,7 +44,7 @@ const useBalances = () => {
 
   return useInfiniteQuery(
     orpc.stock.balances.infiniteOptions({
-      input: (cursor: string | undefined) => ({ cursor, search, filter }),
+      input: (cursor: number | undefined) => ({ cursor, search, filter }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),
@@ -84,13 +81,7 @@ const columnsOf = (t: Translate): RecordTableColumnDef<Balance>[] => [
     id: 'free',
     header: head(IconCircleCheck, t('free', 'Free')),
     size: 130,
-    cell: ({ row }) => <NumberCell value={row.original.quantity - row.original.reserved} />,
-  },
-  {
-    id: 'value',
-    header: head(IconCoins, t('value', 'Value')),
-    size: 160,
-    cell: ({ row }) => <MoneyCell value={row.original.value} currency={CURRENCY} />,
+    cell: ({ row }) => <NumberCell value={row.original.free} />,
   },
 ];
 

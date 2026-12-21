@@ -3,7 +3,6 @@ import { productQueries } from '@/products/productQueries.ts';
 import { Badge, BranchesInline, ProductsInline, useFormat, useOpenRecord } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CURRENCY } from '~/components/currency.ts';
 import { paths } from '~/layout/paths.ts';
 import { KIND_INFO } from '@/stock/kinds.ts';
 import { STOCK_DOCUMENT_TYPE } from '@/stock/useStockDocuments.ts';
@@ -115,11 +114,11 @@ export const DocumentsTile = ({ documents }: { documents: Overview['documents'] 
 
 export const ProductsTile = ({ products }: { products: Overview['products'] }) => {
   const { t } = useTranslation('retail');
-  const { currency, number } = useFormat();
+  const { number } = useFormat();
 
   return (
     <Tile
-      title={t('top-products', 'Most stock value')}
+      title={t('top-products-units', 'Most units on hand')}
       to={paths.balances}
       more={t('stock-balances', 'Stock balances')}
     >
@@ -131,9 +130,8 @@ export const ProductsTile = ({ products }: { products: Overview['products'] }) =
             <Row key={product.productId}>
               <span className="w-4 text-muted-foreground tabular-nums">{index + 1}</span>
               <Product id={product.productId} />
-              <span className="tabular-nums text-muted-foreground">{number(product.quantity)}</span>
               <span className="w-28 text-right font-medium tabular-nums">
-                {currency(product.value, CURRENCY)}
+                {number(product.quantity)}
               </span>
             </Row>
           ))}

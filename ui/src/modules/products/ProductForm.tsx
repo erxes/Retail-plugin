@@ -27,7 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
 import { SupplyRows, supplyInput, supplyOf } from './SupplyRows.tsx';
 import { productQueries } from './productQueries.ts';
-import { PRODUCT_UNITS, type ProductUnit, UNIT_LABELS } from './units.ts';
+import { PRODUCT_UNITS, type ProductUnit, UNIT_LABELS, unitOf } from './units.ts';
 import type { Product } from './useProducts.ts';
 import { useProductsRefresh } from './useProductSteps.ts';
 import { CURRENCY } from '~/components/currency.ts';
@@ -37,6 +37,7 @@ export interface ProductValues {
   packSize: number | '';
   supplierId: string;
   alcohol: boolean;
+  tracksLots: boolean;
   code: string;
   name: string;
   barcode: string;
@@ -54,7 +55,7 @@ const defaultsOf = (product?: Product): ProductValues => ({
   name: product?.name ?? '',
   barcode: product?.barcode ?? '',
   categoryId: product?.categoryId ?? '',
-  unit: product?.unit ?? 'pcs',
+  unit: unitOf(product?.unit ?? '') ?? 'pcs',
   price: product ? toAmountInput(product.price, product.currency) : '',
   classificationCode: product?.classificationCode ?? '',
   cityTax: product?.cityTax ?? false,
@@ -254,10 +255,10 @@ export const ProductForm = ({
   const { error, isPending } = product ? update : create;
 
   const save = form.handleSubmit(
-    ({ barcode, categoryId, price, classificationCode, ...values }) => {
+    ({ barcode, categoryId, price, classificationCode, tracksLots: _tracksLots, ...values }) => {
       const fields = {
         ...values,
-        ...supplyInput(values),
+        ...supplyInput({ ...values, tracksLots: _tracksLots }),
         barcode: barcode || null,
         classificationCode: classificationCode.trim() || null,
         categoryId: categoryId || null,

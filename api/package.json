@@ -23,7 +23,8 @@
     "start": "node --enable-source-maps --import ./dist/telemetry.mjs dist/main.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=../.env src/migrate.ts",
-    "db:check": "drizzle-kit check"
+    "db:check": "drizzle-kit check",
+    "seed": "node --env-file-if-exists=../.env src/seed.ts"
   },
   "dependencies": {
     "@erxes/core-contract": "0.1.0-v2.70",

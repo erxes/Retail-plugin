@@ -1,9 +1,10 @@
-import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
+import { compileFilter, type FilterFields, FilterParam, textArray } from '@erxes/plugin-sdk/filter';
 import { ORPCError } from '@orpc/server';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { places, productPlaces, products } from '#/db/schema.ts';
-import { productMatches } from '#/modules/products/products.ts';
+import { places, productPlaces } from '#/db/schema.ts';
+import { catalogProducts } from '#/modules/catalog/catalog.ts';
+import { lookupProducts } from '#/modules/products/core.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { warehouseOf } from './places.ts';
@@ -15,6 +16,8 @@ const ProductPlace = z.object({
   warehouseBranchId: z.string(),
   gateBranchId: z.string().nullable(),
 });
+
+const Placed = z.array(ProductPlace.omit({ warehouseBranchId: true }));
 
 const list = reads(PERMISSIONS.stockView, PERMISSIONS.placeManage)
   .route({
@@ -33,42 +36,39 @@ const list = reads(PERMISSIONS.stockView, PERMISSIONS.placeManage)
     }),
   )
   .output(z.object({ items: z.array(ProductPlace), nextCursor: z.number().nullable() }))
-  .handler(async ({ input, context: { tx } }) => {
+  .handler(async ({ input, context: { tx, member } }) => {
     await warehouseOf(tx, input.warehouseBranchId);
 
     const offset = input.cursor ?? 0;
     const at = sql`coalesce(${productPlaces.gateBranchId}, ${input.warehouseBranchId})`;
     const fields = { 'subject.gateBranchId': { type: 'select', expr: at } } satisfies FilterFields;
 
-    const rows = await tx
-      .select({
-        productId: products.id,
-        warehouseBranchId: sql<string>`${input.warehouseBranchId}::text`,
-        gateBranchId: productPlaces.gateBranchId,
-      })
-      .from(products)
-      .leftJoin(
-        productPlaces,
+    // Core's active products by name, with the gate each sits at here: a list SQL can filter.
+    const ids = (await catalogProducts(tx, member.orgId, { search: input.search })).map(
+      (product) => product.id,
+    );
+
+    const { rows } = await tx.execute(sql`
+      select listed.product_id as "productId", ${productPlaces.gateBranchId} as "gateBranchId"
+      from unnest(${textArray(ids)}::text[]) with ordinality as listed(product_id, position)
+      left join ${productPlaces} on ${productPlaces.productId} = listed.product_id
+        and ${productPlaces.warehouseBranchId} = ${input.warehouseBranchId}
+      where ${
         and(
-          eq(productPlaces.productId, products.id),
-          eq(productPlaces.warehouseBranchId, input.warehouseBranchId),
-        ),
-      )
-      .where(
-        and(
-          eq(products.status, 'active'),
-          productMatches(products.id, input.search),
           input.gateBranchId ? eq(at, input.gateBranchId) : undefined,
           compileFilter(fields, input.filter),
-        ),
-      )
-      .orderBy(asc(products.name), asc(products.id))
-      .limit(input.limit + 1)
-      .offset(offset);
+        ) ?? sql`true`
+      }
+      order by listed.position
+      limit ${input.limit + 1} offset ${offset}`);
+
+    const placed = Placed.parse(rows);
 
     return {
-      items: rows.slice(0, input.limit),
-      nextCursor: rows.length > input.limit ? offset + input.limit : null,
+      items: placed
+        .slice(0, input.limit)
+        .map((row) => ({ ...row, warehouseBranchId: input.warehouseBranchId })),
+      nextCursor: placed.length > input.limit ? offset + input.limit : null,
     };
   });
 
@@ -90,12 +90,9 @@ const set = writes(PERMISSIONS.placeManage)
 
     const productIds = [...new Set(input.productIds)];
 
-    const found = await tx
-      .select({ id: products.id })
-      .from(products)
-      .where(inArray(products.id, productIds));
+    const found = await lookupProducts(member.orgId, productIds);
 
-    if (found.length !== productIds.length)
+    if (found.size !== productIds.length)
       throw new ORPCError('NOT_FOUND', { message: 'A product is not in the catalog' });
 
     if (input.gateBranchId === null) {

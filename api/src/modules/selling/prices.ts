@@ -2,6 +2,7 @@ import { and, eq, gt, inArray, isNull, lte, min, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { priceListItems, priceLists } from '#/db/schema.ts';
+import type { CoreProduct } from '#/modules/products/core.ts';
 import { activeProducts } from '#/modules/products/products.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
@@ -19,12 +20,20 @@ const listsAt = (branchId: string, at: Date) =>
     or(isNull(priceLists.endsAt), gt(priceLists.endsAt, at)),
   );
 
-export const pricesOf = async (tx: Tx, branchId: string, lines: Asked[], at = new Date()) => {
+/**
+ * Each line's unit price in a branch at a moment: the lowest of the product's shelf price and what
+ * active price lists give it there from the quantity ordered up; null for none.
+ */
+export const pricesOf = async (
+  tx: Tx,
+  shelfOf: Map<string, CoreProduct>,
+  branchId: string,
+  lines: Asked[],
+  at = new Date(),
+) => {
   const ids = [...new Set(lines.map((line) => line.productId))];
 
   if (ids.length === 0) return [];
-
-  const shelf = await activeProducts(tx, ids);
 
   const listed = await tx
     .select({
@@ -36,8 +45,6 @@ export const pricesOf = async (tx: Tx, branchId: string, lines: Asked[], at = ne
     .innerJoin(priceLists, eq(priceLists.id, priceListItems.priceListId))
     .where(and(inArray(priceListItems.productId, ids), listsAt(branchId, at)))
     .groupBy(priceListItems.productId, priceListItems.minQuantity);
-
-  const shelfOf = new Map(shelf.map((product) => [product.id, product]));
 
   const totalOf = new Map(
     [...Map.groupBy(lines, (line) => line.productId)].map(([productId, same]) => [
@@ -92,8 +99,13 @@ const quote = reads(PERMISSIONS.orderView)
       ),
     }),
   )
-  .handler(async ({ input, context: { tx } }) => ({
-    data: await pricesOf(tx, input.branchId, input.lines),
-  }));
+  .handler(async ({ input, context: { tx, member } }) => {
+    const products = await activeProducts(
+      member.orgId,
+      input.lines.map((line) => line.productId),
+    );
+
+    return { data: await pricesOf(tx, products, input.branchId, input.lines) };
+  });
 
 export const quoteProcedures = { quote };

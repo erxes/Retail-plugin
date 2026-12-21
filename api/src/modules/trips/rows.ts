@@ -9,7 +9,6 @@ import {
   orderLines,
   orders,
   pickLists,
-  products,
   tripStops,
   trips,
   vehicles,
@@ -21,16 +20,16 @@ const { orgId: _stopOrg, ...stopColumns } = getTableColumns(tripStops);
 
 const counted = (query: SQL) => sql<number>`(${query})`.mapWith(Number);
 
-/** What an order's goods weigh: Σ quantity × the product's grams, a product without weight none. */
+/** What an order's goods weigh: Σ quantity × each product's grams, a product without weight none. */
 export const orderWeight = (orderId: SQLWrapper) =>
   counted(
-    sql`select coalesce(round(sum(${orderLines.quantity} * coalesce(${products.weightGrams}, 0))), 0) from ${orderLines} join ${products} on ${products.id} = ${orderLines.productId} where ${orderLines.orderId} = ${orderId}`,
+    sql`select coalesce(round(sum(${orderLines.quantity} * coalesce(${orderLines.weightGrams}, 0))), 0) from ${orderLines} where ${orderLines.orderId} = ${orderId}`,
   );
 
 /** A trip's load in grams: what its orders weigh. */
 const tripLoad = (tripId: SQLWrapper) =>
   counted(
-    sql`select coalesce(round(sum(line.quantity * coalesce(product.weight_grams, 0))), 0) from ${tripStops} stop join ${orderLines} line on line.order_id = stop.order_id join ${products} product on product.id = line.product_id where stop.trip_id = ${tripId}`,
+    sql`select coalesce(round(sum(line.quantity * coalesce(line.weight_grams, 0))), 0) from ${tripStops} stop join ${orderLines} line on line.order_id = stop.order_id where stop.trip_id = ${tripId}`,
   );
 
 const tripRow = {

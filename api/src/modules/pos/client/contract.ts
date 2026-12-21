@@ -1,6 +1,5 @@
-import { EbarimtSettings, Invoice, PaymentGateway } from '@erxes/core-contract';
+import { EbarimtSettings, Invoice, PaymentGateway, ProductCategory } from '@erxes/core-contract';
 import { z } from 'zod';
-import { PRODUCT_UNITS } from '#/db/schema.ts';
 import { Amount, BUYER_KINDS, Id, PaymentType, TILL_ORDER_TYPES, When } from '#/db/till.ts';
 
 // What `/pos-client` answers, as JSON on the wire. The POS hub (pos/server) imports these as
@@ -70,7 +69,8 @@ export const TillProduct = z.object({
   name: z.string(),
   barcode: z.string().nullable(),
   categoryId: z.string().nullable(),
-  unit: z.enum(PRODUCT_UNITS),
+  /** The product's unit in core's catalog. */
+  unit: z.string(),
   price: Amount,
   tiers: z.array(PriceTier),
   classificationCode: z.string().nullable(),
@@ -79,11 +79,12 @@ export const TillProduct = z.object({
 
 export type TillProduct = z.infer<typeof TillProduct>;
 
-export const TillCategory = z.object({
-  id: z.string(),
-  code: z.string(),
-  name: z.string(),
-  parentId: z.string().nullable(),
+/** A product category as core keeps it. */
+export const TillCategory = ProductCategory.pick({
+  id: true,
+  code: true,
+  name: true,
+  parentId: true,
 });
 
 /** A cashier or admin with a till password; the till checks a sign-in against the hash. */

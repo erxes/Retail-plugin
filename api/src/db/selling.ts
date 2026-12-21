@@ -11,7 +11,6 @@ import {
 import { zones } from './b2b.ts';
 import { companies, customers } from './contacts.ts';
 import { coupons, vouchers } from './loyalty.ts';
-import { products } from './products.ts';
 import { id, table } from './table.ts';
 
 export const ORDER_KINDS = ['pos', 'rep', 'portal', 'transfer'] as const;
@@ -114,9 +113,14 @@ export const orderLines = table(
       .notNull()
       .references(() => orders.id, { onDelete: 'cascade' }),
     position: integer().notNull(),
-    productId: text()
-      .notNull()
-      .references(() => products.id, { onDelete: 'restrict' }),
+    productId: text().notNull(),
+    /** The product as the order named it, from core's catalog: what its papers print. */
+    name: text().notNull().default(''),
+    code: text(),
+    barcode: text(),
+    unit: text().notNull().default('pcs'),
+    packSize: integer(),
+    weightGrams: integer(),
     quantity: quantity().notNull(),
     requestedQuantity: quantity().notNull(),
     unitPrice: minor().notNull(),
@@ -159,9 +163,7 @@ export const priceListItems = table(
     priceListId: text()
       .notNull()
       .references(() => priceLists.id, { onDelete: 'cascade' }),
-    productId: text()
-      .notNull()
-      .references(() => products.id, { onDelete: 'cascade' }),
+    productId: text().notNull(),
     minQuantity: quantity().notNull().default(1),
     price: minor().notNull(),
   },

@@ -9,7 +9,8 @@ import { voucherPayment } from '#/modules/loyalty/vouchers.ts';
 import { leavePlannedTrip } from '#/modules/trips/stops.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { createDraft, lockedOrder, orderErrors, orderWithLines } from './orders.ts';
+import { createDraft, orderErrors } from './orders.ts';
+import { lockedOrder, orderWithLines } from './rows.ts';
 import { OrderFields, OrderWithLines, PaymentInput } from './schemas.ts';
 import { syncOrder } from './sync.ts';
 

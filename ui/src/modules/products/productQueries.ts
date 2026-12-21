@@ -10,7 +10,7 @@ export const productQueries: ProductQueries = {
         search,
         categoryId,
         status: 'active',
-        cursor: cursor === undefined ? undefined : Number(cursor),
+        cursor,
       },
     }),
   byIds: (ids) => orpc.products.byIds.queryOptions({ input: { ids } }),

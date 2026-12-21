@@ -35,9 +35,18 @@ describe('products', () => {
     await expect(
       client.products.update({ id: water.id, code: 'WATER', name: 'Ус', barcode: '4870001' }),
     ).rejects.toMatchObject({ code: 'BARCODE_TAKEN' });
-    await expect(client.products.update({ ...cola, description: 'Хүйтэн' })).resolves.toMatchObject(
-      { barcode: '4870001', description: 'Хүйтэн' },
-    );
+    await expect(
+      client.products.update({
+        id: cola.id,
+        code: cola.code,
+        name: cola.name,
+        barcode: cola.barcode,
+        price: cola.price,
+        classificationCode: cola.classificationCode,
+        cityTax: cola.cityTax,
+        description: 'Хүйтэн',
+      }),
+    ).resolves.toMatchObject({ barcode: '4870001', description: 'Хүйтэн' });
 
     await expect(client.products.list({ search: '48700' })).resolves.toMatchObject({
       totalCount: 1,
@@ -84,7 +93,7 @@ describe('products', () => {
 });
 
 describe('product categories', () => {
-  it('keeps a category out from under itself and frees its products when deleted', async () => {
+  it('keeps a category out from under itself, deletes an empty one and frees its products', async () => {
     const client = clientAs('org-categories');
 
     const drinks = await client.productCategories.create({ code: 'DRINKS', name: 'Ундаа' });
@@ -133,18 +142,9 @@ describe('product categories', () => {
 
     await expect(
       client.products.create({ code: 'C2', name: 'No', categoryId: 'no-such-category' }),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
-
-    await client.productCategories.remove({ id: drinks.id });
-
-    await expect(client.products.get({ id: product.id })).resolves.toMatchObject({
-      categoryId: soda.id,
-    });
-    await expect(client.productCategories.list({})).resolves.toMatchObject({
-      data: [
-        { code: 'COLA', parentId: null },
-        { code: 'SODA', parentId: null },
-      ],
+    ).rejects.toMatchObject({ code: 'INVALID_CATEGORY' });
+    await expect(client.productCategories.remove({ id: drinks.id })).rejects.toMatchObject({
+      code: 'CATEGORY_HAS_CHILDREN',
     });
 
     await client.productCategories.remove({ id: soda.id });
@@ -152,5 +152,10 @@ describe('product categories', () => {
     await expect(client.products.get({ id: product.id })).resolves.toMatchObject({
       categoryId: null,
     });
+
+    await client.productCategories.remove({ id: cola.id });
+    await client.productCategories.remove({ id: drinks.id });
+
+    await expect(client.productCategories.list({})).resolves.toEqual({ data: [] });
   });
 });

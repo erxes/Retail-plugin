@@ -4,7 +4,6 @@ import {
   IconBox,
   IconBuildingStore,
   IconCalendarClock,
-  IconCoins,
   IconHash,
   IconStack2,
 } from '@tabler/icons-react';
@@ -29,7 +28,6 @@ import { useTranslation } from 'react-i18next';
 import {
   BranchCell,
   head,
-  MoneyCell,
   productMoreColumn,
   NumberCell,
   ProductCell,
@@ -37,7 +35,6 @@ import {
   TextCell,
 } from '~/components/columns.tsx';
 import { CursorTable } from '~/components/CursorTable.tsx';
-import { CURRENCY } from '~/components/currency.ts';
 import { orpc } from '~/orpc.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
@@ -102,12 +99,6 @@ const columnsOf = (t: Translate): RecordTableColumnDef<LotRow>[] => [
     header: head(IconStack2, t('in-stock', 'In stock')),
     size: 120,
     cell: ({ row }) => <NumberCell value={row.original.quantity} />,
-  },
-  {
-    id: 'value',
-    header: head(IconCoins, t('value', 'Value')),
-    size: 150,
-    cell: ({ row }) => <MoneyCell value={row.original.value} currency={CURRENCY} />,
   },
 ];
 

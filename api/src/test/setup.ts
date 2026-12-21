@@ -5,6 +5,11 @@ const database = await makeDatabase();
 
 process.env.DATA_URL = database.url;
 
+// Core answers every test file: its catalog and stock are each organisation's.
+const { fakeCore } = await import('./core.ts');
+
+fakeCore();
+
 const { runMigrations } = await import('#/db/migrate.ts');
 
 await runMigrations();

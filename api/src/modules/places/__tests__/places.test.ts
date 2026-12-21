@@ -192,13 +192,11 @@ describe('places', () => {
       free: 105,
       gateBranchId: drinks,
       unitPrice: 780_000,
-      restockAt: null,
     });
     expect(row(milk)).toMatchObject({
       onHand: 55,
       free: 55,
       gateBranchId: cold,
-      restockAt: null,
     });
     expect(row(flour)).toMatchObject({ onHand: 20, free: 18, gateBranchId: null });
 

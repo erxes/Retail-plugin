@@ -169,6 +169,13 @@
       "when": 1797347943726,
       "tag": "0023_pos_checks_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797837815860,
+      "tag": "0024_products_in_core",
+      "breakpoints": true
     }
   ]
 }

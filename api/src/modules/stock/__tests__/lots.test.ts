@@ -10,7 +10,7 @@ const posted = async (client: Client, input: Parameters<Client['stockDocuments']
   return client.stockDocuments.post({ id: draft.id });
 };
 
-const twoLots = (client: Client, productId = 'draft') =>
+const twoLots = (client: Client, productId: string) =>
   posted(client, {
     kind: 'receipt',
     branchId: 'warehouse',
@@ -28,12 +28,13 @@ const lotsLeft = async (client: Client) =>
 describe('lots and expiry dates', () => {
   it('takes goods from the lots that expire first, and moves lots between branches', async () => {
     const client = clientAs('org-lots');
+    const draft = await productIn(client, 'draft');
 
-    await twoLots(client);
+    await twoLots(client, draft);
     await posted(client, {
       kind: 'issue',
       branchId: 'warehouse',
-      lines: [{ productId: 'draft', quantity: 12 }],
+      lines: [{ productId: draft, quantity: 12 }],
     });
 
     await expect(lotsLeft(client)).resolves.toEqual(['L-MAR warehouse 8']);
@@ -42,14 +43,14 @@ describe('lots and expiry dates', () => {
       kind: 'transfer',
       branchId: 'warehouse',
       toBranchId: 'shop',
-      lines: [{ productId: 'draft', quantity: 5 }],
+      lines: [{ productId: draft, quantity: 5 }],
     });
 
     await expect(lotsLeft(client)).resolves.toEqual(['L-MAR shop 5', 'L-MAR warehouse 3']);
 
     const [lot] = (await client.stock.lots({})).items;
 
-    expect(lot).toMatchObject({ expiresAt: march, value: 15000 });
+    expect(lot).toMatchObject({ expiresAt: march, quantity: 5 });
   });
 
   it('puts a returned POS sale back into the lots it left', async () => {

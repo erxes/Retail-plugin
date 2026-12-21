@@ -5,7 +5,7 @@ import { and, asc, count, desc, eq, getTableColumns, ne, sql } from 'drizzle-orm
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { orders, REFUND_METHODS, RETURN_STATUSES, returnLines, returns } from '#/db/schema.ts';
-import { lockedOrder, orderWithLines } from '#/modules/selling/orders.ts';
+import { lockedOrder, orderWithLines } from '#/modules/selling/rows.ts';
 import { nextNumber, numberOrNoteMatch } from '#/modules/stock/numbers.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';

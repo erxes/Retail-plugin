@@ -3,7 +3,7 @@ import { and, desc, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import { type Tx, withOrg } from '#/db/client.ts';
 import { ebarimtReceipts, ORDER_SHIPPED, orders } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
-import { orderWithLines } from '#/modules/selling/orders.ts';
+import { orderWithLines } from '#/modules/selling/rows.ts';
 import { type Buyer, buildReceipt } from './build.ts';
 import { putReceipt } from './posapi.ts';
 import {

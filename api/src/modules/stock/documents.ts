@@ -58,7 +58,7 @@ export const documentWithLines = async (tx: Tx, id: string) => {
   return { ...document, lines };
 };
 
-export const insertLines = async (tx: Tx, orgId: string, documentId: string, lines: LineRow[]) => {
+const insertLines = async (tx: Tx, orgId: string, documentId: string, lines: LineRow[]) => {
   if (lines.length === 0) return;
 
   await tx

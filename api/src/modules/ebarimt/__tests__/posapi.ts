@@ -93,8 +93,6 @@ export const fakeNetwork = ({ posApi = 'up' }: { posApi?: PosApi } = {}) => {
 
     if (origin === POSAPI) return posApiAnswer(request);
 
-    if (pathname.endsWith('/plugins/token')) return json({ access_token: 't', expires_in: 900 });
-
     if (pathname.endsWith('/ebarimt/configs')) return json({ data: state.configs });
 
     if (pathname.includes('/ebarimt/companies/'))
@@ -103,8 +101,17 @@ export const fakeNetwork = ({ posApi = 'up' }: { posApi?: PosApi } = {}) => {
     if (pathname.endsWith('/ebarimt/receipts/recorded'))
       return json({ receipt: { id: `core-${sent.length}` } });
 
-    return json({ message: 'not found' }, 404);
+    return passOn(
+      new Request(request.url, {
+        method: request.method,
+        headers: request.headers,
+        body: text || null,
+      }),
+    );
   };
+
+  // The rest of core (its token, products and stock) answers as the tests' fake core does.
+  const passOn = globalThis.fetch;
 
   vi.stubGlobal('fetch', (input: Request | string | URL, init?: RequestInit) =>
     handle(new Request(input, init)),

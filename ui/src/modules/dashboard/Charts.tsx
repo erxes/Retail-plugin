@@ -68,8 +68,8 @@ export const MovesChart = ({ days }: { days: Overview['days'] }) => {
 
 export const BranchBars = ({ branches }: { branches: Overview['branches'] }) => {
   const { t } = useTranslation('retail');
-  const { currency, number } = useFormat();
-  const top = Math.max(0, ...branches.map((branch) => branch.value));
+  const { number } = useFormat();
+  const top = Math.max(0, ...branches.map((branch) => branch.units));
 
   return (
     <Tile
@@ -87,15 +87,14 @@ export const BranchBars = ({ branches }: { branches: Overview['branches'] }) => 
                 <span className="min-w-0 flex-1 truncate font-medium">
                   <BranchesInline units={unitQueries} branchIds={[branch.branchId]} />
                 </span>
-                <span className="text-muted-foreground tabular-nums">{number(branch.units)}</span>
                 <span className="w-28 text-right font-medium tabular-nums">
-                  {currency(branch.value, CURRENCY)}
+                  {number(branch.units)}
                 </span>
               </div>
               <div className="h-1.5 rounded-full bg-muted">
                 <div
                   className="h-full w-(--bar) rounded-full bg-primary"
-                  style={{ '--bar': share(branch.value, top) }}
+                  style={{ '--bar': share(branch.units, top) }}
                 />
               </div>
             </li>

@@ -2,8 +2,9 @@ import { and, eq } from 'drizzle-orm';
 import { inTurn, type Tx, withOrg } from '#/db/client.ts';
 import { companies, customers, ebarimtReceipts, orderLines, orders, pos } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
+import { type CoreProduct, lineProduct, lookupProducts } from '#/modules/products/core.ts';
 import { queueJob } from '#/modules/ebarimt/queue.ts';
-import { orderWithLines } from '#/modules/selling/orders.ts';
+import { orderWithLines } from '#/modules/selling/rows.ts';
 import { moveTo } from '#/modules/selling/steps.ts';
 import { referenceOf, syncOrder } from '#/modules/selling/sync.ts';
 import { vatOf } from '#/modules/selling/totals.ts';
@@ -60,7 +61,7 @@ const create = async (
   { orgId, posId }: PosRef,
   settings: { branchId: string; name: string },
   pushed: ClientOrder,
-  paidAt: Date,
+  { paidAt, products }: { paidAt: Date; products: Map<string, CoreProduct> },
 ) => {
   const company = pushed.receipts.some((receipt) => receipt.type === 'B2B_RECEIPT');
 
@@ -97,17 +98,22 @@ const create = async (
 
   if (pushed.lines.length > 0) {
     await tx.insert(orderLines).values(
-      pushed.lines.map((line, position) => ({
-        orgId,
-        orderId: made.id,
-        position,
-        productId: line.productId,
-        quantity: line.quantity,
-        requestedQuantity: line.quantity,
-        unitPrice: line.unitPrice,
-        discount: line.discount,
-        amount: amountOf(line),
-      })),
+      pushed.lines.map((line, position) => {
+        const product = products.get(line.productId);
+
+        return {
+          orgId,
+          orderId: made.id,
+          position,
+          productId: line.productId,
+          ...(product && lineProduct(product)),
+          quantity: line.quantity,
+          requestedQuantity: line.quantity,
+          unitPrice: line.unitPrice,
+          discount: line.discount,
+          amount: amountOf(line),
+        };
+      }),
     );
   }
 
@@ -176,8 +182,17 @@ const keepReceipts = async (
 };
 
 /** One pushed order, in its own transaction: made once, given back once, its receipts kept. */
-const saveOrder = (ref: PosRef, pushed: ClientOrder) =>
-  withOrg(ref.orgId, async (tx) => {
+const saveOrder = async (ref: PosRef, pushed: ClientOrder) => {
+  const products = await lookupProducts(
+    ref.orgId,
+    pushed.lines.map((line) => line.productId),
+  );
+
+  const unknown = pushed.lines.find((line) => !products.has(line.productId));
+
+  if (unknown) throw new Error(`No such product: ${unknown.productId}`);
+
+  return withOrg(ref.orgId, async (tx) => {
     const [settings] = await tx
       .select({ branchId: pos.branchId, name: pos.name })
       .from(pos)
@@ -189,7 +204,7 @@ const saveOrder = (ref: PosRef, pushed: ClientOrder) =>
 
     const order =
       (await pushedBefore(tx, settings.branchId, pushed.id)) ??
-      (await create(tx, ref, settings, pushed, pushed.paidAt));
+      (await create(tx, ref, settings, pushed, { paidAt: pushed.paidAt, products }));
 
     const returned =
       pushed.status === 'return' && order.status === 'delivered'
@@ -202,6 +217,7 @@ const saveOrder = (ref: PosRef, pushed: ClientOrder) =>
 
     return returned.id;
   });
+};
 
 const describe = (error: unknown) =>
   error instanceof Error ? error.message : 'The order could not be saved';

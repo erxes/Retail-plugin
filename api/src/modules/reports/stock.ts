@@ -1,30 +1,21 @@
-import {
-  and,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lt,
-  notInArray,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm';
+import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
-import { startOfDay } from '#/days.ts';
-import { stockDocuments, stockMoves } from '#/db/schema.ts';
+import { momentIn } from '#/days.ts';
+import { stockDocuments, stockLines } from '#/db/schema.ts';
 import { inPlace } from '#/modules/places/leaves.ts';
-import { SALE_REFERENCES, TRANSFER_REFERENCE } from '#/modules/selling/sync.ts';
+import { type Flow, type FlowSource, flowsOf, type Period } from '#/modules/stock/flows.ts';
 
-export interface Period {
-  from: SQL;
-  to: SQL;
-}
+export type { Period };
+
+const nextMonth = (month: string) => {
+  const [year = 1970, number = 1] = month.split('-').map(Number);
+
+  return new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 7);
+};
 
 export const periodOf = (month: string, zone: string): Period => ({
-  from: startOfDay(`${month}-01`, zone),
-  to: sql`((${`${month}-01`}::date + interval '1 month')::date)::timestamp at time zone ${zone}`,
+  from: momentIn(`${month}-01`, 0, zone),
+  to: momentIn(`${nextMonth(month)}-01`, 0, zone),
 });
 
 export const monthBefore = (month: string) => {
@@ -50,110 +41,76 @@ const weeksOf = (month: string) => {
   );
 };
 
-const outUnits = sql`coalesce(-sum(${stockMoves.quantity}), 0)`.mapWith(Number);
+/** What went out to buyers: sales, and issues that are no transfer. */
+const OUT: FlowSource[] = ['pos', 'orders', 'issue'];
 
-const outValue = sql`coalesce(-sum(${stockMoves.quantity} * ${stockMoves.unitCost}), 0)`.mapWith(
-  Number,
-);
+const outOf = (flows: Flow[], sources = OUT) =>
+  flows
+    .filter((flow) => sources.includes(flow.source))
+    .reduce((sum, flow) => sum - flow.quantity, 0);
 
-type Kind = (typeof stockDocuments.kind.enumValues)[number];
-
-const goingOut = sql`((${stockDocuments.kind} = 'issue' and ${stockDocuments.referenceType} is distinct from ${TRANSFER_REFERENCE}) or ${inArray(stockDocuments.referenceType, SALE_REFERENCES)})`;
-
-const movesOf = (kinds: Kind[] | SQL, period: Period, branchId?: string, more?: SQL) =>
-  and(
-    Array.isArray(kinds) ? inArray(stockDocuments.kind, kinds) : kinds,
-    gte(stockMoves.movedAt, period.from),
-    lt(stockMoves.movedAt, period.to),
-    inPlace(stockMoves.branchId, branchId),
-    more,
-  );
-
-export const ofDocument = eq(stockDocuments.id, stockMoves.documentId);
-
-export const issued = async (tx: Tx, period: Period, branchId?: string) => {
-  const source = sql<string>`coalesce(${stockDocuments.referenceType}, 'manual')`;
-
-  const rows = await tx
-    .select({ source, units: outUnits, value: outValue })
-    .from(stockMoves)
-    .innerJoin(stockDocuments, ofDocument)
-    .where(movesOf(goingOut, period, branchId))
-    .groupBy(source);
-
-  const valueOf = (names: string[]) =>
-    rows.filter((row) => names.includes(row.source)).reduce((sum, row) => sum + row.value, 0);
-
-  const [pos = '', ...delivered] = SALE_REFERENCES;
-  const value = rows.reduce((sum, row) => sum + row.value, 0);
+/** Units that went out in a period: at the till, on delivered orders, and on other issues. */
+export const issued = async (tx: Tx, period: Period, zone: string, branchId?: string) => {
+  const flows = await flowsOf(tx, period, zone, branchId);
 
   return {
-    units: rows.reduce((sum, row) => sum + row.units, 0),
-    value,
-    pos: valueOf([pos]),
-    deals: valueOf(delivered),
-    manual: value - valueOf(SALE_REFERENCES),
+    units: outOf(flows),
+    pos: outOf(flows, ['pos']),
+    deals: outOf(flows, ['orders']),
+    manual: outOf(flows, ['issue']),
   };
 };
 
+/** What came in on receipts in a period: their count and what they cost, as they say. */
 export const received = async (tx: Tx, period: Period, branchId?: string) => {
   const [row] = await tx
     .select({
-      value: sql`coalesce(sum(${stockMoves.quantity} * ${stockMoves.unitCost}), 0)`.mapWith(Number),
+      value: sql`coalesce(sum(${stockLines.quantity} * ${stockLines.unitCost}), 0)`.mapWith(Number),
       receipts: sql`count(distinct ${stockDocuments.id})`.mapWith(Number),
     })
-    .from(stockMoves)
-    .innerJoin(stockDocuments, ofDocument)
+    .from(stockLines)
+    .innerJoin(stockDocuments, eq(stockDocuments.id, stockLines.documentId))
     .where(
-      movesOf(
-        ['receipt'],
-        period,
-        branchId,
-        or(
-          isNull(stockDocuments.referenceType),
-          notInArray(stockDocuments.referenceType, [...SALE_REFERENCES, TRANSFER_REFERENCE]),
-        ),
+      and(
+        eq(stockDocuments.kind, 'receipt'),
+        eq(stockDocuments.status, 'posted'),
+        gte(stockDocuments.documentDate, period.from),
+        lt(stockDocuments.documentDate, period.to),
+        inPlace(stockDocuments.branchId, branchId),
       ),
     );
 
   return row ?? { value: 0, receipts: 0 };
 };
 
-export const shrinkage = async (tx: Tx, period: Period, branchId?: string) => {
-  const [row] = await tx
-    .select({ value: outValue })
-    .from(stockMoves)
-    .innerJoin(stockDocuments, ofDocument)
-    .where(movesOf(['adjustment', 'count'], period, branchId, lt(stockMoves.quantity, 0)));
+/** Units lost in a period: acts and counts that took stock down. */
+export const shrinkage = async (tx: Tx, period: Period, zone: string, branchId?: string) =>
+  (await flowsOf(tx, period, zone, branchId))
+    .filter(
+      (flow) => (flow.source === 'adjustment' || flow.source === 'count') && flow.quantity < 0,
+    )
+    .reduce((sum, flow) => sum - flow.quantity, 0);
 
-  return row?.value ?? 0;
-};
+/** The products most taken out in a period, by units. */
+export const topProducts = async (tx: Tx, period: Period, zone: string, branchId?: string) =>
+  [...Map.groupBy(await flowsOf(tx, period, zone, branchId), (flow) => flow.productId)]
+    .map(([productId, flows]) => ({ productId, units: outOf(flows) }))
+    .filter((product) => product.units !== 0)
+    .toSorted((one, other) => other.units - one.units)
+    .slice(0, TOP);
 
-export const topProducts = (tx: Tx, period: Period, branchId?: string) =>
-  tx
-    .select({ productId: stockMoves.productId, units: outUnits, value: outValue })
-    .from(stockMoves)
-    .innerJoin(stockDocuments, ofDocument)
-    .where(movesOf(goingOut, period, branchId))
-    .groupBy(stockMoves.productId)
-    .having(sql`${outUnits} <> 0`)
-    .orderBy(desc(outUnits))
-    .limit(TOP);
-
+/** Units out each week of the twelve to a month's last. */
 export const weeklyIssued = async (tx: Tx, month: string, zone: string, branchId?: string) => {
   const weeks = weeksOf(month);
-  const week = sql<string>`to_char(date_trunc('week', ${stockMoves.movedAt} at time zone ${zone}), 'YYYY-MM-DD')`;
+  const from = momentIn(weeks[0] ?? `${month}-01`, 0, zone);
+  const flows = await flowsOf(tx, { from, to: periodOf(month, zone).to }, zone, branchId);
 
-  const from = startOfDay(weeks[0] ?? `${month}-01`, zone);
+  const weekOf = (day: string) => weeks.findLast((week) => week <= day) ?? weeks[0] ?? day;
 
-  const rows = await tx
-    .select({ week, value: outValue })
-    .from(stockMoves)
-    .innerJoin(stockDocuments, ofDocument)
-    .where(movesOf(goingOut, { from, to: periodOf(month, zone).to }, branchId))
-    .groupBy(sql`1`);
+  const units = new Map<string, number>();
 
-  const values = new Map(rows.map((row) => [row.week, row.value]));
+  for (const flow of flows.filter((one) => OUT.includes(one.source)))
+    units.set(weekOf(flow.day), (units.get(weekOf(flow.day)) ?? 0) - flow.quantity);
 
-  return weeks.map((day) => ({ week: day, value: values.get(day) ?? 0 }));
+  return weeks.map((week) => ({ week, units: units.get(week) ?? 0 }));
 };

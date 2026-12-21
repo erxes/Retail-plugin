@@ -2,7 +2,7 @@ import { ORPCError } from '@orpc/server';
 import { eq } from 'drizzle-orm';
 import { inTurn, type Tx } from '#/db/client.ts';
 import { coupons, orderLines, orders } from '#/db/schema.ts';
-import type { orderWithLines } from './orders.ts';
+import type { orderWithLines } from './rows.ts';
 import { vatOf } from './totals.ts';
 
 type Order = Awaited<ReturnType<typeof orderWithLines>>;

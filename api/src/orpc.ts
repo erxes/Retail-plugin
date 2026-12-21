@@ -1,7 +1,7 @@
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { checksPermission } from '@erxes/plugin-sdk/openapi';
 import { ORPCError, os } from '@orpc/server';
-import { withOrg } from '#/db/client.ts';
+import { afterCommit, withOrg } from '#/db/client.ts';
 
 const base = os.$context<{ member: PluginMember }>();
 
@@ -38,22 +38,14 @@ const inOrg = (actions: string[], change: boolean) =>
         throw new ORPCError('FORBIDDEN', { message: 'Read-only: this plugin left your plan' });
       }
 
-      const later: (() => Promise<void>)[] = [];
-
-      const result = await withOrg(member.orgId, async (tx) =>
+      return withOrg(member.orgId, async (tx) =>
         next({
           context: {
             tx,
-            afterCommit: (work: () => Promise<void>) => {
-              later.push(work);
-            },
+            afterCommit: (work: () => Promise<void>) => afterCommit(tx, work),
           },
         }),
       );
-
-      await later.reduce<Promise<void>>((done, work) => done.then(work), Promise.resolve());
-
-      return result;
     }),
     actions,
     { reads: !change },

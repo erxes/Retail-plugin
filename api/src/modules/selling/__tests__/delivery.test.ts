@@ -10,11 +10,14 @@ fakeCore();
 
 const DAY_MS = 86_400_000;
 
+/** The eBarimt jobs queued: stock goes to core by its own job. */
 const jobsOf = (orgId: string) =>
   withOrg(orgId, async (tx) =>
     z
       .array(z.object({ name: z.string() }))
-      .parse((await tx.execute(sql`select name from test_core_jobs`)).rows),
+      .parse(
+        (await tx.execute(sql`select name from test_core_jobs where name = 'ebarimt.send'`)).rows,
+      ),
   );
 
 const shippedTo = async (

@@ -77,9 +77,9 @@ describe('dashboard', () => {
 
     const overview = await client.dashboard.overview({});
 
-    expect(overview.stock).toEqual({ value: 9000, units: 6, inStock: 1, belowZero: 0 });
+    expect(overview.stock).toEqual({ units: 6, inStock: 1, belowZero: 0 });
     expect(overview.days.at(-1)).toMatchObject({ in: 10, out: 4 });
-    expect(overview.products).toEqual([{ productId: product, quantity: 6, value: 9000 }]);
+    expect(overview.products).toEqual([{ productId: product, quantity: 6 }]);
 
     const keeper = clientAs('org-dashboard-stock', [PERMISSIONS.stockView]);
 

@@ -183,8 +183,10 @@ export {
   PRODUCT_CODE_KEY,
   PRODUCT_STATUSES,
   PRODUCT_UNITS,
+  PRODUCT_TERMS_KEY,
   productCategories,
   products,
+  productTerms,
 } from './products.ts';
 
 export {

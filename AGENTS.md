@@ -15,14 +15,20 @@ logic, as sales and core have theirs; branches stay core's units.
   a warehouse's unplaced goods; a warehouse's stock is its own plus its gates' (`leaves.ts`). Goods
   coming into a warehouse (a receipt, a transfer in, a return) land at each product's gate
   (`planOf` in `post.ts`).
-- Products and categories (`api/src/modules/products`), with their weight, pieces in a box, main
-  supplier (a brand rep's scope) and alcohol. erxes-ui's product pickers read them through
+- Products and categories are core's (core's decision 63): `api/src/modules/products` reads and
+  writes core's catalog, a box as the `box` sub-unit, and keeps what only retail knows in
+  `retail_product_terms`: the main supplier (a brand rep's scope), alcohol, city tax and the
+  eBarimt classification code. An order line keeps its product as the order named it (name, code,
+  barcode, unit, box, grams). erxes-ui's product pickers read them through
   `ui/src/modules/products/productQueries.ts`.
 - Customers and companies (`api/src/modules/contacts`): suppliers, stores and buyers. erxes-ui's
   contact pickers read them through `ui/src/modules/contacts/contactQueries.ts`. Store visits,
   B2B stores and orders check the company or customer exists.
-- Stock is retail's: stock documents (receipt, issue, transfer, write-off act, count) and the
-  ledger of posted moves (`api/src/modules/stock`). Balances come from the ledger.
+- Stock is core's: every record that moves goods is one core stock document, sent whole with
+  `stockMoves.replace` and a version from the database clock (`stock/send.ts`). Stock documents
+  (receipt, issue, transfer, write-off act, count) stay retail's records: posting one sends it,
+  refused as 409 `INSUFFICIENT_STOCK` past what is free, and a transfer brings in the lots core
+  took. Balances, lots and moves are read from core (`stock/core.ts`); core keeps no cost.
 - Orders (`api/src/modules/selling`): a till's (`pos`), a rep's or the office's (`rep`), a shop's
   own (`portal`), or a place asking a warehouse for goods (`transfer`, to `toBranchId`). `branchId`
   is where the goods leave from. A draft holds its goods at their gates; `orders.accept` checks
@@ -32,10 +38,11 @@ logic, as sales and core have theirs; branches stay core's units.
   total to the shop's credit (`credit`: due after the store's credit days; `cod`: due the delivery
   day) and earned points; delivered, the cash taken pays the debt back and refused lines come back
   as a received return; a transfer comes in at its destination. Cancelled and returned give back
-  what it held or took. `syncOrder` (`sync.ts`) brings the stock, points and credit an order has to
-  what its status wants, through `settle` (`referenced.ts`): what the order has taken so far, by
-  its `referenceType` (`retail.<kind>_order`) and `referenceId`, is brought to what it wants now.
-  Running it twice changes nothing. `checkout` sells and delivers in one step, for scripts;
+  what it held or took. `syncOrder` (`sync.ts`) brings the points and credit an order has to
+  what its status wants, and sends its core stock document (`<kind>_order`) once the transaction
+  commits: its holds as `soonOut` at their gates, taken goods as `count` (less what returns
+  brought back), a delivered transfer's arrivals at its destination; the `stock.send` job sends
+  it again while core is down. Running it twice changes nothing. `checkout` sells and delivers in one step, for scripts;
   the payments must come to the total. A shop's delivery day is the next one its zone delivers,
   ordering by 18:00 the day before (`delivery.ts`). A line's `gateBranchId` is its pick list's
   gate, else its product's, else the place itself. `orders.create` takes the app's `clientKey`:
@@ -91,14 +98,15 @@ logic, as sales and core have theirs; branches stay core's units.
   `spendPerPoint` of its total; an accepted one spends its points at `pointValue` each. The balance
   is the sum of `retail_point_moves`. A coupon takes a percent or an amount off within its dates,
   minimum and usage limit; a gift voucher pays once, up to its amount.
-- Goods may come in with a lot number and expiry date; goods leaving without one take the lots
-  that expire first (`posting.ts`), and `stock.lots` lists what is left, the first to expire
-  first.
-- What is free is on hand less what open orders (draft and accepted) hold.
+- Goods may come in with a lot number and expiry date; core takes goods leaving without one from
+  the lots that expire first, and `stock.lots` lists what is left, the first to expire first.
+- What is free is core's: on hand less every document's reservations and expired or held lots.
 - Goods from suppliers come in on a stock receipt. Retail has no purchase orders or reorder
   rules: their tables (`retail_purchase_orders`, `retail_purchase_order_lines`,
   `retail_purchase_rejections`, `retail_stock_levels`) stay in the schema, unused, as migrations
-  only add or alter. So does `retail_branch_regions`, the old map of core's branches.
+  only add or alter. So do `retail_branch_regions`, the old map of core's branches, and what core
+  keeps now: `retail_products`, `retail_product_categories`, `retail_stock_moves` and
+  `retail_stock_reservations`.
 - Store visits (`api/src/modules/visits`) plan a merchandiser's visit to a store with a
   checklist: planned, checked in, ticked, done; or missed.
 - `dashboard.summary` (`api/src/modules/dashboard`) feeds the dashboard page and the sidebar's
@@ -112,7 +120,8 @@ logic, as sales and core have theirs; branches stay core's units.
   product for the sales report.
 - `reports.movement` (`api/src/modules/reports`) gives each product's opening, received, out by
   source (POS, delivered orders, other), transfers (transfer orders too), acts and closing for a
-  period, from the ledger; the page downloads it as a CSV Excel opens.
+  period, in units: opening and closing from core, what moved between from retail's own records
+  (`stock/flows.ts`); the page downloads it as a CSV Excel opens.
 - `ui/src/modules/home/catalog.ts` lists the strategy's plugins in the order Gem works, the phase
   Gem puts each to work in, and which modules are built.
 

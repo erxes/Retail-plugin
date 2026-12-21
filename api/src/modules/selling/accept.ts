@@ -1,17 +1,16 @@
 import { ORPCError } from '@orpc/server';
 import { z } from 'zod';
-import type { Tx } from '#/db/client.ts';
 import { checkCredit } from '#/modules/credit/ledger.ts';
 import { makePickLists } from '#/modules/fulfilment/lists.ts';
 import { freeAt } from '#/modules/stock/free.ts';
-import { lockLedger } from '#/modules/stock/post.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { cutLines } from './cuts.ts';
-import { lockedOrder, orderErrors, orderWithLines } from './orders.ts';
+import { orderErrors } from './orders.ts';
+import { lockedOrder, orderWithLines } from './rows.ts';
 import { OrderWithLines } from './schemas.ts';
 import { moveTo } from './steps.ts';
-import { referenceOf } from './sync.ts';
+import { stockDocOf } from './sync.ts';
 
 type Order = Awaited<ReturnType<typeof orderWithLines>>;
 
@@ -32,14 +31,14 @@ const acceptErrors = {
 };
 
 /** The lines that ask more of their gate than is free there, other orders' holds left out. */
-const shortLines = async (tx: Tx, order: Order) => {
+const shortLines = async (orgId: string, order: Order) => {
   const asking = order.lines.filter((line) => line.quantity > 0);
   const groups = Map.groupBy(asking, (line) => `${line.gateBranchId}/${line.productId}`);
 
   const freeOf = await freeAt(
-    tx,
+    orgId,
     asking.map((line) => ({ branchId: line.gateBranchId, productId: line.productId })),
-    referenceOf(order),
+    stockDocOf(order),
   );
 
   return [...groups.values()].flatMap((lines) => {
@@ -87,9 +86,7 @@ const accept = writes(PERMISSIONS.orderAccept)
     if (!order.lines.some((line) => line.quantity > 0))
       throw new ORPCError('BAD_REQUEST', { message: 'Keep a line, or cancel the order' });
 
-    await lockLedger(tx, member.orgId);
-
-    const short = await shortLines(tx, order);
+    const short = await shortLines(member.orgId, order);
 
     if (short.length > 0) throw errors.SHORTAGE({ data: { lines: short } });
 

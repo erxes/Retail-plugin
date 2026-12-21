@@ -1,10 +1,11 @@
+import { ProductCategory } from '@erxes/core-contract';
+import { passCoreError } from '@erxes/plugin-sdk';
 import { ORPCError } from '@orpc/server';
-import { and, asc, eq, sql } from 'drizzle-orm';
-import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { productCategories, products } from '#/db/schema.ts';
-import { catalogWhere, stockOf, withPrices } from '#/modules/catalog/catalog.ts';
+import { core } from '#/core.ts';
+import { catalogProducts, catalogRows } from '#/modules/catalog/catalog.ts';
+import type { CoreProduct } from '#/modules/products/core.ts';
 import { customer, shopErrors, sourceOf, StoreId, storeOf } from './base.ts';
 
 /** Under 20 boxes, or 20 pieces of a product with no pack, is low: the rep app's «Цөөн» too. */
@@ -12,55 +13,48 @@ const LOW = 20;
 
 const AVAILABILITY = ['in_stock', 'low', 'out'] as const;
 
-const Product = createSelectSchema(products);
-
-const CatalogRow = Product.pick({
-  code: true,
-  name: true,
-  unit: true,
-  packSize: true,
-  categoryId: true,
-  alcohol: true,
-}).extend({
+const CatalogRow = z.object({
   productId: z.string(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  packSize: z.number().nullable(),
+  categoryId: z.string().nullable(),
+  alcohol: z.boolean(),
   unitPrice: z.number().nullable(),
   availability: z.enum(AVAILABILITY),
-  restockAt: z.date().nullable(),
   allowed: z.boolean(),
 });
 
 const ProductDetail = CatalogRow.extend({ description: z.string() });
 
-const Category = createSelectSchema(productCategories).pick({
-  id: true,
-  code: true,
-  name: true,
-  parentId: true,
-});
+const Category = ProductCategory.pick({ id: true, code: true, name: true, parentId: true });
+
+const availabilityOf = (free: number, packSize: number | null): (typeof AVAILABILITY)[number] => {
+  if (free <= 0) return 'out';
+
+  return free < LOW * (packSize ?? 1) ? 'low' : 'in_stock';
+};
 
 /** The products a store may order from its warehouse, as the shop sees them. */
-const catalogRows = (tx: Tx, branchId: string, licensed: boolean) => {
-  const { free, restockAt } = stockOf(branchId);
-
-  return tx
-    .select({
-      productId: products.id,
-      code: products.code,
-      name: products.name,
-      unit: products.unit,
-      packSize: products.packSize,
-      categoryId: products.categoryId,
-      alcohol: products.alcohol,
-      description: products.description,
-      availability: sql<(typeof AVAILABILITY)[number]>`case
-        when ${free} <= 0 then 'out'
-        when ${free} < ${LOW} * coalesce(${products.packSize}, 1) then 'low'
-        else 'in_stock' end`,
-      restockAt,
-      allowed: sql<boolean>`(not ${products.alcohol} or ${licensed})`,
-    })
-    .from(products);
-};
+const shopRows = async (
+  tx: Tx,
+  { orgId, branchId, licensed }: { orgId: string; branchId: string; licensed: boolean },
+  products: CoreProduct[],
+) =>
+  (await catalogRows(tx, { orgId, branchId }, products)).map((row, index) => ({
+    productId: row.productId,
+    code: row.code,
+    name: row.name,
+    unit: row.unit,
+    packSize: row.packSize,
+    categoryId: row.categoryId,
+    alcohol: row.alcohol,
+    unitPrice: row.unitPrice,
+    availability: availabilityOf(row.free, row.packSize),
+    allowed: !row.alcohol || licensed,
+    description: products[index]?.description ?? '',
+  }));
 
 const categories = customer
   .route({
@@ -70,30 +64,23 @@ const categories = customer
   })
   .input(StoreId)
   .output(z.object({ items: z.array(Category) }))
-  .handler(({ input, context: { inOrg, ...shopper } }) =>
-    inOrg(async (tx) => {
-      await storeOf(tx, shopper, input.storeId);
+  .handler(async ({ input, context: { inOrg, ...shopper } }) => {
+    await inOrg((tx) => storeOf(tx, shopper, input.storeId));
 
-      return {
-        items: await tx
-          .select({
-            id: productCategories.id,
-            code: productCategories.code,
-            name: productCategories.name,
-            parentId: productCategories.parentId,
-          })
-          .from(productCategories)
-          .orderBy(asc(productCategories.name)),
-      };
-    }),
-  );
+    const { data } = await core
+      .forOrg(shopper.orgId)
+      .productCategories.list()
+      .catch(passCoreError('product categories'));
+
+    return { items: data.map(({ id, code, name, parentId }) => ({ id, code, name, parentId })) };
+  });
 
 const catalog = customer
   .route({
     method: 'GET',
     path: '/me/stores/{storeId}/catalog',
     summary:
-      'What a store may order: each product’s price, whether it is in stock, low or out and when more comes, and whether the store may buy it (alcohol needs a licence)',
+      'What a store may order: each product’s price, whether it is in stock, low or out, and whether the store may buy it (alcohol needs a licence)',
   })
   .errors(shopErrors)
   .input(
@@ -109,16 +96,17 @@ const catalog = customer
     inOrg(async (tx) => {
       const store = await storeOf(tx, shopper, input.storeId);
       const branchId = await sourceOf(tx, store);
+      const found = await catalogProducts(tx, shopper.orgId, input);
 
-      const rows = await catalogRows(tx, branchId, store.alcoholLicensed)
-        .where(catalogWhere(input))
-        .orderBy(asc(products.name), asc(products.id))
-        .limit(input.limit + 1)
-        .offset(input.cursor);
+      const rows = await shopRows(
+        tx,
+        { orgId: shopper.orgId, branchId, licensed: store.alcoholLicensed },
+        found.slice(input.cursor, input.cursor + input.limit),
+      );
 
       return {
-        items: await withPrices(tx, branchId, rows.slice(0, input.limit)),
-        nextCursor: rows.length > input.limit ? input.cursor + input.limit : null,
+        items: rows.map(({ description: _description, ...row }) => row),
+        nextCursor: found.length > input.cursor + input.limit ? input.cursor + input.limit : null,
       };
     }),
   );
@@ -136,16 +124,17 @@ const product = customer
     inOrg(async (tx) => {
       const store = await storeOf(tx, shopper, input.storeId);
       const branchId = await sourceOf(tx, store);
+      const found = await catalogProducts(tx, shopper.orgId, { productIds: [input.productId] });
 
-      const [row] = await catalogRows(tx, branchId, store.alcoholLicensed).where(
-        and(catalogWhere({}), eq(products.id, input.productId)),
+      const [row] = await shopRows(
+        tx,
+        { orgId: shopper.orgId, branchId, licensed: store.alcoholLicensed },
+        found,
       );
 
       if (!row) throw new ORPCError('NOT_FOUND', { message: 'No such product' });
 
-      const [priced] = await withPrices(tx, branchId, [row]);
-
-      return priced ?? { ...row, unitPrice: null };
+      return row;
     }),
   );
 

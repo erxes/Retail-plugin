@@ -4,16 +4,19 @@ import type { BUYER_TYPES, PRODUCT_UNITS } from '#/db/schema.ts';
 
 const toTugrik = (minor: number) => Math.round(minor) / 100;
 
-const UNIT_NAMES: Record<(typeof PRODUCT_UNITS)[number], string> = {
-  pcs: 'ш',
-  box: 'хайрцаг',
-  pack: 'багц',
-  bottle: 'шил',
-  kg: 'кг',
-  g: 'г',
-  l: 'л',
-  ml: 'мл',
-};
+/** Retail's units as a receipt names them; another unit prints as core keeps it. */
+const UNIT_NAMES = new Map<string, string>(
+  Object.entries({
+    pcs: 'ш',
+    box: 'хайрцаг',
+    pack: 'багц',
+    bottle: 'шил',
+    kg: 'кг',
+    g: 'г',
+    l: 'л',
+    ml: 'мл',
+  } satisfies Record<(typeof PRODUCT_UNITS)[number], string>),
+);
 
 const isGs1 = (barcode: string) => {
   if (![8, 12, 13, 14, 18].includes(barcode.length) || !/^\d+$/.test(barcode)) return false;
@@ -36,7 +39,8 @@ export interface KeptLine {
   name: string;
   code: string;
   barcode: string | null;
-  unit: (typeof PRODUCT_UNITS)[number];
+  /** The product's unit in core: one of retail's, or another a member typed there. */
+  unit: string;
   classificationCode: string | null;
   cityTax: boolean;
   quantity: number;
@@ -136,7 +140,7 @@ export const buildReceipt = ({ config, lines, buyer, ...input }: ReceiptInput) =
             barCode: line.barcode ?? '',
             barCodeType: line.barcode && isGs1(line.barcode) ? 'GS1' : 'UNDEFINED',
             classificationCode: line.classificationCode ?? config.classificationCode,
-            measureUnit: UNIT_NAMES[line.unit],
+            measureUnit: UNIT_NAMES.get(line.unit) ?? line.unit,
             qty: line.quantity,
             unitPrice: toTugrik(line.unitPrice),
             totalBonus: toTugrik(Math.max(0, line.unitPrice * line.quantity - line.amount)),

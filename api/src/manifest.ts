@@ -18,6 +18,9 @@ export const manifest = {
   },
   taxReceipts: 'own',
   scopes: [
+    'products:read',
+    'products:write',
+    'inventories:write',
     'units:read',
     'units:write',
     'users:read',

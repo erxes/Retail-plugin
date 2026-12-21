@@ -1,19 +1,18 @@
-import { escapeLike } from '@erxes/plugin-sdk/filter';
-import { and, asc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
+import { productPlaces, productTerms } from '#/db/schema.ts';
+import { branchesWithin } from '#/modules/places/leaves.ts';
 import {
-  PRODUCT_UNITS,
-  productPlaces,
-  products,
-  purchaseOrderLines,
-  purchaseOrders,
-  stockMoves,
-  stockReservations,
-} from '#/db/schema.ts';
-import { withinPlace } from '#/modules/places/leaves.ts';
+  type CoreProduct,
+  lineProduct,
+  listProducts,
+  lookupProducts,
+} from '#/modules/products/core.ts';
+import { termsOf } from '#/modules/products/terms.ts';
 import { repOf } from '#/modules/reps/reps.ts';
 import { pricesOf } from '#/modules/selling/prices.ts';
+import { stockIn } from '#/modules/stock/core.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -22,7 +21,7 @@ const CatalogRow = z.object({
   code: z.string(),
   name: z.string(),
   barcode: z.string().nullable(),
-  unit: z.enum(PRODUCT_UNITS),
+  unit: z.string(),
   packSize: z.number().nullable(),
   weightGrams: z.number().nullable(),
   categoryId: z.string().nullable(),
@@ -32,74 +31,108 @@ const CatalogRow = z.object({
   onHand: z.number(),
   free: z.number(),
   gateBranchId: z.string().nullable(),
-  restockAt: z.date().nullable(),
 });
 
-/**
- * A product's stock over a place and its gates: on hand, free (less what open orders hold), and
- * the earliest day a sent purchase order brings more there.
- */
-export const stockOf = (branchId: string) => {
-  const onHand = sql<number>`(select coalesce(sum(${stockMoves.quantity}), 0) from ${stockMoves} where ${stockMoves.productId} = ${products}.id and ${withinPlace(stockMoves.branchId, branchId)})`;
-
-  const held = sql<number>`(select coalesce(sum(${stockReservations.quantity}), 0) from ${stockReservations} where ${stockReservations.productId} = ${products}.id and ${withinPlace(stockReservations.branchId, branchId)})`;
-
-  return {
-    onHand,
-    free: sql<number>`(${onHand} - ${held})`,
-    restockAt:
-      sql<Date | null>`(select min(sent.expected_at) from ${purchaseOrders} sent join ${purchaseOrderLines} line on line.order_id = sent.id where sent.status = 'ordered' and sent.branch_id = ${branchId} and line.product_id = ${products}.id and line.received_quantity < line.quantity)`.mapWith(
-        purchaseOrders.expectedAt,
-      ),
-  };
-};
-
-interface CatalogFilter {
+export interface CatalogFilter {
   categoryId?: string | undefined;
   search?: string | undefined;
   productIds?: string[] | undefined;
   supplierIds?: string[];
 }
 
-/** Active products of a category, matching a search, among some ids or suppliers. */
-export const catalogWhere = (filter: CatalogFilter) => {
-  const like = filter.search ? `%${escapeLike(filter.search)}%` : undefined;
-
-  return and(
-    eq(products.status, 'active'),
-    filter.categoryId ? eq(products.categoryId, filter.categoryId) : undefined,
-    filter.productIds ? inArray(products.id, filter.productIds) : undefined,
-    filter.supplierIds?.length ? inArray(products.supplierId, filter.supplierIds) : undefined,
-    like
-      ? or(ilike(products.name, like), ilike(products.code, like), ilike(products.barcode, like))
-      : undefined,
+const suppliedBy = async (tx: Tx, supplierIds: string[]) =>
+  new Set(
+    (
+      await tx
+        .select({ productId: productTerms.productId })
+        .from(productTerms)
+        .where(inArray(productTerms.supplierId, supplierIds))
+    ).map((row) => row.productId),
   );
+
+/**
+ * The active products a catalog shows, by name: of a category (and those under it), matching a
+ * search, among some ids or a brand rep's suppliers.
+ */
+export const catalogProducts = async (tx: Tx, orgId: string, filter: CatalogFilter) => {
+  const supplied = filter.supplierIds?.length
+    ? await suppliedBy(tx, filter.supplierIds)
+    : undefined;
+
+  const named = filter.productIds ? new Set(filter.productIds) : undefined;
+  const allowed = (id: string) => (!supplied || supplied.has(id)) && (!named || named.has(id));
+  const narrowed = filter.search || filter.categoryId || (!supplied && !named);
+
+  const found = narrowed
+    ? await listProducts(orgId, filter)
+    : [...(await lookupProducts(orgId, [...(named ?? supplied ?? [])])).values()];
+
+  return found
+    .filter((product) => product.status === 'active' && allowed(product.id))
+    .toSorted((one, other) => one.name.localeCompare(other.name) || one.id.localeCompare(other.id));
 };
 
-/** Each row with its unit price at the place now, for one unit; null without a price. */
-export const withPrices = async <T extends { productId: string }>(
+/**
+ * Each product as a place sells it: its price for one unit there now, its stock over the place
+ * and its gates (on hand, and free for a sale), its gate and retail's terms.
+ */
+export const catalogRows = async (
   tx: Tx,
-  branchId: string,
-  rows: T[],
+  { orgId, branchId }: { orgId: string; branchId: string },
+  products: CoreProduct[],
 ) => {
+  const ids = products.map((product) => product.id);
+  const terms = await termsOf(tx, ids);
+  const stock = await stockIn(orgId, await branchesWithin(tx, branchId), ids);
+
+  const placed = ids.length
+    ? await tx
+        .select({ productId: productPlaces.productId, gateBranchId: productPlaces.gateBranchId })
+        .from(productPlaces)
+        .where(
+          and(eq(productPlaces.warehouseBranchId, branchId), inArray(productPlaces.productId, ids)),
+        )
+    : [];
+
+  const gates = new Map(placed.map((row) => [row.productId, row.gateBranchId]));
+
   const prices = new Map(
     (
       await pricesOf(
         tx,
+        new Map(products.map((product) => [product.id, product])),
         branchId,
-        rows.map((row) => ({ productId: row.productId, quantity: 1 })),
+        ids.map((productId) => ({ productId, quantity: 1 })),
       )
     ).map((price) => [price.productId, price.unitPrice]),
   );
 
-  return rows.map((row) => ({ ...row, unitPrice: prices.get(row.productId) ?? null }));
+  return products.map((product) => {
+    const { name, code, barcode, unit, packSize, weightGrams } = lineProduct(product);
+
+    return {
+      productId: product.id,
+      code: code ?? '',
+      name,
+      barcode,
+      unit,
+      packSize,
+      weightGrams,
+      categoryId: product.categoryId,
+      supplierId: terms.get(product.id)?.supplierId ?? null,
+      alcohol: terms.get(product.id)?.alcohol ?? false,
+      unitPrice: prices.get(product.id) ?? null,
+      ...stock(product.id),
+      gateBranchId: gates.get(product.id) ?? null,
+    };
+  });
 };
 
 const list = reads(PERMISSIONS.productView)
   .route({
     method: 'GET',
     summary:
-      'What a place sells: each product’s price, stock and free stock over the place and its gates, its gate, and when more arrives. A brand rep sees their suppliers’ goods only',
+      'What a place sells: each product’s price, stock and free stock over the place and its gates, and its gate. A brand rep sees their suppliers’ goods only',
   })
   .input(
     z.object({
@@ -115,41 +148,15 @@ const list = reads(PERMISSIONS.productView)
   .handler(async ({ input, context: { tx, member } }) => {
     const offset = input.cursor ?? 0;
     const supplierIds = (await repOf(tx, member.userId))?.supplierIds ?? [];
-    const stock = stockOf(input.branchId);
-
-    const rows = await tx
-      .select({
-        productId: products.id,
-        code: products.code,
-        name: products.name,
-        barcode: products.barcode,
-        unit: products.unit,
-        packSize: products.packSize,
-        weightGrams: products.weightGrams,
-        categoryId: products.categoryId,
-        supplierId: products.supplierId,
-        alcohol: products.alcohol,
-        onHand: stock.onHand.mapWith(Number),
-        free: stock.free.mapWith(Number),
-        gateBranchId: productPlaces.gateBranchId,
-        restockAt: stock.restockAt,
-      })
-      .from(products)
-      .leftJoin(
-        productPlaces,
-        and(
-          eq(productPlaces.productId, products.id),
-          eq(productPlaces.warehouseBranchId, input.branchId),
-        ),
-      )
-      .where(catalogWhere({ ...input, supplierIds }))
-      .orderBy(asc(products.name), asc(products.id))
-      .limit(input.limit + 1)
-      .offset(offset);
+    const found = await catalogProducts(tx, member.orgId, { ...input, supplierIds });
 
     return {
-      items: await withPrices(tx, input.branchId, rows.slice(0, input.limit)),
-      nextCursor: rows.length > input.limit ? offset + input.limit : null,
+      items: await catalogRows(
+        tx,
+        { orgId: member.orgId, branchId: input.branchId },
+        found.slice(offset, offset + input.limit),
+      ),
+      nextCursor: found.length > offset + input.limit ? offset + input.limit : null,
     };
   });
 

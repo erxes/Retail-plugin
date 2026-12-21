@@ -42,12 +42,8 @@ const useDownload = (from: string, to: string) => {
   return (rows: MovementRow[]) =>
     downloadCsv(`stock-movement-${from}-${to}.csv`, [
       [t('product', 'Product'), t('code', 'Code'), ...AMOUNTS.map((amount) => labels[amount])],
-      ...rows.map((row) => [
-        row.name,
-        row.code,
-        ...AMOUNTS.map((amount) => rounded(amount, row[amount])),
-      ]),
-      [t('total', 'Total'), '', ...AMOUNTS.map((amount) => rounded(amount, totalOf(rows, amount)))],
+      ...rows.map((row) => [row.name, row.code, ...AMOUNTS.map((amount) => rounded(row[amount]))]),
+      [t('total', 'Total'), '', ...AMOUNTS.map((amount) => rounded(totalOf(rows, amount)))],
     ]);
 };
 

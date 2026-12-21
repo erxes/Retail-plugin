@@ -6,7 +6,7 @@ import type { Tx } from '#/db/client.ts';
 import { orders, pickLines, pickLists } from '#/db/schema.ts';
 import { publishEvent } from '#/events.ts';
 import { cutLines } from '#/modules/selling/cuts.ts';
-import { orderWithLines } from '#/modules/selling/orders.ts';
+import { orderWithLines } from '#/modules/selling/rows.ts';
 import { syncOrder } from '#/modules/selling/sync.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';

@@ -121,12 +121,6 @@ export const NumberCell = ({ value }: { value: number }) => (
   </RecordTableInlineCell>
 );
 
-export const MoneyCell = ({ value, currency }: { value: number; currency: string }) => (
-  <RecordTableInlineCell className="justify-end">
-    <span className="tabular-nums">{useFormat().currency(value, currency)}</span>
-  </RecordTableInlineCell>
-);
-
 export const MinorMoneyCell = ({ value, currency }: { value: number; currency: string }) => (
   <RecordTableInlineCell className="justify-end">
     <span className="tabular-nums">{useMoney()(value, currency)}</span>

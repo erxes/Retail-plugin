@@ -39,10 +39,9 @@ import {
   TextCell,
 } from '~/components/columns.tsx';
 import { useCan } from '~/components/useCan.ts';
-import { PRODUCT_UNITS, UNIT_LABELS } from './units.ts';
+import { unitLabel } from './units.ts';
 import { PRODUCT_TYPE, type Product, useCategories, useProducts } from './useProducts.ts';
 import { useProductSteps } from './useProductSteps.ts';
-import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
@@ -124,7 +123,7 @@ const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnD
     id: 'unit',
     header: head(IconRuler, t('unit', 'Unit')),
     size: 120,
-    cell: ({ row }) => <TextCell muted>{t(...UNIT_LABELS[row.original.unit])}</TextCell>,
+    cell: ({ row }) => <TextCell muted>{unitLabel(t, row.original.unit)}</TextCell>,
   },
   {
     id: 'price',
@@ -156,14 +155,6 @@ const useFields = (): TListFilterField[] => {
         { value: 'archived', label: t('archived', 'Archived') },
       ],
     },
-    {
-      path: 'subject.unit',
-      label: t('unit', 'Unit'),
-      type: 'select',
-      options: PRODUCT_UNITS.map((unit) => ({ value: unit, label: t(...UNIT_LABELS[unit]) })),
-    },
-    { path: 'subject.price', label: t('price', 'Price'), type: 'number', currency: CURRENCY },
-    { path: 'subject.createdAt', label: t('created', 'Created'), type: 'date' },
   ];
 };
 

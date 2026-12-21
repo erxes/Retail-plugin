@@ -1,18 +1,14 @@
+import { createHash } from 'node:crypto';
 import { passCoreError } from '@erxes/plugin-sdk';
-import { and, asc, type Column, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, type Column, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 import { core } from '#/core.ts';
 import { type Tx, withOrg } from '#/db/client.ts';
-import {
-  pos,
-  posPasswords,
-  priceListItems,
-  priceLists,
-  productCategories,
-  products,
-} from '#/db/schema.ts';
+import { pos, posPasswords, priceListItems, priceLists, productTerms } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
+import { type CoreProduct, lineProduct, listProducts } from '#/modules/products/core.ts';
+import { termsOf } from '#/modules/products/terms.ts';
 import { configProblem, configsOf, pickConfig } from '#/modules/ebarimt/register.ts';
 import { notFound } from '../pos.ts';
 import {
@@ -30,57 +26,93 @@ export interface PosRef {
 
 type Settings = typeof pos.$inferSelect;
 
+/** What the till sells from core's catalog: retail's active products, and the categories. */
+interface TillCatalog {
+  products: CoreProduct[];
+  categories: { id: string; code: string | null; name: string; parentId: string | null }[];
+}
+
+const tillCatalog = async (orgId: string): Promise<TillCatalog> => {
+  const [products, categories] = await Promise.all([
+    listProducts(orgId, {}),
+    core.forOrg(orgId).productCategories.list().catch(passCoreError('product categories')),
+  ]);
+
+  return {
+    products: products.toSorted((one, other) => one.name.localeCompare(other.name)),
+    categories: categories.data.map(({ id, code, name, parentId }) => ({
+      id,
+      code,
+      name,
+      parentId,
+    })),
+  };
+};
+
 /**
- * A fingerprint of what the till pulls: the POS, the till passwords, products, categories and
- * price lists. The hub asks for it every 30 s and pulls the config when it moved, so what is
- * saved in erxes reaches the till with no one pressing Sync.
+ * A fingerprint of what the till pulls: the POS, the till passwords, price lists, retail's product
+ * terms, and core's products and categories. The hub asks for it every 30 s and pulls the config
+ * when it moved, so what is saved in erxes reaches the till with no one pressing Sync.
  */
 const changes = (table: PgTable, updatedAt: Column) =>
   sql`(select concat(count(*), max(${updatedAt})) from ${table})`;
 
-const revisionOf = async (tx: Tx, posId: string) => {
-  const fingerprint = sql`concat_ws('|', ${pos.updatedAt},
-    ${changes(posPasswords, posPasswords.updatedAt)},
-    ${changes(products, products.updatedAt)},
-    ${changes(productCategories, productCategories.updatedAt)},
-    ${changes(priceLists, priceLists.updatedAt)})`;
-
+const revisionOf = async (tx: Tx, posId: string, catalog: TillCatalog) => {
   const [row] = await tx
     .select({
-      revision: sql<number>`('x' || substr(md5(${fingerprint}), 1, 7))::bit(28)::int`.mapWith(
-        Number,
-      ),
+      local: sql<string>`concat_ws('|', ${pos.updatedAt},
+        ${changes(posPasswords, posPasswords.updatedAt)},
+        ${changes(priceLists, priceLists.updatedAt)},
+        ${changes(productTerms, productTerms.updatedAt)})`,
     })
     .from(pos)
     .where(eq(pos.id, posId));
 
   if (!row) throw notFound();
 
-  return row.revision;
+  const fingerprint = [
+    row.local,
+    ...catalog.products.map((product) => `${product.id}@${product.updatedAt}`),
+    JSON.stringify(catalog.categories),
+  ].join('|');
+
+  return Number.parseInt(createHash('md5').update(fingerprint).digest('hex').slice(0, 7), 16);
 };
 
-export const configRevision = ({ orgId, posId }: PosRef) =>
-  withOrg(orgId, async (tx) => ({ revision: await revisionOf(tx, posId) }));
+export const configRevision = async ({ orgId, posId }: PosRef) => {
+  const catalog = await tillCatalog(orgId);
+
+  return withOrg(orgId, async (tx) => ({ revision: await revisionOf(tx, posId, catalog) }));
+};
 
 /** The products with their shelf prices and the open price lists' tiers for the place. */
-const productsOf = async (tx: Tx, branchId: string): Promise<z.input<typeof TillProduct>[]> => {
+const productsOf = async (
+  tx: Tx,
+  branchId: string,
+  catalog: TillCatalog,
+): Promise<z.input<typeof TillProduct>[]> => {
   const now = new Date();
 
-  const sold = await tx
-    .select({
-      id: products.id,
-      code: products.code,
-      name: products.name,
-      barcode: products.barcode,
-      categoryId: products.categoryId,
-      unit: products.unit,
-      price: products.price,
-      classificationCode: products.classificationCode,
-      cityTax: products.cityTax,
-    })
-    .from(products)
-    .where(eq(products.status, 'active'))
-    .orderBy(asc(products.name));
+  const terms = await termsOf(
+    tx,
+    catalog.products.map((product) => product.id),
+  );
+
+  const sold = catalog.products.map((product) => {
+    const { name, code, barcode, unit } = lineProduct(product);
+
+    return {
+      id: product.id,
+      code: code ?? '',
+      name,
+      barcode,
+      categoryId: product.categoryId,
+      unit,
+      price: product.price,
+      classificationCode: terms.get(product.id)?.classificationCode ?? null,
+      cityTax: terms.get(product.id)?.cityTax ?? false,
+    };
+  });
 
   const tiers = await tx
     .select({
@@ -215,9 +247,10 @@ export const clientConfig = async ({
   orgId,
   posId,
 }: PosRef): Promise<z.input<typeof ClientConfig>> => {
+  const catalog = await tillCatalog(orgId);
+
   const read = await withOrg(orgId, async (tx) => {
-    // The revision first: what is read after it is at least as new.
-    const revision = await revisionOf(tx, posId);
+    const revision = await revisionOf(tx, posId, catalog);
     const now = new Date();
 
     // Kept as it was: syncing is no change to the POS.
@@ -237,16 +270,8 @@ export const clientConfig = async ({
       revision,
       settings,
       hashes: new Map(hashes.map((row) => [row.userId, row.passwordHash])),
-      products: await productsOf(tx, settings.branchId),
-      categories: await tx
-        .select({
-          id: productCategories.id,
-          code: productCategories.code,
-          name: productCategories.name,
-          parentId: productCategories.parentId,
-        })
-        .from(productCategories)
-        .orderBy(asc(productCategories.name)),
+      products: await productsOf(tx, settings.branchId, catalog),
+      categories: catalog.categories,
     };
   });
 

@@ -83,3 +83,30 @@ export const products = table(
     index('retail_products_org_supplier_idx').on(t.orgId, t.supplierId),
   ],
 );
+
+export const PRODUCT_TERMS_KEY = 'retail_product_terms_org_product_key';
+
+/**
+ * What retail alone knows of a core product: its main supplier (a brand rep's scope), whether it
+ * is alcohol, and its eBarimt city tax and classification code. Core keeps the product itself.
+ */
+export const productTerms = table(
+  'product_terms',
+  {
+    id: id(),
+    orgId: text().notNull(),
+    productId: text().notNull(),
+    supplierId: text().references(() => companies.id, { onDelete: 'restrict' }),
+    alcohol: boolean().notNull().default(false),
+    cityTax: boolean().notNull().default(false),
+    classificationCode: text(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex(PRODUCT_TERMS_KEY).on(t.orgId, t.productId),
+    index('retail_product_terms_org_supplier_idx').on(t.orgId, t.supplierId),
+  ],
+);

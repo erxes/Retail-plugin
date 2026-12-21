@@ -1,23 +1,15 @@
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
-import { BILL_TYPES, orderLines, orders, PAYMENTS, products } from '#/db/schema.ts';
+import { BILL_TYPES, orderLines, orders, PAYMENTS } from '#/db/schema.ts';
 
 export const Order = createSelectSchema(orders)
   .omit({ orgId: true, confirmedAt: true })
   .extend({ companyName: z.string().nullable() });
 
-const LineProduct = createSelectSchema(products).pick({
-  code: true,
-  name: true,
-  unit: true,
-  packSize: true,
-  weightGrams: true,
-});
-
-/** A line, the gate its goods leave from (its pick list's, else its product's) and its product. */
+/** A line with its product as the order named it, and the gate its goods leave from. */
 export const OrderLine = createSelectSchema(orderLines)
   .omit({ orgId: true, orderId: true })
-  .extend({ gateBranchId: z.string(), ...LineProduct.shape });
+  .extend({ gateBranchId: z.string() });
 
 export const OrderWithLines = Order.extend({
   couponCode: z.string().nullable(),

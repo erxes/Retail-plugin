@@ -1,8 +1,9 @@
-import { and, type Column, inArray, sql } from 'drizzle-orm';
-import type { Tx } from '#/db/client.ts';
-import { stockMoves, stockReservations } from '#/db/schema.ts';
-import { quantitySum } from './ledger.ts';
-import type { Reference } from './referenced.ts';
+import { passCoreError } from '@erxes/plugin-sdk';
+import { PLUGIN } from '#/config.ts';
+import { core } from '#/core.ts';
+import { allPages } from '#/paging.ts';
+import { freeOf, stockRows } from './core.ts';
+import type { StockDoc } from './send.ts';
 
 interface At {
   branchId: string;
@@ -11,50 +12,50 @@ interface At {
 
 const keyOf = ({ branchId, productId }: At) => `${branchId}/${productId}`;
 
-const pairsIn = (branchId: Column, productId: Column, pairs: At[]) =>
-  inArray(
-    sql`(${branchId}, ${productId})`,
-    pairs.map((pair) => sql`(${pair.branchId}, ${pair.productId})`),
+/** What core holds for one of retail's documents now, by place: its reservations. */
+const heldBy = async (orgId: string, doc: StockDoc) => {
+  const moves = await allPages((cursor) =>
+    core
+      .forOrg(orgId)
+      .stockMoves.list({ ...doc, source: PLUGIN, limit: 100, cursor })
+      .catch(passCoreError('stock')),
   );
 
+  const held = new Map<string, number>();
+
+  for (const move of moves) {
+    const key = keyOf({ branchId: move.branchId ?? '', productId: move.productId });
+
+    held.set(key, (held.get(key) ?? 0) + move.soonOut);
+  }
+
+  return held;
+};
+
 /**
- * What is on hand and free (on hand less what open orders hold) of products at branches,
- * leaving out one record's own holds.
+ * What is on hand and free of products at branches, as core counts them: free is on hand less
+ * what open documents hold and expired or held lots. A document's own holds count as its own.
  */
-export const freeAt = async (tx: Tx, pairs: At[], except: Reference) => {
+export const freeAt = async (orgId: string, pairs: At[], own?: StockDoc) => {
   if (pairs.length === 0) return () => ({ onHand: 0, free: 0 });
 
-  const onHand = await tx
-    .select({
-      branchId: stockMoves.branchId,
-      productId: stockMoves.productId,
-      quantity: quantitySum,
-    })
-    .from(stockMoves)
-    .where(pairsIn(stockMoves.branchId, stockMoves.productId, pairs))
-    .groupBy(stockMoves.branchId, stockMoves.productId);
+  const rows = await stockRows(
+    orgId,
+    pairs.map((pair) => pair.productId),
+  );
 
-  const held = await tx
-    .select({
-      branchId: stockReservations.branchId,
-      productId: stockReservations.productId,
-      quantity: sql`coalesce(sum(${stockReservations.quantity}), 0)`.mapWith(Number),
-    })
-    .from(stockReservations)
-    .where(
-      and(
-        pairsIn(stockReservations.branchId, stockReservations.productId, pairs),
-        sql`not (${stockReservations.referenceType} = ${except.referenceType} and ${stockReservations.referenceId} = ${except.referenceId})`,
-      ),
-    )
-    .groupBy(stockReservations.branchId, stockReservations.productId);
+  const held = own ? await heldBy(orgId, own) : new Map<string, number>();
 
-  const onHandOf = new Map(onHand.map((row) => [keyOf(row), row.quantity]));
-  const heldOf = new Map(held.map((row) => [keyOf(row), row.quantity]));
+  const byPlace = new Map(
+    rows.map((row) => [keyOf({ branchId: row.branchId ?? '', productId: row.productId }), row]),
+  );
 
   return (at: At) => {
-    const quantity = onHandOf.get(keyOf(at)) ?? 0;
+    const row = byPlace.get(keyOf(at));
 
-    return { onHand: quantity, free: quantity - (heldOf.get(keyOf(at)) ?? 0) };
+    return {
+      onHand: row?.remainder ?? 0,
+      free: (row ? freeOf(row) : 0) + (held.get(keyOf(at)) ?? 0),
+    };
   };
 };

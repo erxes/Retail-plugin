@@ -1,26 +1,22 @@
+import { ProductCategory as CoreCategory } from '@erxes/core-contract';
+import { passCoreError } from '@erxes/plugin-sdk';
 import { ORPCError } from '@orpc/server';
-import { and, asc, eq, getTableColumns, ne } from 'drizzle-orm';
-import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
-import type { Tx } from '#/db/client.ts';
-import { productCategories } from '#/db/schema.ts';
-import { reads, writes } from '#/orpc.ts';
+import { core } from '#/core.ts';
+import { callsCore, reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
-const { orgId: _orgId, ...columns } = getTableColumns(productCategories);
+const Id = z.string().trim().min(1).max(100);
 
-const Category = createSelectSchema(productCategories).omit({ orgId: true });
+/** A category as core answers it, its date as a date. */
+const ProductCategory = CoreCategory.omit({ createdAt: true }).extend({
+  createdAt: z.coerce.date(),
+});
 
 const CategoryFields = z.object({
   code: z.string().trim().min(1).max(60),
-  name: z.string().trim().min(1).max(200),
-  parentId: z
-    .string()
-    .trim()
-    .min(1)
-    .max(100)
-    .nullish()
-    .transform((id) => id ?? null),
+  name: z.string().trim().min(1).max(100),
+  parentId: Id.nullish().transform((id) => id ?? null),
 });
 
 const categoryErrors = {
@@ -28,31 +24,17 @@ const categoryErrors = {
   CYCLE: { status: 400, message: 'A category can’t sit under itself or one of its own' },
 };
 
-export const categoryOf = async (tx: Tx, id: string) => {
-  const [category] = await tx
-    .select(columns)
-    .from(productCategories)
-    .where(eq(productCategories.id, id));
+const categoriesOf = (orgId: string) => core.forOrg(orgId).productCategories;
 
-  if (!category) throw new ORPCError('NOT_FOUND', { message: 'No such category' });
+const allOf = async (orgId: string) =>
+  (await categoriesOf(orgId).list().catch(passCoreError('product categories'))).data;
 
-  return category;
-};
-
-const codeTaken = async (tx: Tx, code: string, id = '') => {
-  const [other] = await tx
-    .select({ id: productCategories.id })
-    .from(productCategories)
-    .where(and(eq(productCategories.code, code), ne(productCategories.id, id)));
-
-  return other !== undefined;
-};
-
-const underItself = async (tx: Tx, id: string, parentId: string | null) => {
-  const all = await tx
-    .select({ id: productCategories.id, parentId: productCategories.parentId })
-    .from(productCategories);
-
+/** Whether `parentId` is the category itself or one under it. */
+const underItself = (
+  all: { id: string; parentId: string | null }[],
+  id: string,
+  parentId: string | null,
+) => {
   const parentOf = new Map(all.map((category) => [category.id, category.parentId]));
   const seen = new Set<string>();
 
@@ -65,61 +47,61 @@ const underItself = async (tx: Tx, id: string, parentId: string | null) => {
   return false;
 };
 
+/** Checks a category's parent and code against the others before core saves it. */
+const checked = async (orgId: string, fields: z.infer<typeof CategoryFields>, id = '') => {
+  const all = await allOf(orgId);
+
+  if (fields.parentId && !all.some((category) => category.id === fields.parentId))
+    throw new ORPCError('NOT_FOUND', { message: 'No such category' });
+
+  return {
+    codeTaken: all.some((category) => category.code === fields.code && category.id !== id),
+    cycle: id !== '' && underItself(all, id, fields.parentId),
+  };
+};
+
 const list = reads(PERMISSIONS.productView)
   .route({ method: 'GET', summary: 'List product categories by name' })
   .input(z.object({}))
-  .output(z.object({ data: z.array(Category) }))
-  .handler(async ({ context: { tx } }) => ({
-    data: await tx.select(columns).from(productCategories).orderBy(asc(productCategories.name)),
-  }));
+  .output(z.object({ data: z.array(ProductCategory) }))
+  .handler(async ({ context: { member } }) => ({ data: await allOf(member.orgId) }));
 
-const create = writes(PERMISSIONS.productManage)
-  .route({ summary: 'Add a product category' })
+const create = callsCore(PERMISSIONS.productManage)
+  .route({ summary: 'Add a product category to core’s catalog' })
   .errors(categoryErrors)
   .input(CategoryFields)
-  .output(Category)
-  .handler(async ({ input, context: { tx, member }, errors }) => {
-    if (await codeTaken(tx, input.code)) throw errors.CODE_TAKEN();
+  .output(ProductCategory)
+  .handler(async ({ input, context: { member }, errors }) => {
+    if ((await checked(member.orgId, input)).codeTaken) throw errors.CODE_TAKEN();
 
-    if (input.parentId) await categoryOf(tx, input.parentId);
-
-    const [created] = await tx
-      .insert(productCategories)
-      .values({ ...input, orgId: member.orgId })
-      .returning(columns);
-
-    if (!created) throw new ORPCError('INTERNAL_SERVER_ERROR');
-
-    return created;
+    return categoriesOf(member.orgId).create(input).catch(passCoreError('product categories'));
   });
 
-const update = writes(PERMISSIONS.productManage)
+const update = callsCore(PERMISSIONS.productManage)
   .route({ summary: 'Change a product category' })
   .errors(categoryErrors)
-  .input(CategoryFields.extend({ id: z.string() }))
-  .output(Category)
-  .handler(async ({ input: { id, ...fields }, context: { tx }, errors }) => {
-    await categoryOf(tx, id);
+  .input(CategoryFields.extend({ id: Id }))
+  .output(ProductCategory)
+  .handler(async ({ input: { id, ...fields }, context: { member }, errors }) => {
+    const found = await checked(member.orgId, fields, id);
 
-    if (await codeTaken(tx, fields.code, id)) throw errors.CODE_TAKEN();
+    if (found.codeTaken) throw errors.CODE_TAKEN();
 
-    if (fields.parentId) await categoryOf(tx, fields.parentId);
+    if (found.cycle) throw errors.CYCLE();
 
-    if (await underItself(tx, id, fields.parentId)) throw errors.CYCLE();
-
-    await tx.update(productCategories).set(fields).where(eq(productCategories.id, id));
-
-    return categoryOf(tx, id);
+    return categoriesOf(member.orgId)
+      .update({ id, ...fields })
+      .catch(passCoreError('product categories'));
   });
 
-const remove = writes(PERMISSIONS.productManage)
-  .route({ summary: 'Delete a product category; its products and subcategories keep no category' })
-  .input(z.object({ id: z.string() }))
+const remove = callsCore(PERMISSIONS.productManage)
+  .route({ summary: 'Delete an empty product category; its products keep no category' })
+  .input(z.object({ id: Id }))
   .output(z.object({ id: z.string() }))
-  .handler(async ({ input, context: { tx } }) => {
-    await categoryOf(tx, input.id);
-
-    await tx.delete(productCategories).where(eq(productCategories.id, input.id));
+  .handler(async ({ input, context: { member } }) => {
+    await categoriesOf(member.orgId)
+      .remove({ id: input.id })
+      .catch(passCoreError('product categories'));
 
     return { id: input.id };
   });
