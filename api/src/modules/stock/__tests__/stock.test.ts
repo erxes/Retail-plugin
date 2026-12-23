@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { balanceOf, type Client, clientAs, productIn } from '#/test/member.ts';
+import { balanceOf, type Client, clientAs, companyIn, placeAt, productIn } from '#/test/member.ts';
 
 const posted = async (client: Client, input: Parameters<Client['stockDocuments']['create']>[0]) => {
   const draft = await client.stockDocuments.create(input);
@@ -11,6 +11,10 @@ const posted = async (client: Client, input: Parameters<Client['stockDocuments']
 describe('stock documents', () => {
   it('numbers each kind in turn and keeps a draft editable until it is posted', async () => {
     const client = clientAs('org-numbers');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'store');
+    await placeAt(client, 'b1');
+    await placeAt(client, 'b2');
     const p1 = await productIn(client, 'p1');
     const p2 = await productIn(client, 'p2');
     const first = await client.stockDocuments.create({ kind: 'receipt', branchId: 'b1' });
@@ -54,6 +58,9 @@ describe('stock documents', () => {
 
   it('refuses fields that do not fit the kind, and an empty document at posting', async () => {
     const client = clientAs('org-checks');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'store');
+    await placeAt(client, 'b1');
 
     await expect(
       client.stockDocuments.create({ kind: 'transfer', branchId: 'b1' }),
@@ -89,6 +96,9 @@ describe('stock documents', () => {
 
   it('moves goods in core: receipts add, issues take, never past what is free', async () => {
     const client = clientAs('org-ledger');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'store');
+    await placeAt(client, 'b1');
     const vodka = await productIn(client, 'vodka');
 
     await posted(client, {
@@ -139,6 +149,9 @@ describe('stock documents', () => {
 
   it('moves stock between branches, writes off by an act and sets it to a count', async () => {
     const client = clientAs('org-moves');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'store');
+    await placeAt(client, 'b1');
     const beer = await productIn(client, 'beer');
 
     await posted(client, {
@@ -176,6 +189,9 @@ describe('stock documents', () => {
 
   it('keeps organisations apart and refuses members without the permission', async () => {
     const owner = clientAs('org-own');
+    await placeAt(owner, 'shop');
+    await placeAt(owner, 'store');
+    await placeAt(owner, 'b1');
     const wine = await productIn(owner, 'wine');
 
     const draft = await owner.stockDocuments.create({
@@ -194,5 +210,45 @@ describe('stock documents', () => {
       status: 403,
     });
     await expect(clientAs('org-own', []).stock.balances({})).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('names who a receipt’s goods came from, and no other document does', async () => {
+    const client = clientAs('org-stock-supplier');
+    await placeAt(client, 'store');
+    const wine = await productIn(client, 'wine');
+    const supplier = await companyIn(client, 'АПУ');
+
+    const receipt = await client.stockDocuments.create({
+      kind: 'receipt',
+      branchId: 'store',
+      supplierId: supplier,
+      lines: [{ productId: wine, quantity: 5 }],
+    });
+
+    await client.stockDocuments.create({
+      kind: 'receipt',
+      branchId: 'store',
+      lines: [{ productId: wine, quantity: 1 }],
+    });
+
+    await expect(
+      client.stockDocuments.list({
+        filter: JSON.stringify({
+          match: 'all',
+          rules: [{ path: 'subject.supplierId', op: 'eq', value: supplier }],
+        }),
+      }),
+    ).resolves.toMatchObject({ items: [{ id: receipt.id, supplierId: supplier }] });
+    await expect(
+      client.stockDocuments.create({
+        kind: 'issue',
+        branchId: 'store',
+        supplierId: supplier,
+        lines: [{ productId: wine, quantity: 1 }],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(client.companies.remove({ id: supplier })).rejects.toMatchObject({
+      code: 'IN_USE',
+    });
   });
 });

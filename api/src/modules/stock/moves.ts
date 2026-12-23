@@ -1,12 +1,12 @@
 import type { StockMoveLine } from '@erxes/core-contract';
 import { passCoreError } from '@erxes/plugin-sdk';
-import { dayIn, LOCAL_ZONE } from '#/days.ts';
-import { type Tx, withOrg } from '#/db/client.ts';
-import { leavesOf } from '#/modules/places/leaves.ts';
-import { core } from '#/core.ts';
 import { PLUGIN } from '#/config.ts';
+import { core } from '#/core.ts';
+import { dayIn, LOCAL_ZONE } from '#/days.ts';
+import { withOrg } from '#/db/client.ts';
+import { allPages } from '#/paging.ts';
 import { documentWithLines } from './documents.ts';
-import { clockVersion, replaceStock } from './send.ts';
+import { clockVersion, replaceStock, type StockDoc } from './send.ts';
 
 type Document = Awaited<ReturnType<typeof documentWithLines>>;
 
@@ -18,11 +18,18 @@ export const documentDoc = (document: Pick<Document, 'kind' | 'id'>) => ({
   docId: document.id,
 });
 
+/** A place as core's move names it: its branch, and its department when it has one. */
+export const spotOf = (branchId: string, departmentId: string | null) => ({
+  branchId,
+  ...(departmentId ? { departmentId } : {}),
+});
+
 /** Goods a document takes out may run short: core refuses it rather than go below what is free. */
 const takesStock = (document: Pick<Document, 'kind' | 'lines'>) =>
   document.kind === 'issue' ||
   document.kind === 'transfer' ||
-  (document.kind === 'adjustment' && document.lines.some((line) => line.quantity < 0));
+  ((document.kind === 'adjustment' || document.kind === 'correction') &&
+    document.lines.some((line) => line.quantity < 0));
 
 const lotOf = (line: Pick<Line, 'lotNumber' | 'expiresAt'>) => ({
   ...(line.lotNumber ? { lotNumber: line.lotNumber } : {}),
@@ -33,57 +40,71 @@ const lotOf = (line: Pick<Line, 'lotNumber' | 'expiresAt'>) => ({
 const changeOf = (kind: Document['kind'], line: Line) => {
   if (kind === 'count') return line.quantity - (line.systemQuantity ?? line.quantity);
 
-  return kind === 'receipt' || kind === 'adjustment' ? line.quantity : -line.quantity;
+  return kind === 'receipt' || kind === 'adjustment' || kind === 'correction'
+    ? line.quantity
+    : -line.quantity;
 };
+
+/** What a posted document moves at its own place, in its department; a draft moves nothing. */
+const documentMoves = (document: Document) =>
+  document.status === 'posted'
+    ? document.lines.flatMap((line): StockMoveLine[] => {
+        const count = changeOf(document.kind, line);
+
+        return count === 0
+          ? []
+          : [
+              {
+                productId: line.productId,
+                ...spotOf(document.branchId, document.departmentId),
+                count,
+                ...lotOf(line),
+              },
+            ];
+      })
+    : [];
 
 /**
- * What a document moves at its own branch, and where its goods come in: a receipt's land at each
- * product's gate when the branch is a warehouse. A draft moves nothing.
+ * The goods a transfer took, brought in at its destination in the lots core took them from: every
+ * move, page by page. Given what arrived of each product, the lots that expire first come in first.
  */
-const documentMoves = async (tx: Tx, document: Document) => {
-  if (document.status !== 'posted') return { out: [], landing: () => document.branchId };
-
-  const productIds = document.lines.map((line) => line.productId);
-  const incoming = document.toBranchId ?? document.branchId;
-
-  const landing =
-    document.kind === 'receipt' || document.kind === 'transfer'
-      ? await leavesOf(tx, incoming, productIds)
-      : () => incoming;
-
-  const out = document.lines.flatMap((line): StockMoveLine[] => {
-    const count = changeOf(document.kind, line);
-
-    if (count === 0) return [];
-
-    const branchId = document.kind === 'receipt' ? landing(line.productId) : document.branchId;
-
-    return [{ productId: line.productId, branchId, count, ...lotOf(line) }];
-  });
-
-  return { out, landing };
-};
-
-/** The goods a transfer took, brought in at the destination with the lots core took them from. */
-const arrivals = async (
+export const arrivalsOf = async (
   orgId: string,
-  doc: ReturnType<typeof documentDoc>,
-  landing: (productId: string) => string,
+  doc: StockDoc,
+  destination: { branchId: string; departmentId: string | null },
+  arrived?: (productId: string) => number,
 ) => {
-  const { data } = await core
-    .forOrg(orgId)
-    .stockMoves.list({ ...doc, source: PLUGIN, limit: 100 })
-    .catch(passCoreError('stock'));
+  const moves = await allPages((cursor) =>
+    core
+      .forOrg(orgId)
+      .stockMoves.list({ ...doc, source: PLUGIN, limit: 100, cursor })
+      .catch(passCoreError('stock')),
+  );
 
-  return data
+  const left = new Map<string, number>();
+
+  return moves
     .filter((move) => move.count < 0)
-    .map((move): StockMoveLine => ({
-      productId: move.productId,
-      branchId: landing(move.productId),
-      count: -move.count,
-      ...(move.lotNumber ? { lotNumber: move.lotNumber } : {}),
-      ...(move.expiresOn ? { expiresOn: move.expiresOn } : {}),
-    }));
+    .toSorted((one, other) => (one.expiresOn ?? '9999').localeCompare(other.expiresOn ?? '9999'))
+    .flatMap((move): StockMoveLine[] => {
+      const taken = -move.count;
+      const room = arrived ? (left.get(move.productId) ?? arrived(move.productId)) : taken;
+      const count = Math.min(taken, room);
+
+      if (arrived) left.set(move.productId, room - count);
+
+      return count > 0
+        ? [
+            {
+              productId: move.productId,
+              ...spotOf(destination.branchId, destination.departmentId),
+              count,
+              ...(move.lotNumber ? { lotNumber: move.lotNumber } : {}),
+              ...(move.expiresOn ? { expiresOn: move.expiresOn } : {}),
+            },
+          ]
+        : [];
+    });
 };
 
 /**
@@ -91,28 +112,26 @@ const arrivals = async (
  * goods. A transfer goes in two versions: what leaves, then what arrives in the lots core took.
  */
 export const sendDocument = async (orgId: string, documentId: string, strict = false) => {
-  const { document, version, moves } = await withOrg(orgId, async (tx) => {
-    const found = await documentWithLines(tx, documentId);
-
-    return {
-      document: found,
-      version: await clockVersion(tx),
-      moves: await documentMoves(tx, found),
-    };
-  });
+  const { document, version } = await withOrg(orgId, async (tx) => ({
+    document: await documentWithLines(tx, documentId),
+    version: await clockVersion(tx),
+  }));
 
   const doc = documentDoc(document);
   const date = document.documentDate;
+  const out = documentMoves(document);
   const requireStock = strict && takesStock(document);
 
-  await replaceStock(orgId, { ...doc, version, date, lines: moves.out, requireStock });
+  await replaceStock(orgId, { ...doc, version, date, lines: out, requireStock });
 
-  if (document.kind !== 'transfer' || moves.out.length === 0) return;
+  if (document.kind !== 'transfer' || out.length === 0 || !document.toBranchId) return;
+
+  const destination = { branchId: document.toBranchId, departmentId: document.toDepartmentId };
 
   await replaceStock(orgId, {
     ...doc,
     version: version + 1,
     date,
-    lines: [...moves.out, ...(await arrivals(orgId, doc, moves.landing))],
+    lines: [...out, ...(await arrivalsOf(orgId, doc, destination))],
   });
 };

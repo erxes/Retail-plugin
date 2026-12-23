@@ -29,13 +29,14 @@ import {
   BranchCell,
   head,
   productMoreColumn,
-  NumberCell,
-  ProductCell,
+  NamedProductCell,
+  QuantityCell,
   sticky,
   TextCell,
 } from '~/components/columns.tsx';
 import { CursorTable } from '~/components/CursorTable.tsx';
 import { orpc } from '~/orpc.ts';
+import { useWorkingPlace } from '~/components/places.tsx';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
@@ -43,10 +44,11 @@ type LotRow = InferClientOutputs<Client>['stock']['lots']['items'][number] & { i
 
 const useLots = () => {
   const { filter, search } = useListFilterParams();
+  const branchId = useWorkingPlace();
 
   return useInfiniteQuery(
     orpc.stock.lots.infiniteOptions({
-      input: (cursor: number | undefined) => ({ cursor, search, filter }),
+      input: (cursor: number | undefined) => ({ cursor, search, filter, branchId }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),
@@ -80,7 +82,7 @@ const columnsOf = (t: Translate): RecordTableColumnDef<LotRow>[] => [
     id: 'product',
     header: head(IconBox, t('product', 'Product')),
     size: 280,
-    cell: ({ row }) => <ProductCell id={row.original.productId} />,
+    cell: ({ row }) => <NamedProductCell {...row.original} />,
   },
   {
     id: 'lotNumber',
@@ -98,7 +100,7 @@ const columnsOf = (t: Translate): RecordTableColumnDef<LotRow>[] => [
     id: 'quantity',
     header: head(IconStack2, t('in-stock', 'In stock')),
     size: 120,
-    cell: ({ row }) => <NumberCell value={row.original.quantity} />,
+    cell: ({ row }) => <QuantityCell value={row.original.quantity} counted={row.original} />,
   },
 ];
 

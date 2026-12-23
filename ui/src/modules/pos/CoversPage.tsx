@@ -182,7 +182,7 @@ export const CoversPage = () => {
       </PageHeader>
       <CursorTable
         tableId="retail_pos_covers"
-        columns={columnsOf(t, (id) => nameOf.get(id) ?? id)}
+        columns={columnsOf(t, (id) => nameOf.get(id) ?? '')}
         stickyColumns={sticky('pos')}
         rows={covers.data?.pages.flatMap((page) => page.items) ?? []}
         loading={covers.isPending}

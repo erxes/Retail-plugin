@@ -8,9 +8,17 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { companies } from './contacts.ts';
 import { id, table } from './table.ts';
 
-export const STOCK_KINDS = ['receipt', 'issue', 'transfer', 'adjustment', 'count'] as const;
+export const STOCK_KINDS = [
+  'receipt',
+  'issue',
+  'transfer',
+  'adjustment',
+  'count',
+  'correction',
+] as const;
 
 export const STOCK_STATUSES = ['draft', 'posted'] as const;
 
@@ -41,7 +49,12 @@ export const stockDocuments = table(
     kind: text({ enum: STOCK_KINDS }).notNull(),
     status: text({ enum: STOCK_STATUSES }).notNull().default('draft'),
     branchId: text().notNull(),
+    /** The department whose stock it moves, as the place kept it when the document began. */
+    departmentId: text(),
     toBranchId: text(),
+    toDepartmentId: text(),
+    /** Who a receipt's goods came from. */
+    supplierId: text().references(() => companies.id, { onDelete: 'restrict' }),
     documentDate: timestamp({ withTimezone: true }).notNull().defaultNow(),
     note: text().notNull().default(''),
     referenceType: text(),
@@ -59,6 +72,7 @@ export const stockDocuments = table(
     index('retail_stock_documents_org_created_idx').on(t.orgId, t.createdAt.desc(), t.id.desc()),
     uniqueIndex(DOCUMENT_NUMBER_INDEX).on(t.orgId, t.number),
     index('retail_stock_documents_org_reference_idx').on(t.orgId, t.referenceType, t.referenceId),
+    index('retail_stock_documents_org_supplier_idx').on(t.orgId, t.supplierId),
   ],
 );
 
@@ -228,6 +242,7 @@ export {
 
 export {
   CREDIT_ORDER_KEY,
+  CREDIT_PAYMENT_KEY,
   CREDIT_REASONS,
   CREDIT_RETURN_KEY,
   creditMoves,
@@ -248,6 +263,8 @@ export {
 
 export { INSIGHT_DISMISSAL_KEY, insightDismissals } from './insights.ts';
 
+export { NOTE_CLIENT_KEY, NOTE_KINDS, notes } from './notes.ts';
+
 export {
   BUYER_TYPES,
   ebarimtReceipts,
@@ -257,6 +274,7 @@ export {
 } from './ebarimt.ts';
 
 export {
+  DeliveryPaymentType,
   PLACE_BRANCH_KEY,
   PLACE_KINDS,
   PRODUCT_PLACE_KEY,
@@ -264,13 +282,22 @@ export {
   productPlaces,
 } from './places.ts';
 
-export { PICK_LIST_GATE_KEY, PICK_STATUSES, pickLines, pickLists } from './fulfilment.ts';
+export { GATE_NAME_KEY, gates } from './gates.ts';
+
+export {
+  PICK_LIST_GATE_ID_KEY,
+  PICK_LIST_GATE_KEY,
+  PICK_STATUSES,
+  pickLines,
+  pickLists,
+} from './fulfilment.ts';
 
 export { REP_USER_KEY, reps } from './reps.ts';
 
 export { VEHICLE_PLATE_KEY, vehicles } from './vehicles.ts';
 
 export {
+  FAIL_REASONS,
   TRIP_NUMBER_KEY,
   TRIP_OPEN,
   TRIP_STATUSES,
@@ -278,6 +305,16 @@ export {
   tripStops,
   trips,
 } from './trips.ts';
+
+export {
+  HANDOVER_CLIENT_KEY,
+  HANDOVER_KINDS,
+  orderPayments,
+  PAYMENT_METHODS,
+  PAYMENT_REFERENCE_KEY,
+  PAYMENT_STATUSES,
+  tripHandovers,
+} from './payments.ts';
 
 export {
   PURCHASE_STATUSES,

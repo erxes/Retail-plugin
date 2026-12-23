@@ -64,3 +64,6 @@ export const click = async (element: Element | null | undefined) => {
   // Base UI opens and closes popups a frame later.
   await act(async () => new Promise((done) => setTimeout(done, 20)));
 };
+
+/** Waits for what the page asked for to come and show. */
+export const settle = () => act(async () => new Promise((done) => setTimeout(done, 50)));

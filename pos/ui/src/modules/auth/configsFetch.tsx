@@ -7,7 +7,7 @@ import { orpc } from '@/lib/orpc';
 import { AuthShell } from './components/AuthShell';
 
 export const INIT_HINT =
-  'Retail › Тохиргоо › Касс (POS) хэсэгт энэ дэлгүүрийн POS-д үүсгэсэн токеноо оруулна уу.';
+  'erxes-ийн Retail › Агуулах, дэлгүүр хуудаснаас энэ дэлгүүрийн картыг нээгээд «Касс» хэсгээс токеныг нь авч энд оруулна уу.';
 
 const FormSchema = z.object({
   token: z.string({ error: 'Токеноо оруулна уу.' }).min(8, 'Токен хэт богино байна.'),

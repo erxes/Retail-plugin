@@ -1,6 +1,7 @@
 import type { PluginManifest } from '@erxes/core-contract';
 import { config } from '#/config.ts';
 import { manifestJobs } from '#/jobs.ts';
+import { openingTransfer } from '#/modules/stock/opening.ts';
 import { PERMISSION_LIST, PERMISSIONS } from '#/permissions.ts';
 import { PERMISSION_SETS } from '#/roles.ts';
 
@@ -44,6 +45,30 @@ export const manifest = {
         { key: 'total', label: 'New total', type: 'number' },
       ],
     },
+    {
+      type: 'retail.note.written',
+      label: 'Complaint or question written',
+      description: 'A driver, keeper or rep wrote to the office about an order or a shop',
+      subject: 'company',
+      record: 'Order',
+      fields: [
+        { key: 'orderNumber', label: 'Order number', type: 'text' },
+        { key: 'kind', label: 'Kind', type: 'text' },
+        { key: 'text', label: 'What they wrote', type: 'text' },
+      ],
+    },
+    {
+      type: 'retail.note.answered',
+      label: 'Complaint or question answered',
+      description: 'The office answered a driver, keeper or rep',
+      subject: 'company',
+      record: 'Order',
+      fields: [
+        { key: 'orderNumber', label: 'Order number', type: 'text' },
+        { key: 'text', label: 'What they wrote', type: 'text' },
+        { key: 'answer', label: 'The answer', type: 'text' },
+      ],
+    },
   ],
   activityTypes: [
     {
@@ -52,6 +77,18 @@ export const manifest = {
       icon: 'IconPackage',
       color: '#d97706',
     },
+    {
+      type: 'retail.note.written',
+      label: 'Complaint or question',
+      icon: 'IconMessage',
+      color: '#dc2626',
+    },
+    {
+      type: 'retail.note.answered',
+      label: 'Answer from the office',
+      icon: 'IconMessageCheck',
+      color: '#16a34a',
+    },
   ],
   notificationKinds: [
     {
@@ -59,6 +96,12 @@ export const manifest = {
       label: 'An order was cut at picking',
       description: 'To who took the order',
     },
+    {
+      kind: 'retail.note.answered',
+      label: 'The office answered',
+      description: 'To who wrote the complaint or question',
+    },
   ],
   jobs: manifestJobs,
+  transfer: [openingTransfer],
 } satisfies PluginManifest;

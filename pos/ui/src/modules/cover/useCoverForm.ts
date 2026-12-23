@@ -1,11 +1,18 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { toast } from 'erxes-ui';
+import { toast, useConfirm } from 'erxes-ui';
 import { useConfig } from '@/hooks/useConfig';
 import { formatMoney } from '@/lib/money';
 import { orpc } from '@/lib/orpc';
 import type { Cover } from '@/lib/types';
-import { type Counting, countedDetails, countingOf, typesOf } from './coverDetails';
+import {
+  type Counting,
+  countedDetails,
+  countingOf,
+  type PaymentRow,
+  typesOf,
+} from './coverDetails';
+import { differenceText } from './coverUi';
 import { hasSettled, settlingBanks, terminalNoteId } from './settled';
 import { useAutosave } from './useAutosave';
 import { useTerminalFetch } from './useTerminalFetch';
@@ -43,9 +50,37 @@ export const useFetchAmounts = (
   });
 };
 
+/**
+ * What the cashier says yes to: how far the count is from the sales, and what they took and did
+ * not count at all.
+ */
+const finishQuestion = (rows: PaymentRow[]) => {
+  const short = rows.reduce((sum, row) => sum + row.system - row.counted, 0);
+  const uncounted = rows.filter((row) => row.system > 0 && row.counted === 0);
+
+  const words = [
+    short === 0 ? 'Мөнгө таарч байна.' : `Зөрүү: ${differenceText(short)}₮.`,
+    ...(uncounted.length ? [`Тоолоогүй: ${uncounted.map((row) => row.title).join(', ')}.`] : []),
+    'Дуусгасан хаалт өөрчлөгдөхгүй, оффис руу илгээгдэнэ.',
+  ];
+
+  return {
+    message: uncounted.length
+      ? 'Тоолоогүй мөнгө байна. Хаалтыг дуусгах уу?'
+      : 'Хаалтыг дуусгах уу?',
+    options: {
+      description: words.join(' '),
+      okLabel: 'Хаалт дуусгах',
+      cancelLabel: uncounted.length ? 'Буцаж тоолох' : 'Болих',
+      variants: { ok: uncounted.length ? ('destructive' as const) : ('default' as const) },
+    },
+  };
+};
+
 export const useCoverForm = (cover: Cover, onDone: () => void) => {
   const { config, currency } = useConfig();
   const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
   const types = typesOf(config, cover);
   const [counting, setCounting] = useState(() => countingOf(cover, currency));
   const latest = useRef(counting);
@@ -76,29 +111,34 @@ export const useCoverForm = (cover: Cover, onDone: () => void) => {
     autosave.flush,
   );
 
-  const save = useMutation({
-    mutationFn: autosave.saveNow,
+  // Saves the last count, then confirms: a confirmed cash-up goes to the office by itself.
+  const finish = useMutation({
+    mutationFn: async () => {
+      await autosave.saveNow();
+
+      return orpc.covers.confirm.call({ id: cover.id });
+    },
     onSuccess: async () => {
-      toast({ variant: 'success', description: 'Хаалт хадгалагдлаа' });
-      await queryClient.invalidateQueries({ queryKey: orpc.covers.list.key() });
+      toast({ variant: 'success', description: 'Хаалт дууслаа. Оффис руу илгээнэ.' });
+      await queryClient.invalidateQueries({ queryKey: orpc.covers.key() });
       onDone();
     },
     onError: ({ message }) => onError(message),
   });
 
-  const onSave = () => {
+  const onFinish = (rows: PaymentRow[]) => {
     const missing = settlingBanks(config, types).find((bank) => !hasSettled(cover, bank));
 
     setChecked(true);
 
-    if (!missing) {
-      save.mutate();
+    if (missing) {
+      setTab(TERMINALS_TAB);
+      requestAnimationFrame(() => document.getElementById(terminalNoteId(missing))?.focus());
 
       return;
     }
 
-    setTab(TERMINALS_TAB);
-    requestAnimationFrame(() => document.getElementById(terminalNoteId(missing))?.focus());
+    void confirm(finishQuestion(rows)).then(() => finish.mutate());
   };
 
   return {
@@ -114,8 +154,8 @@ export const useCoverForm = (cover: Cover, onDone: () => void) => {
     terminal,
     amounts,
     autosaveState: autosave.state,
-    saving: save.isPending,
-    onSave,
+    saving: finish.isPending,
+    onFinish,
     locked: cover.status === 'confirm' || terminal.busy,
   };
 };

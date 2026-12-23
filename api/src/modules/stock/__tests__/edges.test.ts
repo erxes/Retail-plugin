@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { balanceOf, type Client, clientAs, productIn } from '#/test/member.ts';
+import { balanceOf, type Client, clientAs, productIn, placeAt } from '#/test/member.ts';
 
 const january = new Date('2027-01-15T00:00:00Z');
 const march = new Date('2027-03-15T00:00:00Z');
@@ -18,6 +18,7 @@ const lotsLeft = async (client: Client) =>
 describe('stock edges', () => {
   it('counts each lot by its number, and the whole product without one', async () => {
     const client = clientAs('org-count-lots');
+    await placeAt(client, 'shop');
     const milk = await productIn(client, 'milk');
 
     await posted(client, {
@@ -56,6 +57,7 @@ describe('stock edges', () => {
 
   it('lets a till sale take stock below 0, and a count set it right', async () => {
     const client = clientAs('org-negative');
+    await placeAt(client, 'shop');
     const soda = await productIn(client, 'soda', 2000);
 
     await posted(client, {
@@ -93,6 +95,7 @@ describe('stock edges', () => {
 
   it('keeps a lot’s first expiry date, and gives a sale back into it', async () => {
     const client = clientAs('org-lot-twice');
+    await placeAt(client, 'shop');
     const draft = await productIn(client, 'draft', 5000);
 
     await posted(client, {
@@ -129,6 +132,7 @@ describe('stock edges', () => {
 
   it('posts a draft once when two members post it at the same time', async () => {
     const client = clientAs('org-post-twice');
+    await placeAt(client, 'shop');
     const tea = await productIn(client, 'tea');
 
     const draft = await client.stockDocuments.create({

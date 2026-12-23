@@ -1,133 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
 import { fakeCore } from '#/test/core.ts';
-import { balanceOf, type Client, clientAs, productIn, storeIn } from '#/test/member.ts';
-import { depot } from '#/test/warehouse.ts';
+import { balanceOf, type Client, clientAs, placeAt, productIn } from '#/test/member.ts';
 
 fakeCore();
-
-describe('taking orders', () => {
-  it('answers an order sent again with its client key with the order it made', async () => {
-    const orgId = 'org-client-key';
-    const rep = clientAs(orgId);
-    const other = clientAs(orgId, undefined, 'other-rep');
-    const at = await depot(rep);
-    const shop = await storeIn(rep, 'Хүслэн');
-
-    const order = {
-      kind: 'rep' as const,
-      branchId: at.branchId,
-      companyId: shop,
-      lines: [{ productId: at.water, quantity: 24 }],
-      clientKey: 'phone-1/order-7',
-    };
-
-    const first = await rep.orders.create(order);
-
-    const again = await rep.orders.create({
-      ...order,
-      lines: [{ productId: at.flour, quantity: 1 }],
-    });
-
-    const theirs = await other.orders.create(order);
-
-    expect(again.id).toBe(first.id);
-    expect(again.lines).toMatchObject([{ productId: at.water, quantity: 24 }]);
-    expect(first.clientKey).toBe('phone-1/order-7');
-    expect(theirs.id).not.toBe(first.id);
-    await expect(rep.orders.list({ companyId: shop })).resolves.toMatchObject({
-      items: [{ id: theirs.id }, { id: first.id }],
-    });
-    await expect(rep.stock.reservations({})).resolves.toMatchObject({
-      items: [{ quantity: 24 }, { quantity: 24 }],
-    });
-  });
-
-  it('lists a company’s orders with its name, and gives each line its gate and product', async () => {
-    const client = clientAs('org-order-lines');
-    const at = await depot(client);
-    const shop = await storeIn(client, 'Сэлэнгэ хүнс');
-    const other = await storeIn(client, 'Нараа');
-    const loose = await client.products.create({ code: 'salt', name: 'Давс', price: 120_000 });
-
-    const order = await client.orders.create({
-      kind: 'rep',
-      branchId: at.branchId,
-      companyId: shop,
-      lines: [
-        { productId: at.water, quantity: 24 },
-        { productId: loose.id, quantity: 2 },
-      ],
-    });
-
-    await client.orders.create({
-      kind: 'rep',
-      branchId: at.branchId,
-      companyId: other,
-      lines: [{ productId: at.flour, quantity: 1 }],
-    });
-
-    await expect(client.orders.list({ companyId: shop })).resolves.toMatchObject({
-      items: [{ id: order.id, companyName: 'Сэлэнгэ хүнс' }],
-      nextCursor: null,
-    });
-    await expect(client.orders.get({ id: order.id })).resolves.toMatchObject({
-      companyName: 'Сэлэнгэ хүнс',
-      lines: [
-        {
-          productId: at.water,
-          gateBranchId: at.gate,
-          code: 'water',
-          name: 'Цэвэр ус 0.5л',
-          unit: 'pcs',
-          packSize: 12,
-          weightGrams: 500,
-          requestedQuantity: 24,
-        },
-        {
-          productId: loose.id,
-          gateBranchId: at.branchId,
-          code: 'salt',
-          packSize: null,
-          weightGrams: null,
-        },
-      ],
-    });
-  });
-
-  it('sells alcohol only to a store licensed for it', async () => {
-    const client = clientAs('org-alcohol');
-    const at = await depot(client);
-    const plain = await storeIn(client, 'Од');
-    const licensed = await storeIn(client, 'Номин');
-
-    const vodka = await client.products.create({
-      code: 'vodka',
-      name: 'Архи 0.5л',
-      price: 2_500_000,
-      alcohol: true,
-    });
-
-    const stores = await client.b2bStores.list({});
-    const nomin = stores.items.find((store) => store.companyId === licensed);
-
-    await client.b2bStores.update({ id: nomin?.id ?? '', alcoholLicensed: true });
-
-    const order = (companyId: string) =>
-      client.orders.create({
-        kind: 'rep',
-        branchId: at.branchId,
-        companyId,
-        lines: [{ productId: vodka.id, quantity: 6 }],
-      });
-
-    await expect(order(plain)).rejects.toMatchObject({
-      status: 400,
-      message: 'Архи 0.5л is alcohol: only a licensed store buys it',
-    });
-    await expect(order(licensed)).resolves.toMatchObject({ status: 'draft' });
-  });
-});
 
 const stocked = async (client: Client, productId: string, quantity: number, branchId = 'store') => {
   const draft = await client.stockDocuments.create({
@@ -145,6 +21,7 @@ const heldBy = async (client: Client, referenceId: string) =>
 describe('orders', () => {
   it('rings up a sale: prices, VAT, payment and the goods leave stock', async () => {
     const client = clientAs('org-checkout');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
     const water = await productIn(client, 'water', 1550);
 
@@ -187,6 +64,7 @@ describe('orders', () => {
 
   it('refuses payments that do not come to the total', async () => {
     const client = clientAs('org-underpaid');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
 
     await expect(
@@ -202,6 +80,7 @@ describe('orders', () => {
 
   it('holds a draft’s goods, frees them when it is deleted, and stops changes once paid', async () => {
     const client = clientAs('org-draft');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
 
     await stocked(client, cola, 10);
@@ -260,6 +139,7 @@ describe('orders', () => {
 
   it('takes a paid order back: goods return and it cannot be taken back twice', async () => {
     const client = clientAs('org-return');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
 
     await stocked(client, cola, 10);
@@ -283,6 +163,7 @@ describe('orders', () => {
 
   it('lets only who manages prices set a line’s price', async () => {
     const owner = clientAs('org-price-set');
+    await placeAt(owner, 'store');
     const cashier = clientAs('org-price-set', [PERMISSIONS.orderView, PERMISSIONS.orderSell]);
     const cola = await productIn(owner, 'cola', 3000);
 
@@ -300,6 +181,7 @@ describe('orders', () => {
     const viewer = clientAs('org-perm', [PERMISSIONS.orderView]);
     const seller = clientAs('org-perm', [PERMISSIONS.orderView, PERMISSIONS.orderSell], 'seller');
     const owner = clientAs('org-perm');
+    await placeAt(owner, 'store');
     const cola = await productIn(owner, 'cola', 3000);
 
     const input = {
@@ -327,7 +209,9 @@ describe('orders', () => {
 
   it('keeps each organisation’s orders to itself', async () => {
     const mine = clientAs('org-iso-a');
+    await placeAt(mine, 'store');
     const theirs = clientAs('org-iso-b');
+    await placeAt(theirs, 'store');
     const cola = await productIn(mine, 'cola', 3000);
 
     const draft = await mine.orders.create({

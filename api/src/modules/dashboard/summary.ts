@@ -16,6 +16,7 @@ import {
   topProducts,
 } from './stock.ts';
 import { creditTotals } from '#/modules/credit/accounts.ts';
+import { scopeOf, type Scope } from '#/modules/places/scope.ts';
 import { held, openReturns, pendingStores, visitsToday } from './work.ts';
 
 const Visits = z.object({ planned: z.number(), inProgress: z.number(), done: z.number() });
@@ -30,14 +31,14 @@ const Summary = z.object({
   openReturns: z.number().nullable(),
 });
 
-const stockCounts = async (tx: Tx, orgId: string) => {
-  const stock = await placeStock(tx, orgId);
+const stockCounts = async (tx: Tx, orgId: string, scope: Scope) => {
+  const stock = await placeStock(tx, orgId, scope);
   const lots = expiringLots(stock);
 
   return {
     belowZero: stockTotals(stock).belowZero,
     expiring: lots.expired + lots.soon,
-    heldOrders: (await held(tx)).orders,
+    heldOrders: (await held(tx, scope)).orders,
   };
 };
 
@@ -49,15 +50,18 @@ const summary = reads(...Object.values(PERMISSIONS))
   .output(Summary)
   .handler(async ({ input: { timeZone }, context: { tx, member } }) => {
     const visits = member.can(PERMISSIONS.visitView) ? await visitsToday(tx, timeZone) : null;
+    const scope = await scopeOf(member);
 
     return {
-      ...(member.can(PERMISSIONS.stockView) ? await stockCounts(tx, member.orgId) : NO_STOCK),
+      ...(member.can(PERMISSIONS.stockView)
+        ? await stockCounts(tx, member.orgId, scope)
+        : NO_STOCK),
       openVisits: visits ? visits.planned + visits.inProgress : null,
       pendingStores: member.can(PERMISSIONS.b2bView) ? await pendingStores(tx) : null,
       overdueCompanies: member.can(PERMISSIONS.creditView)
         ? (await creditTotals(tx)).overdueCompanies
         : null,
-      openReturns: member.can(PERMISSIONS.orderView) ? await openReturns(tx) : null,
+      openReturns: member.can(PERMISSIONS.orderView) ? await openReturns(tx, scope) : null,
     };
   });
 
@@ -108,23 +112,25 @@ const overview = reads(PERMISSIONS.stockView)
   )
   .output(Overview)
   .handler(async ({ input: { branchId, timeZone }, context: { tx, member } }) => {
-    const stock = await placeStock(tx, member.orgId, branchId);
-    const everywhere = branchId ? await placeStock(tx, member.orgId) : stock;
+    const scope = await scopeOf(member, branchId);
+    const all = branchId ? await scopeOf(member) : scope;
+    const stock = await placeStock(tx, member.orgId, scope);
+    const everywhere = branchId ? await placeStock(tx, member.orgId, all) : stock;
 
     return {
       stock: stockTotals(stock),
       branches: stockByBranch(everywhere),
       products: topProducts(stock),
-      held: await held(tx, branchId),
+      held: await held(tx, scope),
       lots: expiringLots(stock),
-      days: await movesByDay(tx, timeZone, branchId),
-      documents: await recentDocuments(tx, branchId),
+      days: await movesByDay(tx, timeZone, scope),
+      documents: await recentDocuments(tx, scope),
       visits: member.can(PERMISSIONS.visitView) ? await visitsToday(tx, timeZone) : null,
       sales: member.can(PERMISSIONS.orderView)
         ? {
-            days: await dailySales(tx, timeZone, CHART_DAYS, branchId),
-            branches: branchId ? [] : await salesByBranch(tx, timeZone, 1),
-            openReturns: await openReturns(tx, branchId),
+            days: await dailySales(tx, timeZone, CHART_DAYS, scope),
+            branches: branchId ? [] : await salesByBranch(tx, timeZone, 1, scope),
+            openReturns: await openReturns(tx, scope),
           }
         : null,
     };

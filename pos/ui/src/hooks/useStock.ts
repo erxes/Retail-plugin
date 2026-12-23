@@ -11,10 +11,9 @@ import { useRemainders } from './useRemainders';
  */
 export const useStockLimit = () => {
   const { config } = useConfig();
-  const { byProduct } = useRemainders();
+  const { leftOf } = useRemainders();
 
-  return (productId: string) =>
-    config.pos.checkRemainder ? byProduct.get(productId)?.remainder : undefined;
+  return (productId: string) => (config.pos.checkRemainder ? leftOf(productId) : undefined);
 };
 
 /** How much of a product the cart holds, over its lines. */
@@ -30,21 +29,21 @@ export const useInCart = () => {
 export const shortOf = (name: string, left: number) =>
   toast({ variant: 'destructive', description: `${name}: үлдэгдэл ${left}` });
 
-/** One more of the product into the cart, unless the stock has no more. */
+/** More of the product into the cart, one unless said, as far as the stock has it. */
 export const useAddToCart = () => {
   const add = useSetAtom(addToCartAtom);
   const limitOf = useStockLimit();
   const inCart = useInCart();
 
-  return (product: Product) => {
+  return (product: Product, count = 1) => {
     const limit = limitOf(product.id);
 
-    if (limit !== undefined && inCart(product.id) + 1 > limit) {
+    if (limit !== undefined && inCart(product.id) + count > limit) {
       shortOf(product.name, limit);
 
       return;
     }
 
-    add(product);
+    add(product, count);
   };
 };

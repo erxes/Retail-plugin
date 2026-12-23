@@ -1,5 +1,6 @@
 import { buildReceipt, type Buyer, type KeptLine } from '@retail/api/ebarimt';
 import type { ClientConfig } from '@retail/api/pos-client';
+import { productsById } from '#/orders/catalog.ts';
 import type { OrderDetail } from '#/orders/queries.ts';
 
 // The receipt PosAPI gets for a paid order, built by retail's own builder (`@retail/api/ebarimt`),
@@ -28,7 +29,7 @@ export const buildSale = (
   order: OrderDetail,
   buyer: Buyer,
 ) => {
-  const products = new Map(config.products.map((product) => [product.id, product]));
+  const products = productsById(config);
 
   const lines: KeptLine[] = order.items.flatMap((item) => {
     const product = products.get(item.productId);
@@ -39,7 +40,7 @@ export const buildSale = (
       {
         name: product.name,
         code: product.code,
-        barcode: product.barcode,
+        barcode: product.barcodes[0] ?? null,
         unit: product.unit,
         classificationCode: product.classificationCode,
         cityTax: product.cityTax,

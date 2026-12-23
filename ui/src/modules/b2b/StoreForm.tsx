@@ -22,6 +22,7 @@ import {
 import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { type B2bStore, CREDIT_DAYS, majorOf, minorOf, useTermsText, useZones } from './useB2b.tsx';
 import { useB2bRefresh } from './useB2bSteps.ts';
@@ -271,7 +272,11 @@ export const StoreForm = ({
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
@@ -283,11 +288,7 @@ export const StoreForm = ({
         <PanelFormRow label={t('note', 'Note')} icon={IconNote} htmlFor="store-note">
           <Textarea id="store-note" {...form.register('note')} />
         </PanelFormRow>
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );

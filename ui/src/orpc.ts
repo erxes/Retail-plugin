@@ -3,6 +3,7 @@ import { RPCLink } from '@orpc/client/fetch';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 import type { Client } from '@retail/api';
 import { pluginFetch } from 'erxes-ui';
+import { inMemberWords } from '~/i18n/refusals.ts';
 
 export const PLUGIN = 'retail';
 
@@ -10,6 +11,12 @@ const PREFIX = '/rpc';
 
 const link = new RPCLink({
   url: new URL(PREFIX, window.location.origin),
+  interceptors: [
+    (call) =>
+      call.next().catch((error: unknown) => {
+        throw inMemberWords(error);
+      }),
+  ],
   fetch: async (request) => {
     const { pathname, search } = new URL(request.url);
 

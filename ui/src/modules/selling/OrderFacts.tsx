@@ -1,5 +1,7 @@
 import { unitQueries } from '@erxes/core-contract/client';
+import { useMutation } from '@tanstack/react-query';
 import {
+  IconArrowBackUp,
   IconBuildingStore,
   IconBuildingWarehouse,
   IconCalendar,
@@ -11,12 +13,25 @@ import {
   IconUser,
   IconWallet,
 } from '@tabler/icons-react';
-import { Badge, BranchesInline, PanelField, PanelSection, useFormat, useMoney } from 'erxes-ui';
+import {
+  Badge,
+  BranchesInline,
+  Button,
+  PanelField,
+  PanelSection,
+  toast,
+  useFormat,
+  useMoney,
+} from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { PERMISSIONS } from '@retail/api/permissions';
 import { BuyerFields } from '@/contacts/BuyerFields.tsx';
+import { useAsk } from '~/components/useAsk.ts';
+import { useCan } from '~/components/useCan.ts';
+import { orpc } from '~/orpc.ts';
 import { OrderStatusBadge, PAYMENT_INFO } from './status.tsx';
 import { TakenBy } from './TakenBy.tsx';
-import { type Order, usePickLists } from './useOrders.ts';
+import { type Order, usePickLists, useSellingRefresh } from './useOrders.ts';
 
 const Branch = ({ id }: { id: string }) => (
   <span className="px-2 text-xs">
@@ -112,7 +127,7 @@ export const PaymentsSection = ({ order }: { order: Order }) => {
   const paid: [string, number][] = [
     [t('cash', 'Cash'), order.cashAmount],
     [t('card', 'Card'), order.cardAmount],
-    [t('mobile', 'Mobile'), order.mobileAmount],
+    [t('mobile', 'Transfer or QPay'), order.mobileAmount],
     [t('credit', 'On credit'), order.creditAmount],
     [t('voucher-code', 'Gift voucher'), order.voucherAmount],
   ];
@@ -142,6 +157,15 @@ const PICK_INFO = {
 export const PickingSection = ({ order }: { order: Order }) => {
   const { t } = useTranslation('retail');
   const lists = usePickLists(order.id).data?.items ?? [];
+  const { ask } = useAsk();
+  const reopens = useCan()(PERMISSIONS.orderAccept);
+
+  const reopen = useMutation(
+    orpc.pickLists.reopen.mutationOptions({
+      onSuccess: useSellingRefresh(),
+      onError: (error) => toast({ variant: 'destructive', description: error.message }),
+    }),
+  );
 
   if (lists.length === 0) return null;
 
@@ -153,7 +177,7 @@ export const PickingSection = ({ order }: { order: Order }) => {
           icon={IconTruckDelivery}
           label={
             <span className="block min-w-0 truncate">
-              <BranchesInline units={unitQueries} branchIds={[list.gateBranchId]} />
+              {list.gateName ?? t('general-list', 'General list')}
             </span>
           }
         >
@@ -162,6 +186,28 @@ export const PickingSection = ({ order }: { order: Order }) => {
               {t(PICK_INFO[list.status].key, PICK_INFO[list.status].label)}
             </Badge>
             {list.linesPicked} / {list.linesTotal}
+            {list.status === 'done' && order.status === 'accepted' && reopens && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={reopen.isPending}
+                onClick={() =>
+                  ask(
+                    {
+                      message: t(
+                        'reopen-list-confirm',
+                        'Open this pick list again? The order is not ready until it is finished once more.',
+                      ),
+                      act: t('reopen-list', 'Open again'),
+                    },
+                    () => reopen.mutate({ id: list.id }),
+                  )
+                }
+              >
+                <IconArrowBackUp />
+                {t('reopen-list', 'Open again')}
+              </Button>
+            )}
           </span>
         </PanelField>
       ))}

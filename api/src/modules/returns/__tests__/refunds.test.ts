@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { clientAs, companyIn } from '#/test/member.ts';
+import { clientAs, companyIn, placeAt } from '#/test/member.ts';
 import { BRANCH, lineOf, received, stocked } from './sales.ts';
 
 describe('refunds', () => {
   it('refunds to credit only what the order bought on credit', async () => {
     const client = clientAs('org-returns-credit');
+    await placeAt(client, BRANCH);
     const water = await stocked(client, 'WATER', 1000);
     const companyId = await companyIn(client, 'Номин', '5123456');
     const store = await client.b2bStores.create({ companyId });
@@ -64,6 +65,7 @@ describe('refunds', () => {
 
   it('gives back spent points and takes earned ones in proportion', async () => {
     const client = clientAs('org-returns-points');
+    await placeAt(client, BRANCH);
     const water = await stocked(client, 'WATER', 1000);
     const { id: customerId } = await client.customers.create({ firstName: 'Болд' });
 
@@ -110,6 +112,7 @@ describe('refunds', () => {
 
   it('gives back only the returned share of points that paid the whole order', async () => {
     const client = clientAs('org-returns-all-points');
+    await placeAt(client, BRANCH);
     const water = await stocked(client, 'WATER', 1000);
     const { id: customerId } = await client.customers.create({ firstName: 'Сараа' });
 

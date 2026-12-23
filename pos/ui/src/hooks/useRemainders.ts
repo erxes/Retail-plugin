@@ -8,8 +8,9 @@ import { useConfig } from './useConfig';
 const READ_EVERY = 15_000;
 
 /**
- * The free stock, by product id, when the POS shows or checks it: what the hub keeps less what
- * the other open orders hold; the order open here holds nothing against itself.
+ * The free stock, when the POS shows or checks it: what the hub keeps less what the other open
+ * orders hold; the order open here holds nothing against itself. `leftOf` is undefined until the
+ * hub has fetched the store's stock once.
  */
 export const useRemainders = () => {
   const { config } = useConfig();
@@ -23,5 +24,10 @@ export const useRemainders = () => {
     refetchInterval: READ_EVERY,
   });
 
-  return { shown, byProduct: new Map((data ?? []).map((row) => [row.productId, row])) };
+  const byProduct = new Map((data?.items ?? []).map((row) => [row.productId, row.remainder]));
+
+  const leftOf = (productId: string) =>
+    data?.fetchedAt ? (byProduct.get(productId) ?? 0) : undefined;
+
+  return { shown, leftOf };
 };

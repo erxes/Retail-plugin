@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { inTurn, type Tx, withOrg } from '#/db/client.ts';
 import { companies, customers, ebarimtReceipts, orderLines, orders, pos } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
+import { stockPlaceOf } from '#/modules/places/places.ts';
 import { type CoreProduct, lineProduct, lookupProducts } from '#/modules/products/core.ts';
 import { queueJob } from '#/modules/ebarimt/queue.ts';
 import { orderWithLines } from '#/modules/selling/rows.ts';
@@ -73,6 +74,7 @@ const create = async (
       kind: 'pos',
       status: 'delivered',
       branchId: settings.branchId,
+      departmentId: (await stockPlaceOf(tx, settings.branchId)).departmentId,
       ...(await buyerOf(tx, pushed)),
       subtotal: pushed.lines.reduce(
         (sum, line) => sum + Math.round(line.quantity * line.unitPrice),

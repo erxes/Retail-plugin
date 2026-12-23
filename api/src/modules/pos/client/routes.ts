@@ -14,7 +14,6 @@ import { placeRemainders } from './remainders.ts';
 import {
   PosBuyerCreate,
   PosBuyerSearch,
-  PosRemainderQuery,
   PushCover,
   PushOrders,
   ReopenedAck,
@@ -96,8 +95,8 @@ export const posClientRoutes = () => {
   /** The company a receipt is made out to, by its registration or tax number. */
   post(router, '/companies/find', CompanyLookup, findBuyerCompany);
 
-  /** The products' free stock where the till sells them. */
-  post(router, '/remainders', PosRemainderQuery, placeRemainders);
+  /** The free stock of what the till's place has. */
+  router.get('/remainders', signedIn(placeRemainders));
 
   /** An online payment: core's invoice for the till's unpaid order, through one of its gateways. */
   post(router, '/invoices', TillInvoiceCreate, createTillInvoice);

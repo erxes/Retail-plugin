@@ -4,7 +4,9 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import { AnimatePresence } from 'motion/react';
 import { useState } from 'react';
 import { useCartPrices } from '@/hooks/useCartPrices';
+import { ChangeDue } from '@/modules/payment/ChangeDue';
 import { cartAtom, removeFromCartAtom } from '@/store/cart.store';
+import { changeAtom } from '@/store/order.store';
 import { CART_COLUMNS, CartItem } from './CartItem';
 
 /** The header while picking lines: all or none, how many, take them off, or stop. */
@@ -39,17 +41,23 @@ const PickBar = ({
   </div>
 );
 
-const EmptyCart = () => (
-  <Empty size="sm">
-    <Empty.Header>
-      <Empty.Media variant="icon">
-        <IconShoppingBag aria-hidden="true" />
-      </Empty.Media>
-      <Empty.Title>Сагс хоосон</Empty.Title>
-      <Empty.Description>Бараа дээр дарж захиалгад нэмнэ үү.</Empty.Description>
-    </Empty.Header>
-  </Empty>
-);
+/** Between sales: what to do next, and the last buyer's change while they are still here. */
+const EmptyCart = () => {
+  const change = useAtomValue(changeAtom);
+
+  return (
+    <Empty size="sm">
+      <Empty.Header>
+        <Empty.Media variant="icon">
+          <IconShoppingBag aria-hidden="true" />
+        </Empty.Media>
+        <Empty.Title>Сагс хоосон</Empty.Title>
+        <Empty.Description>Баркод уншуулах эсвэл бараа дээр дарж нэмнэ үү.</Empty.Description>
+      </Empty.Header>
+      {change && <ChangeDue orderId={change.orderId} />}
+    </Empty>
+  );
+};
 
 /** The cart's column names, and the button that starts picking lines to take off. */
 const CartHead = ({ onPick }: { onPick: () => void }) => (

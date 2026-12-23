@@ -4,6 +4,7 @@ import type { Tx } from '#/db/client.ts';
 import { orderLines, orders } from '#/db/schema.ts';
 import { TimeZone } from '#/days.ts';
 import { dailySales, paidWithin } from '#/modules/dashboard/sales.ts';
+import { type Scope, scopeOf } from '#/modules/places/scope.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { coverage } from './stock.ts';
@@ -49,7 +50,7 @@ const Analytics = z.object({
 
 const local = (zone: string) => sql`(${orders.paidAt} at time zone ${zone})`;
 
-const hourlySales = (tx: Tx, zone: string, branchId?: string) =>
+const hourlySales = (tx: Tx, zone: string, scope: Scope) =>
   tx
     .select({
       weekday: sql`extract(isodow from ${local(zone)})::int - 1`.mapWith(Number),
@@ -58,10 +59,10 @@ const hourlySales = (tx: Tx, zone: string, branchId?: string) =>
       orders: sql`count(*)`.mapWith(Number),
     })
     .from(orders)
-    .where(paidWithin(zone, DAYS, branchId))
+    .where(paidWithin(zone, DAYS, scope))
     .groupBy(sql`1`, sql`2`);
 
-const abcProducts = async (tx: Tx, zone: string, branchId?: string) => {
+const abcProducts = async (tx: Tx, zone: string, scope: Scope) => {
   const amount = sql`sum(${orderLines.amount})`.mapWith(Number);
 
   const rows = await tx
@@ -72,7 +73,7 @@ const abcProducts = async (tx: Tx, zone: string, branchId?: string) => {
     })
     .from(orderLines)
     .innerJoin(orders, eq(orders.id, orderLines.orderId))
-    .where(paidWithin(zone, DAYS, branchId))
+    .where(paidWithin(zone, DAYS, scope))
     .groupBy(orderLines.productId)
     .orderBy(desc(amount));
 
@@ -108,13 +109,17 @@ const analytics = reads(PERMISSIONS.orderView)
   })
   .input(z.object({ branchId: z.string().optional(), timeZone: TimeZone.default('UTC') }))
   .output(Analytics)
-  .handler(async ({ input: { branchId, timeZone }, context: { tx, member } }) => ({
-    days: await dailySales(tx, timeZone, DAYS, branchId),
-    hours: await hourlySales(tx, timeZone, branchId),
-    ...(await abcProducts(tx, timeZone, branchId)),
-    coverage: member.can(PERMISSIONS.stockView)
-      ? (await coverage(tx, member.orgId, timeZone, branchId)).slice(0, COVERED)
-      : [],
-  }));
+  .handler(async ({ input: { branchId, timeZone }, context: { tx, member } }) => {
+    const scope = await scopeOf(member, branchId);
+
+    return {
+      days: await dailySales(tx, timeZone, DAYS, scope),
+      hours: await hourlySales(tx, timeZone, scope),
+      ...(await abcProducts(tx, timeZone, scope)),
+      coverage: member.can(PERMISSIONS.stockView)
+        ? (await coverage(tx, member.orgId, timeZone, scope)).slice(0, COVERED)
+        : [],
+    };
+  });
 
 export const analyticsProcedures = { analytics };

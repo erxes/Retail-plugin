@@ -8,7 +8,6 @@ import {
   IconNote,
   IconPackageImport,
   IconReceipt,
-  IconTrash,
   IconUser,
   IconX,
 } from '@tabler/icons-react';
@@ -34,13 +33,16 @@ import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
 import { BuyerFields } from '@/contacts/BuyerFields.tsx';
 import { ORDER_TYPE } from '@/selling/useOrders.ts';
+import { RecordTitle } from '~/components/RecordTitle.tsx';
+import { type PanelAction, PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { useCan } from '~/components/useCan.ts';
+import { CHECK_TAB, REJECT_TAB, type Return, useReturn, useReturnLabels } from './useReturns.ts';
 import { ReturnForm } from './ReturnForm.tsx';
 import { ReturnLinesView } from './ReturnLines.tsx';
 import { ReturnStatusBadge } from './status.tsx';
-import { REJECT_TAB, type Return, useReturn, useReturnLabels } from './useReturns.ts';
 import { useReturnSteps } from './useReturnSteps.ts';
+import { LoadError, NotLoaded } from '~/components/LoadError.tsx';
 
 export const ReturnNew = ({ defaults, onCreated, onCancel }: TRecordDraftProps) => (
   <ReturnForm
@@ -55,13 +57,12 @@ export const ReturnTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (found.isPending) return <Skeleton className="h-4 w-32" />;
 
-  if (!found.data) return <span className="truncate">{found.error?.message}</span>;
+  if (!found.data) return found.error ? <NotLoaded /> : <span className="truncate" />;
 
   return (
-    <span className="flex min-w-0 items-center gap-2 truncate">
-      <span className="truncate">{found.data.number}</span>
+    <RecordTitle name={found.data.number}>
       <ReturnStatusBadge status={found.data.status} />
-    </span>
+    </RecordTitle>
   );
 };
 
@@ -158,11 +159,7 @@ const useLoadedReturn = (contentId: string) => {
 
   if (found.isError)
     return {
-      view: (
-        <p role="alert" className="p-3 text-xs text-destructive">
-          {found.error.message}
-        </p>
-      ),
+      view: <LoadError error={found.error} className="p-3" />,
     };
 
   return { value: found.data };
@@ -204,6 +201,7 @@ export const ReturnReject = ({ contentId }: TRecordSlotProps) => {
 
   return (
     <form
+      noValidate
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
@@ -226,46 +224,70 @@ export const ReturnReject = ({ contentId }: TRecordSlotProps) => {
   );
 };
 
-export const ReturnActions = ({ contentId }: TRecordSlotProps) => {
+/** What the member can do with the return as it stands, its next step first. */
+const useReturnActions = (value: Return): (PanelAction | false)[] => {
   const { t } = useTranslation('retail');
-  const value = useReturn(contentId).data;
   const steps = useReturnSteps();
   const panel = useRecordPanel();
+  const { remove } = useRecordActions();
   const can = useCan();
+  const { id, status } = value;
   const decides = can(PERMISSIONS.orderReturn);
-  const requested = value?.status === 'requested';
+  const disabled = steps.pending;
 
-  return (
-    <>
-      {requested && decides && (
-        <Button size="sm" disabled={steps.pending} onClick={() => steps.approve(contentId)}>
-          <IconCircleCheck />
-          {t('approve', 'Approve')}
-        </Button>
-      )}
-      {value?.status === 'approved' && decides && (
-        <Button size="sm" disabled={steps.pending} onClick={() => steps.receive(contentId)}>
-          <IconPackageImport />
-          {t('receive-goods', 'Receive goods')}
-        </Button>
-      )}
-      {(requested || value?.status === 'approved') && decides && (
-        <Button size="sm" variant="secondary" onClick={() => panel?.setTab(REJECT_TAB)}>
-          <IconX />
-          {t('reject', 'Reject')}
-        </Button>
-      )}
-      {requested && can(PERMISSIONS.orderSell) && (
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={t('delete', 'Delete')}
-          disabled={steps.pending}
-          onClick={() => steps.remove(contentId)}
-        >
-          <IconTrash />
-        </Button>
-      )}
-    </>
-  );
+  const counts =
+    decides ||
+    can(PERMISSIONS.pickWork) ||
+    can(PERMISSIONS.orderAccept) ||
+    can(PERMISSIONS.stockManage);
+
+  return [
+    decides &&
+      status === 'requested' && {
+        value: 'approve',
+        label: t('approve', 'Approve'),
+        icon: IconCircleCheck,
+        tone: 'next',
+        disabled,
+        onSelect: () => steps.approve(id),
+      },
+    decides &&
+      status === 'approved' && {
+        value: 'settle',
+        label: t('settle-return', 'Settle'),
+        icon: IconPackageImport,
+        tone: 'next',
+        disabled,
+        onSelect: () => steps.receive(id),
+      },
+    counts &&
+      status === 'received' &&
+      !value.checkedAt && {
+        value: 'count-in',
+        label: t('count-in', 'Count goods in'),
+        icon: IconPackageImport,
+        tone: 'next',
+        onSelect: () => panel?.setTab(CHECK_TAB),
+      },
+    decides &&
+      (status === 'requested' || status === 'approved') && {
+        value: 'reject',
+        label: t('reject', 'Reject'),
+        icon: IconX,
+        onSelect: () => panel?.setTab(REJECT_TAB),
+      },
+    status === 'requested' &&
+      can(PERMISSIONS.orderSell) &&
+      remove(() => steps.remove(id), disabled),
+  ];
+};
+
+const LoadedReturnActions = ({ value }: { value: Return }) => (
+  <PanelActions actions={useReturnActions(value)} />
+);
+
+export const ReturnActions = ({ contentId }: TRecordSlotProps) => {
+  const value = useReturn(contentId).data;
+
+  return value ? <LoadedReturnActions value={value} /> : null;
 };

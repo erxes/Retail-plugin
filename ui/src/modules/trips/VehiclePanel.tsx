@@ -1,21 +1,21 @@
-import { IconTrash } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
 import {
-  Button,
   Skeleton,
   Spinner,
   type TRecordDraftProps,
   type TRecordSlotProps,
   toast,
-  useConfirm,
   useOpenRecord,
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
+import { PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { useCan } from '~/components/useCan.ts';
+import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
 import { useVehicle, useVehiclesRefresh, VEHICLE_TYPE, vehicleLabel } from './useVehicles.ts';
 import { VehicleForm } from './VehicleForm.tsx';
+import { LoadError } from '~/components/LoadError.tsx';
 
 export const VehicleNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <VehicleForm onSaved={(vehicle) => onCreated(vehicle.id)} onCancel={onCancel} />
@@ -41,9 +41,11 @@ export const VehicleDetail = ({ contentId }: TRecordSlotProps) => {
   if (vehicle.isPending) return <Spinner area="lg" />;
 
   if (!vehicle.data)
-    return (
+    return vehicle.error ? (
+      <LoadError error={vehicle.error} className="p-3" />
+    ) : (
       <p role="alert" className="p-3 text-xs text-destructive">
-        {vehicle.error?.message ?? t('no-such-vehicle', 'No such vehicle')}
+        {t('no-such-vehicle', 'No such vehicle')}
       </p>
     );
 
@@ -52,12 +54,13 @@ export const VehicleDetail = ({ contentId }: TRecordSlotProps) => {
 
 export const VehicleActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
-  const { confirm } = useConfirm();
+  const { askDelete } = useAsk();
   const { dismiss } = useOpenRecord();
   const refresh = useVehiclesRefresh();
+  const { remove } = useRecordActions();
   const manages = useCan()(PERMISSIONS.tripManage);
 
-  const remove = useMutation(
+  const removal = useMutation(
     orpc.vehicles.remove.mutationOptions({
       onSuccess: () => {
         dismiss({ contentType: VEHICLE_TYPE, contentId });
@@ -69,22 +72,14 @@ export const VehicleActions = ({ contentId }: TRecordSlotProps) => {
 
   if (!manages) return null;
 
-  return (
-    <Button
-      size="icon"
-      variant="ghost"
-      aria-label={t('delete', 'Delete')}
-      disabled={remove.isPending}
-      onClick={() =>
-        void confirm({
-          message: t(
-            'vehicle-delete-confirm',
-            'Delete this vehicle? One that made trips can only go out of use.',
-          ),
-        }).then(() => remove.mutate({ id: contentId }))
-      }
-    >
-      <IconTrash />
-    </Button>
-  );
+  const confirmed = () =>
+    askDelete(
+      t(
+        'vehicle-delete-confirm',
+        'Delete this vehicle? One that made trips can only go out of use.',
+      ),
+      () => removal.mutate({ id: contentId }),
+    );
+
+  return <PanelActions actions={[remove(confirmed, removal.isPending)]} />;
 };

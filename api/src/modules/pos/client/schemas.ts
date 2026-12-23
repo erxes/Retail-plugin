@@ -117,9 +117,6 @@ export const PosBuyerCreate = z
     path: ['primaryPhone'],
   });
 
-/** `POST /pos-client/remainders`: the products to count where the till sells. */
-export const PosRemainderQuery = z.object({ productIds: z.array(Id).min(1).max(500) });
-
 /** `POST /pos-client/invoices`: an invoice for the till's unpaid order, through one of its gateways. */
 export const TillInvoiceCreate = z.object({
   orderId: Id,

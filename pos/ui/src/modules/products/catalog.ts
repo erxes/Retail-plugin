@@ -24,19 +24,26 @@ const withDescendants = (categories: Category[], id: string) => {
   return ids;
 };
 
-/** The menu's products in a category (and under it) matching a search by name, code or barcode. */
+/** The product sold under a barcode: any of the ones it has. */
+export const byBarcode = (config: Config, barcode: string) =>
+  menuOf(config).find((product) => product.barcodes.includes(barcode));
+
+/** The menu's products in a category (and under it) whose name or code has every word searched. */
 export const filterProducts = (config: Config, categoryId: string | null, search: string) => {
   const inCategory = categoryId ? withDescendants(config.categories, categoryId) : null;
-  const term = search.trim().toLowerCase();
+  const barcode = search.trim();
+  const words = barcode.toLowerCase().split(/\s+/u);
 
-  return menuOf(config).filter(
-    (product) =>
-      (!inCategory || (product.categoryId !== null && inCategory.has(product.categoryId))) &&
-      (!term ||
-        product.name.toLowerCase().includes(term) ||
-        product.code.toLowerCase().includes(term) ||
-        product.barcode === term),
-  );
+  return menuOf(config).filter((product) => {
+    if (inCategory && (product.categoryId === null || !inCategory.has(product.categoryId)))
+      return false;
+
+    if (!barcode || product.barcodes.includes(barcode)) return true;
+
+    const text = `${product.name} ${product.code}`.toLowerCase();
+
+    return words.every((word) => text.includes(word));
+  });
 };
 
 /** Categories as a tree, depth first, with how deep each sits. */

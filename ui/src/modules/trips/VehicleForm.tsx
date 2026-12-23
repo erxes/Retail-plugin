@@ -1,4 +1,4 @@
-import { memberQueries, unitQueries } from '@erxes/core-contract/client';
+import { memberQueries } from '@erxes/core-contract/client';
 import {
   IconBuildingWarehouse,
   IconCircleCheck,
@@ -8,19 +8,14 @@ import {
   IconWeight,
 } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
-import {
-  Input,
-  PanelFormLayout,
-  PanelFormRow,
-  SelectBranches,
-  SelectMember,
-  Switch,
-} from 'erxes-ui';
+import { Input, PanelFormLayout, PanelFormRow, SelectMember, Switch } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { type Vehicle, useVehiclesRefresh } from './useVehicles.ts';
+import { PlaceSelect } from '~/components/places.tsx';
 
 /** A vehicle as the form edits it: its capacity and driver as their fields hold them. */
 type VehicleValues = Pick<Vehicle, 'plate' | 'name' | 'branchId' | 'active'> & {
@@ -103,11 +98,10 @@ const HomeRows = ({ control }: { control: Control<VehicleValues> }) => {
             required
             error={fieldState.error ? t('required', 'Required') : undefined}
           >
-            <SelectBranches.Field
-              units={unitQueries}
+            <PlaceSelect
               value={field.value}
-              onValueChange={(value) => field.onChange(pickedId(value))}
-              placeholder={t('pick-branch', 'Pick a branch')}
+              onValueChange={field.onChange}
+              kinds={['warehouse', 'store']}
             />
           </PanelFormRow>
         )}
@@ -195,7 +189,11 @@ export const VehicleForm = ({
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
@@ -204,11 +202,7 @@ export const VehicleForm = ({
         {before}
         <NameRows control={form.control} />
         <HomeRows control={form.control} />
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );

@@ -50,7 +50,7 @@ const SalesFigures = ({ sales, asOf }: { sales: Sales; asOf: number }) => {
         value={money(today.amount, CURRENCY)}
         delta={delta(changeOf(today.amount, weekAgo?.amount ?? 0))}
         note={t('sales-today-note', 'against the same day last week')}
-        to={paths.posOrders}
+        to={paths.orders}
         trend={
           <Sparkline
             series={sales.days.map((day) => day.amount)}
@@ -68,7 +68,7 @@ const SalesFigures = ({ sales, asOf }: { sales: Sales; asOf: number }) => {
           basket: money(basket, CURRENCY),
           defaultValue: '{{basket}} a basket on average',
         })}
-        to={paths.posOrders}
+        to={paths.orders}
         trend={
           <Sparkline
             series={sales.days.map((day) => day.orders)}
@@ -162,7 +162,7 @@ const StockFigures = ({ overview: { stock, held, lots, visits } }: { overview: O
 };
 
 export const Figures = ({ overview, asOf }: { overview: Overview; asOf: number }) => (
-  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  <div className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-4">
     {overview.sales && <SalesFigures sales={overview.sales} asOf={asOf} />}
     <StockValue stock={overview.stock} />
     <StockFigures overview={overview} />

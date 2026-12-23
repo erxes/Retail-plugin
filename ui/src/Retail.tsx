@@ -14,7 +14,6 @@ import { CREDIT_ACCOUNT_TYPE } from '@/credit/useCredit.ts';
 import { CustomersPage } from '@/contacts/CustomersPage.tsx';
 import { DashboardPage } from '@/dashboard/DashboardPage.tsx';
 import { InsightsPage } from '@/insights/InsightsPage.tsx';
-import { HomePage } from '@/home/HomePage.tsx';
 import { CategoriesPage } from '@/products/CategoriesPage.tsx';
 import { ProductsPage } from '@/products/ProductsPage.tsx';
 import { PRODUCT_CATEGORY_TYPE, PRODUCT_TYPE } from '@/products/useProducts.ts';
@@ -27,18 +26,15 @@ import { VouchersPage } from '@/loyalty/VouchersPage.tsx';
 import { PlacementPage } from '@/places/PlacementPage.tsx';
 import { PlacesPage } from '@/places/PlacesPage.tsx';
 import { CoversPage } from '@/pos/CoversPage.tsx';
-import { PLACE_TYPE } from '@/places/usePlaces.ts';
+import { GATE_TYPE, PLACE_TYPE } from '@/places/usePlaces.ts';
 import { RepsPage } from '@/reps/RepsPage.tsx';
 import { REP_TYPE } from '@/reps/useReps.ts';
-import { PosOrdersPage } from '@/selling/PosOrdersPage.tsx';
-import { TransfersPage } from '@/selling/TransfersPage.tsx';
 import { ReturnsPage } from '@/returns/ReturnsPage.tsx';
 import { RETURN_TYPE } from '@/returns/useReturns.ts';
+import { OrdersPage } from '@/selling/OrdersList.tsx';
 import { PriceListsPage } from '@/selling/PriceListsPage.tsx';
 import { EbarimtSettingsPage } from '@/selling/EbarimtSettingsPage.tsx';
 import { ReceiptsPage } from '@/selling/ReceiptsPage.tsx';
-import { RepOrdersPage } from '@/selling/RepOrdersPage.tsx';
-import { ShopOrdersPage } from '@/selling/ShopOrdersPage.tsx';
 import { ORDER_TYPE, PRICE_LIST_TYPE } from '@/selling/useOrders.ts';
 import { MonthlyReportPage } from '@/reports/MonthlyReportPage.tsx';
 import { MovementReportPage } from '@/reports/MovementReportPage.tsx';
@@ -48,6 +44,9 @@ import { LotsPage } from '@/stock/LotsPage.tsx';
 import { ReservationsPage } from '@/stock/ReservationsPage.tsx';
 import { StockDocumentsPage } from '@/stock/StockDocumentsPage.tsx';
 import { STOCK_DOCUMENT_TYPE } from '@/stock/useStockDocuments.ts';
+import { DeliveryNotePage } from '@/print/DeliveryNotePage.tsx';
+import { LoadingListPage } from '@/print/LoadingListPage.tsx';
+import { TodayPage } from '@/today/TodayPage.tsx';
 import { TripsPage } from '@/trips/TripsPage.tsx';
 import { VehiclesPage } from '@/trips/VehiclesPage.tsx';
 import { TRIP_TYPE } from '@/trips/useTrips.ts';
@@ -76,7 +75,7 @@ const RECORD_ROUTES = [
   { path: 'catalog/category/:id', contentType: PRODUCT_CATEGORY_TYPE, listPath: paths.categories },
   { path: 'contacts/customer/:id', contentType: CUSTOMER_TYPE, listPath: paths.customers },
   { path: 'contacts/company/:id', contentType: COMPANY_TYPE, listPath: paths.companies },
-  { path: 'selling/order/:id', contentType: ORDER_TYPE, listPath: paths.posOrders },
+  { path: 'selling/order/:id', contentType: ORDER_TYPE, listPath: paths.orders },
   { path: 'selling/return/:id', contentType: RETURN_TYPE, listPath: paths.returns },
   { path: 'selling/price-list/:id', contentType: PRICE_LIST_TYPE, listPath: paths.priceLists },
   { path: 'loyalty/member/:id', contentType: MEMBER_TYPE, listPath: paths.loyaltyMembers },
@@ -85,6 +84,7 @@ const RECORD_ROUTES = [
   { path: 'loyalty/voucher/:id', contentType: VOUCHER_TYPE, listPath: paths.vouchers },
   { path: 'stock/document/:id', contentType: STOCK_DOCUMENT_TYPE, listPath: paths.documents },
   { path: 'stock/place/:id', contentType: PLACE_TYPE, listPath: paths.places },
+  { path: 'stock/gate/:id', contentType: GATE_TYPE, listPath: paths.places },
   { path: 'stock/trip/:id', contentType: TRIP_TYPE, listPath: paths.trips },
   { path: 'stock/vehicle/:id', contentType: VEHICLE_TYPE, listPath: paths.vehicles },
   { path: 'field/rep/:id', contentType: REP_TYPE, listPath: paths.reps },
@@ -96,6 +96,8 @@ const RECORD_ROUTES = [
 export const Retail = () => (
   <Routes>
     <Route path="settings/*" element={<RetailSettings />} />
+    <Route path="print/order/:id" element={<DeliveryNotePage />} />
+    <Route path="print/trip/:id" element={<LoadingListPage />} />
     <Route path="*" element={<RetailPages />} />
   </Routes>
 );
@@ -128,7 +130,7 @@ const RetailPages = () => {
       }
     >
       <Routes>
-        <Route path="home" element={<HomePage />} />
+        <Route path="today" element={<TodayPage />} />
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="insights" element={<InsightsPage />} />
         <Route path="reports/monthly" element={<MonthlyReportPage />} />
@@ -139,9 +141,7 @@ const RetailPages = () => {
         <Route path="contacts/customers" element={<CustomersPage />} />
         <Route path="contacts/companies" element={<CompaniesPage />} />
         <Route path="selling/covers" element={<CoversPage />} />
-        <Route path="selling/rep-orders" element={<RepOrdersPage />} />
-        <Route path="selling/shop-orders" element={<ShopOrdersPage />} />
-        <Route path="selling/pos-orders" element={<PosOrdersPage />} />
+        <Route path="selling/orders" element={<OrdersPage />} />
         <Route path="selling/returns" element={<ReturnsPage />} />
         <Route path="selling/receipts" element={<ReceiptsPage />} />
         <Route path="selling/price-lists" element={<PriceListsPage />} />
@@ -151,7 +151,6 @@ const RetailPages = () => {
         <Route path="stock/balances" element={<BalancesPage />} />
         <Route path="stock/places" element={<PlacesPage />} />
         <Route path="stock/places/:branchId/products" element={<PlacementPage />} />
-        <Route path="stock/transfers" element={<TransfersPage />} />
         <Route path="stock/trips" element={<TripsPage />} />
         <Route path="stock/vehicles" element={<VehiclesPage />} />
         <Route path="stock/documents" element={<StockDocumentsPage />} />
@@ -179,7 +178,7 @@ const RetailPages = () => {
             element={<RecordRoute contentType={contentType} listPath={listPath} />}
           />
         ))}
-        <Route path="*" element={<Navigate to={paths.home} replace />} />
+        <Route path="*" element={<Navigate to={paths.today} replace />} />
       </Routes>
     </AppLayout>
   );

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { clientAs, productIn } from '#/test/member.ts';
+import { clientAs, productIn, placeAt } from '#/test/member.ts';
 
 describe('order discounts and payments', () => {
   it('takes a coupon off the subtotal and stops it once its uses are spent', async () => {
     const client = clientAs('org-coupon');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
 
     await client.coupons.create({ code: 'gem10', kind: 'percent', value: 10, usageLimit: 1 });
@@ -44,6 +45,7 @@ describe('order discounts and payments', () => {
 
   it('refuses a coupon below its minimum or out of its dates', async () => {
     const client = clientAs('org-coupon-limits');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
 
     await client.coupons.create({ code: 'BIG', kind: 'amount', value: 1000, minTotal: 10000 });
@@ -67,6 +69,7 @@ describe('order discounts and payments', () => {
 
   it('spends and earns points, and gives them back when the order is returned', async () => {
     const client = clientAs('org-points');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
     const { id: customerId } = await client.customers.create({ firstName: 'Болд' });
 
@@ -104,6 +107,7 @@ describe('order discounts and payments', () => {
 
   it('pays part with a gift voucher and gives the cash change', async () => {
     const client = clientAs('org-voucher');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
 
     await client.vouchers.create({ code: 'GIFT', amount: 5000 });
@@ -129,6 +133,7 @@ describe('order discounts and payments', () => {
 
   it('sells on credit only to a company', async () => {
     const client = clientAs('org-credit');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
 
     await expect(

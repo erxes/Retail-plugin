@@ -255,7 +255,7 @@ export const PosForm = ({ pos }: { pos: Pos }) => {
   );
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
+    <form noValidate className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
       <General control={form.control} locked={locked} />
       <Staff control={form.control} locked={locked} />
       <PosPayments control={form.control} locked={locked} />

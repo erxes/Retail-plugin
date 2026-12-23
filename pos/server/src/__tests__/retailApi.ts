@@ -26,9 +26,10 @@ const product = (id: string, name: string, price: number) => ({
   id,
   code: id,
   name,
-  barcode: null,
+  barcodes: [`487${id}`],
   categoryId: 'cat-1',
   unit: 'pcs',
+  packSize: null,
   price,
   tiers: [],
   classificationCode: null,
@@ -154,15 +155,9 @@ app.post('/pos-client/companies/find', (req, res) => {
 /** The store's free stock, by product id, that `/pos-client/remainders` answers; tests change it. */
 export const stock = new Map<string, number>();
 
-app.post('/pos-client/remainders', (req, res) => {
-  const { productIds } = z.object({ productIds: z.array(z.string()) }).parse(req.body);
-
+app.get('/pos-client/remainders', (_req, res) => {
   res.json({
-    remainders: productIds.flatMap((productId) => {
-      const remainder = stock.get(productId);
-
-      return remainder === undefined ? [] : [{ productId, remainder }];
-    }),
+    remainders: [...stock].map(([productId, remainder]) => ({ productId, remainder })),
   });
 });
 

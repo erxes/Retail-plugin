@@ -21,13 +21,21 @@ import { boardProcedures } from '#/modules/fulfilment/board.ts';
 import { pickListProcedures } from '#/modules/fulfilment/lists.ts';
 import { pickingProcedures } from '#/modules/fulfilment/picking.ts';
 import { meProcedures } from '#/modules/me/me.ts';
-import { placeProcedures } from '#/modules/places/places.ts';
+import { convertProcedures } from '#/modules/places/convert.ts';
+import { gateProcedures } from '#/modules/places/gates.ts';
+import { placeWrites } from '#/modules/places/open.ts';
+import { placeReads } from '#/modules/places/places.ts';
+import { structureProcedures } from '#/modules/places/structure.ts';
 import { productPlaceProcedures } from '#/modules/places/productPlaces.ts';
+import { noteProcedures } from '#/modules/notes/notes.ts';
+import { paymentProcedures } from '#/modules/payments/payments.ts';
 import { repDayProcedures } from '#/modules/reps/day.ts';
 import { repProcedures } from '#/modules/reps/reps.ts';
 import { acceptProcedures } from '#/modules/selling/accept.ts';
 import { deliveryProcedures } from '#/modules/selling/deliver.ts';
 import { sellingOrderProcedures } from '#/modules/selling/orders.ts';
+import { receiveProcedures } from '#/modules/selling/receive.ts';
+import { redeliverProcedures } from '#/modules/selling/redeliver.ts';
 import { priceListProcedures } from '#/modules/selling/priceLists.ts';
 import { quoteProcedures } from '#/modules/selling/prices.ts';
 import { stepProcedures } from '#/modules/selling/steps.ts';
@@ -37,11 +45,14 @@ import { receiptProcedures } from '#/modules/ebarimt/receipts.ts';
 import { returnProcedures } from '#/modules/returns/returns.ts';
 import { returnStepProcedures } from '#/modules/returns/steps.ts';
 import { autofillProcedures } from '#/modules/trips/autofill.ts';
+import { loadingProcedures } from '#/modules/trips/loading.ts';
 import { planProcedures } from '#/modules/trips/plan.ts';
 import { runProcedures } from '#/modules/trips/run.ts';
+import { settleProcedures } from '#/modules/trips/settle.ts';
 import { tripProcedures } from '#/modules/trips/trips.ts';
 import { vehicleProcedures } from '#/modules/trips/vehicles.ts';
 import { balanceProcedures } from '#/modules/stock/balances.ts';
+import { correctionProcedures } from '#/modules/stock/correct.ts';
 import { moveListProcedures } from '#/modules/stock/moveList.ts';
 import { documentProcedures } from '#/modules/stock/documents.ts';
 import { postProcedures } from '#/modules/stock/post.ts';
@@ -54,14 +65,27 @@ import { workProcedures } from '#/modules/visits/work.ts';
 
 export const router = {
   me: meProcedures,
-  places: placeProcedures,
+  places: {
+    ...placeReads,
+    ...placeWrites,
+    ...gateProcedures,
+    ...convertProcedures,
+    ...structureProcedures,
+  },
   productPlaces: productPlaceProcedures,
   catalog: catalogProcedures,
   reps: { ...repProcedures, ...repDayProcedures },
   fulfilment: boardProcedures,
   pickLists: { ...pickListProcedures, ...pickingProcedures },
   vehicles: vehicleProcedures,
-  trips: { ...tripProcedures, ...planProcedures, ...autofillProcedures, ...runProcedures },
+  trips: {
+    ...tripProcedures,
+    ...planProcedures,
+    ...autofillProcedures,
+    ...runProcedures,
+    ...settleProcedures,
+    ...loadingProcedures,
+  },
   products: { ...productReads, ...productWrites },
   productCategories: categoryProcedures,
   customers: customerProcedures,
@@ -70,8 +94,12 @@ export const router = {
     ...sellingOrderProcedures,
     ...acceptProcedures,
     ...deliveryProcedures,
+    ...receiveProcedures,
+    ...redeliverProcedures,
     ...stepProcedures,
   },
+  payments: paymentProcedures,
+  notes: noteProcedures,
   returns: { ...returnProcedures, ...returnStepProcedures },
   receipts: receiptProcedures,
   prices: quoteProcedures,
@@ -80,7 +108,7 @@ export const router = {
   vouchers: voucherProcedures,
   points: pointProcedures,
   credit: { ...accountProcedures, ...moveProcedures },
-  stockDocuments: { ...documentProcedures, ...postProcedures },
+  stockDocuments: { ...documentProcedures, ...postProcedures, ...correctionProcedures },
   stock: { ...balanceProcedures, ...moveListProcedures, ...reservationProcedures },
   visits: { ...visitProcedures, ...workProcedures },
   zones: zoneProcedures,

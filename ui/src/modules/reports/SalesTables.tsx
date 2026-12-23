@@ -20,7 +20,7 @@ export const useSalesColumns = (totals: SalesAmounts | undefined) => {
   const payments = [
     amount('cashAmount', t('cash', 'Cash')),
     amount('cardAmount', t('card', 'Card')),
-    amount('mobileAmount', t('mobile', 'Mobile')),
+    amount('mobileAmount', t('mobile', 'Transfer or QPay')),
     amount('creditAmount', t('credit', 'Credit')),
     amount('voucherAmount', t('voucher', 'Voucher')),
     amount('discount', t('discount', 'Discount')),

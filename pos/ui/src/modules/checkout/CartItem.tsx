@@ -5,8 +5,9 @@ import { m } from 'motion/react';
 import { useState } from 'react';
 import type { PricedLine } from '@/hooks/useCartPrices';
 import { useConfig } from '@/hooks/useConfig';
-import { shortOf, useInCart, useStockLimit } from '@/hooks/useStock';
+import { shortOf, useAddToCart, useInCart, useStockLimit } from '@/hooks/useStock';
 import { toMajor } from '@/lib/money';
+import type { Product } from '@/lib/types';
 import { menuOf } from '@/modules/products/catalog';
 import { type CartItem as Item, updateCartAtom } from '@/store/cart.store';
 import { LinePrice } from './LinePrice';
@@ -99,21 +100,45 @@ const ItemNote = ({ item }: { item: Item }) => {
   const id = `description-${item.key}`;
 
   return (
-    <Collapsible.Panel>
-      <div className="flex flex-col gap-1.5 px-3 pb-3 pt-0.5">
-        <Label variant="muted" htmlFor={id}>
-          Тайлбар
-        </Label>
-        <Input
-          id={id}
-          variant="bordered"
-          text="sm"
-          placeholder="Тайлбар бичих"
-          value={item.description}
-          onChange={(event) => change({ key: item.key, description: event.target.value })}
-        />
-      </div>
-    </Collapsible.Panel>
+    <div className="flex flex-col gap-1.5 px-3 pb-3 pt-0.5">
+      <Label variant="muted" htmlFor={id}>
+        Тайлбар
+      </Label>
+      <Input
+        id={id}
+        variant="bordered"
+        text="sm"
+        placeholder="Тайлбар бичих"
+        value={item.description}
+        onChange={(event) => change({ key: item.key, description: event.target.value })}
+      />
+    </div>
+  );
+};
+
+/** «4 хайрцаг 21 ш»: a line's pieces as whole boxes and what is over; nothing under one box. */
+const boxWords = (quantity: number, packSize: number | null) => {
+  if (!packSize || packSize <= 1 || quantity < packSize) return null;
+
+  const boxes = Math.floor(quantity / packSize);
+  const over = Math.round((quantity - boxes * packSize) * 1000) / 1000;
+
+  return over > 0 ? `${boxes} хайрцаг ${over} ш` : `${boxes} хайрцаг`;
+};
+
+/** A whole box more at once, for a buyer who takes one. */
+const BoxButton = ({ product }: { product: Product | undefined }) => {
+  const addToCart = useAddToCart();
+  const packSize = product?.packSize ?? 0;
+
+  if (!product || packSize <= 1) return null;
+
+  return (
+    <div className="px-3 pb-2">
+      <Button size="sm" variant="outline" onClick={() => addToCart(product, packSize)}>
+        <IconPlus />1 хайрцаг ({packSize} ш)
+      </Button>
+    </div>
   );
 };
 
@@ -131,7 +156,9 @@ export const CartItem = ({
 }) => {
   const { config, currency } = useConfig();
   const { productId, name, unitPrice, quantity, description } = item;
-  const shown = menuOf(config).find((one) => one.id === productId)?.name ?? name;
+  const product = menuOf(config).find((one) => one.id === productId);
+  const shown = product?.name ?? name;
+  const boxes = boxWords(quantity, product?.packSize ?? null);
   const [noteOpen, setNoteOpen] = useState(Boolean(description));
 
   const lineTotal = line
@@ -166,6 +193,7 @@ export const CartItem = ({
             <div className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
               <span className="tabular-nums">{quantity} ×</span>
               <LinePrice unitPrice={line?.unitPrice ?? unitPrice} shelfPrice={unitPrice} />
+              {boxes && <span className="tabular-nums">· {boxes}</span>}
             </div>
           </div>
           <Count item={item} />
@@ -187,7 +215,10 @@ export const CartItem = ({
             <Collapsible.TriggerIcon />
           </Collapsible.Trigger>
         </div>
-        <ItemNote item={item} />
+        <Collapsible.Panel>
+          <BoxButton product={product} />
+          <ItemNote item={item} />
+        </Collapsible.Panel>
       </m.div>
     </Collapsible>
   );

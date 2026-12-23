@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { z } from 'zod';
-import { ClientConfig, ConfigRevision, PushOrdersAnswer } from '#/modules/pos/client/contract.ts';
+import { core as coreClient } from '#/core.ts';
+import {
+  ClientConfig,
+  ConfigRevision,
+  PosRemainders,
+  PushOrdersAnswer,
+} from '#/modules/pos/client/contract.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { createApp } from '#/server.ts';
 import { fakeCore } from '#/test/core.ts';
@@ -52,7 +58,12 @@ const hubOf = (token: string) => {
 
 /** A store with a POS, a cashier with a till password, and its hub set up. */
 const tillOf = async (orgId: string, client: Client) => {
-  const store = await client.places.open({ kind: 'store', aimag: 'khovsgol', name: 'Мөрөн заал' });
+  const store = await client.places.open({
+    kind: 'store',
+    aimag: 'khovsgol',
+    name: 'Мөрөн заал',
+    departmentName: 'Жижиглэн',
+  });
 
   core.member(`cashier-${orgId}`, 'Сараа');
 
@@ -100,14 +111,21 @@ const paidOrder = (id: string, productId: string, quantity: number) => ({
 });
 
 describe('POS settings', () => {
-  it('gives a warehouse or store one POS, refuses a gate, and issues its hub a token', async () => {
+  it('gives a warehouse or store one POS, refuses a branch that is neither, and issues its hub a token', async () => {
     const client = clientAs('org-pos-settings');
-    const store = await client.places.open({ kind: 'store', aimag: 'khovsgol', name: 'Заал' });
+
+    const store = await client.places.open({
+      kind: 'store',
+      aimag: 'khovsgol',
+      name: 'Заал',
+      departmentName: 'Жижиглэн',
+    });
 
     const warehouse = await client.places.open({
       kind: 'warehouse',
       aimag: 'khovsgol',
       name: 'Агуулах',
+      departmentName: 'Бөөний',
       gates: [{ name: 'Ундаа' }],
     });
 
@@ -121,8 +139,8 @@ describe('POS settings', () => {
       client.pos.create({ name: 'Агуулах', branchId: warehouse.branchId }),
     ).resolves.toMatchObject({ branchId: warehouse.branchId });
     await expect(
-      client.pos.create({ name: 'Хаалга', branchId: warehouse.gates[0]?.branchId ?? '' }),
-    ).rejects.toMatchObject({ status: 400 });
+      client.pos.create({ name: 'Хаалга', branchId: warehouse.gates[0]?.id ?? '' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await client.pos.update({
       id: pos.id,
       cashierIds: ['cashier-1'],
@@ -186,6 +204,24 @@ describe('the hub’s /pos-client', () => {
     await expect(hub.parse(ConfigRevision, '/config/revision')).resolves.not.toEqual({ revision });
   });
 
+  it('gives the till every barcode a product is sold under, and how many make a box', async () => {
+    const orgId = 'org-pos-barcodes';
+    const client = clientAs(orgId);
+    const { hub } = await tillOf(orgId, client);
+
+    await coreClient.forOrg(orgId).products.create({
+      kind: 'goods',
+      name: 'Кока-Кола 0.5л',
+      code: 'cola',
+      barcodes: ['4870001', '4870002'],
+      subUnits: [{ unit: 'box', ratio: 24 }],
+    });
+
+    await expect(hub.parse(ClientConfig, '/config')).resolves.toMatchObject({
+      products: [{ code: 'cola', barcodes: ['4870001', '4870002'], packSize: 24 }],
+    });
+  });
+
   it('takes a paid order off the store’s stock once, gives it back on a return, and keeps its receipts', async () => {
     const orgId = 'org-pos-hub';
     const client = clientAs(orgId);
@@ -209,9 +245,9 @@ describe('the hub’s /pos-client', () => {
       cashAmount: 900_000,
     });
 
-    const remainders = await hub.call('/remainders', { productIds: [milk] });
-
-    expect(remainders.body).toEqual({ remainders: [{ productId: milk, remainder: 7 }] });
+    await expect(hub.parse(PosRemainders, '/remainders')).resolves.toEqual({
+      remainders: [{ productId: milk, remainder: 7 }],
+    });
 
     const returned = {
       ...sold,
@@ -240,7 +276,7 @@ describe('the hub’s /pos-client', () => {
     });
   });
 
-  it('sells at a warehouse from each product’s gate', async () => {
+  it('sells at a warehouse from its stock, the count its catalog and orders see', async () => {
     const orgId = 'org-pos-warehouse';
     const client = clientAs(orgId);
     const at = await stockedWarehouse(client);
@@ -252,17 +288,17 @@ describe('the hub’s /pos-client', () => {
       orders: [{ ...paidOrder('till-water', at.water, 2), userId: 'cashier' }],
     });
 
-    await expect(balanceOf(client, at.water, at.drinks)).resolves.toMatchObject({ quantity: 4 });
-    await expect(
-      hub.call('/remainders', { productIds: [at.water, at.milk] }),
-    ).resolves.toMatchObject({
-      body: {
-        remainders: [
-          { productId: at.water, remainder: 4 },
-          { productId: at.milk, remainder: 20 },
-        ],
-      },
-    });
+    await expect(balanceOf(client, at.water, at.branchId)).resolves.toMatchObject({ quantity: 4 });
+
+    const { remainders } = await hub.parse(PosRemainders, '/remainders');
+
+    expect(new Map(remainders.map((row) => [row.productId, row.remainder]))).toEqual(
+      new Map([
+        [at.water, 4],
+        [at.milk, 20],
+        [at.juice, 10],
+      ]),
+    );
   });
 
   it('refuses an order with a product retail lacks and saves the rest', async () => {

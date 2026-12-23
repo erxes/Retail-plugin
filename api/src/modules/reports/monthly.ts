@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TimeZone } from '#/days.ts';
 import { PERMISSIONS } from '#/permissions.ts';
+import { scopeOf } from '#/modules/places/scope.ts';
 import { reads } from '#/orpc.ts';
 import { movement } from './movement.ts';
 import {
@@ -62,18 +63,20 @@ const monthly = reads(PERMISSIONS.stockView)
   )
   .output(MonthlyReport)
   .handler(async ({ input: { month, branchId, timeZone }, context: { tx, member } }) => {
+    const scope = await scopeOf(member, branchId);
+
     const period = periodOf(month, timeZone);
     const b2b = member.can(PERMISSIONS.b2bView);
 
     return {
       month,
-      issued: await issued(tx, period, timeZone, branchId),
-      previousIssued: (await issued(tx, periodOf(monthBefore(month), timeZone), timeZone, branchId))
+      issued: await issued(tx, period, timeZone, scope),
+      previousIssued: (await issued(tx, periodOf(monthBefore(month), timeZone), timeZone, scope))
         .units,
-      received: await received(tx, period, branchId),
-      shrinkage: await shrinkage(tx, period, timeZone, branchId),
-      weeks: await weeklyIssued(tx, month, timeZone, branchId),
-      products: await topProducts(tx, period, timeZone, branchId),
+      received: await received(tx, period, scope),
+      shrinkage: await shrinkage(tx, period, timeZone, scope),
+      weeks: await weeklyIssued(tx, month, timeZone, scope),
+      products: await topProducts(tx, period, timeZone, scope),
       visits: member.can(PERMISSIONS.visitView) ? await visitsIn(tx, period) : null,
       stores: b2b ? await storesIn(tx, period) : null,
       zones: b2b ? await zoneStores(tx) : [],

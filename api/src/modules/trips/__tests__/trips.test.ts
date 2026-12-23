@@ -187,7 +187,9 @@ describe('a delivery trip', () => {
     expect(loaded).toMatchObject({ status: 'loaded', readyCount: 2, packages: 2 });
     expect(loaded.loadedAt).toBeInstanceOf(Date);
     expect(loaded.stops.map((stop) => stop.orderStatus)).toEqual(['shipped', 'shipped']);
-    await expect(balanceOf(client, at.water, at.gate)).resolves.toMatchObject({ quantity: 1080 });
+    await expect(balanceOf(client, at.water, at.branchId)).resolves.toMatchObject({
+      quantity: 1080,
+    });
     await expect(
       client.trips.addOrders({ id: trip.id, orderIds: [paid.id] }),
     ).rejects.toMatchObject({ code: 'WRONG_STATUS' });
@@ -201,13 +203,25 @@ describe('a delivery trip', () => {
     const delivered = await client.trips.deliver({
       id: trip.id,
       stopId: first?.id ?? '',
-      collected: 1_000_000,
+      payments: [{ method: 'cash', amount: 1_000_000 }],
       refused: [{ lineId: waterLine?.id ?? '', quantity: 12, reason: 'damaged' }],
     });
 
     expect(delivered).toMatchObject({ orderStatus: 'delivered', collected: 1_000_000 });
     expect(delivered.deliveredAt).toBeInstanceOf(Date);
-    await expect(balanceOf(client, at.water, at.gate)).resolves.toMatchObject({ quantity: 1092 });
+    // The refused box rides back: on its way until a keeper counts it in.
+    await expect(balanceOf(client, at.water, at.branchId)).resolves.toMatchObject({
+      quantity: 1080,
+      coming: 12,
+    });
+
+    const [back] = (await client.returns.list({ orderId: paid.id })).data;
+
+    await client.returns.checkIn({ id: back?.id ?? '' });
+    await expect(balanceOf(client, at.water, at.branchId)).resolves.toMatchObject({
+      quantity: 1092,
+      coming: 0,
+    });
 
     const { data } = await client.credit.moves({ companyId: shop });
 
@@ -239,5 +253,21 @@ describe('a delivery trip', () => {
     await expect(client.trips.remove({ id: trip.id })).rejects.toMatchObject({
       code: 'WRONG_STATUS',
     });
+
+    // The cash is in, the flour turned away is not counted in yet: the trip stays open for it.
+    const cashier = clientAs('org-trip-run', undefined, 'cashier');
+
+    await expect(cashier.trips.handover({ id: trip.id, amount: 1_000_000 })).resolves.toMatchObject(
+      { difference: 0, goodsOut: 2, settledAt: null },
+    );
+
+    const [flourBack] = (await client.returns.list({ orderId: refused.id })).data;
+
+    await client.returns.checkIn({ id: flourBack?.id ?? '' });
+
+    const settled = await client.trips.settlement({ id: trip.id });
+
+    expect(settled).toMatchObject({ goodsOut: 0 });
+    expect(settled.settledAt).toBeInstanceOf(Date);
   });
 });

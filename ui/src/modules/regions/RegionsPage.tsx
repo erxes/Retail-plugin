@@ -1,5 +1,5 @@
-import { IconMap2, IconPlayerPlay } from '@tabler/icons-react';
-import { AppBreadcrumb, Button, PageContainer, PageHeader, ScrollArea, Spinner } from 'erxes-ui';
+import { IconMap2 } from '@tabler/icons-react';
+import { AppBreadcrumb, PageContainer, PageHeader, ScrollArea, Spinner } from 'erxes-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
@@ -7,6 +7,7 @@ import { useCan } from '~/components/useCan.ts';
 import { RegionMap, shadeOf } from './RegionMap.tsx';
 import { AimagSide, OverviewSide } from './RegionSide.tsx';
 import { type Aimag, useAimagName, useRegionData } from './useRegions.ts';
+import { LoadError } from '~/components/LoadError.tsx';
 
 const LEGEND = [
   { count: 0, label: '0' },
@@ -50,7 +51,6 @@ export const RegionsPage = () => {
   const { places, counts, loading, error } = useRegionData();
   const [selected, setSelected] = useState<Aimag | null>(null);
   const [hovered, setHovered] = useState<Aimag | null>(null);
-  const [intro, setIntro] = useState(0);
   const side = { places, counts, canManage, onSelect: setSelected };
 
   return (
@@ -63,7 +63,6 @@ export const RegionsPage = () => {
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="relative min-h-96 flex-1 overflow-hidden bg-linear-to-br from-primary/10 via-background to-muted">
           <RegionMap
-            key={intro}
             counts={counts}
             selected={selected}
             onSelect={setSelected}
@@ -73,15 +72,6 @@ export const RegionsPage = () => {
           <div className="pointer-events-none absolute left-3 top-3">
             {hovered && <HoveredAimag aimag={hovered} count={counts.get(hovered) ?? 0} />}
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="absolute right-3 top-3"
-            onClick={() => setIntro((value) => value + 1)}
-          >
-            <IconPlayerPlay />
-            {t('play-again', 'Play again')}
-          </Button>
           <div className="absolute bottom-3 left-3">
             <Legend />
           </div>
@@ -93,11 +83,7 @@ export const RegionsPage = () => {
           <ScrollArea>
             <div className="p-4">
               {loading && <Spinner />}
-              {error && (
-                <p role="alert" className="text-xs text-destructive">
-                  {error.message}
-                </p>
-              )}
+              {error && <LoadError error={error} />}
               {!loading &&
                 (selected ? <AimagSide aimag={selected} {...side} /> : <OverviewSide {...side} />)}
             </div>

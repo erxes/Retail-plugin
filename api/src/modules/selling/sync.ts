@@ -6,10 +6,9 @@ import { coupons, ORDER_KEPT, ORDER_SHIPPED, orders, returnLines, returns } from
 import { settleCredit } from '#/modules/credit/ledger.ts';
 import { couponDiscount } from '#/modules/loyalty/coupons.ts';
 import { settlePoints } from '#/modules/loyalty/points.ts';
-import { leavesOf } from '#/modules/places/leaves.ts';
+import { arrivalsOf, spotOf } from '#/modules/stock/moves.ts';
 import {
   clockVersion,
-  type Moves,
   queueStock,
   replaceStock,
   sendLater,
@@ -20,8 +19,6 @@ import { orderWithLines } from './rows.ts';
 type Order = Awaited<ReturnType<typeof orderWithLines>>;
 
 type Status = Order['status'];
-
-type Line = Order['lines'][number];
 
 export const referenceOf = (order: Pick<Order, 'kind' | 'id'>) => ({
   referenceType: `retail.${order.kind}_order`,
@@ -45,99 +42,154 @@ const holds = (status: Status) => status === 'draft' || status === 'accepted';
 
 const shipped = (status: Status) => among(ORDER_SHIPPED, status);
 
-/** What lines ask of each product at each place: summed, the empty ones left out. */
-const byPlace = (lines: { branchId: string; productId: string; quantity: number }[]) =>
-  [...Map.groupBy(lines, (line) => `${line.branchId}/${line.productId}`).values()].flatMap(
-    (same) => {
-      const [first] = same;
-      const quantity = same.reduce((sum, line) => sum + line.quantity, 0);
+/** What lines come to per product, the empty ones left out. */
+const byProduct = (lines: { productId: string; quantity: number }[]) =>
+  [...Map.groupBy(lines, (line) => line.productId)].flatMap(([productId, same]) => {
+    const quantity = Math.round(same.reduce((sum, line) => sum + line.quantity, 0) * 1000) / 1000;
 
-      return first && quantity > 0
-        ? [{ branchId: first.branchId, productId: first.productId, quantity }]
-        : [];
-    },
-  );
-
-/** What received returns brought back to stock, by the order line it came from. */
-const restocked = async (tx: Tx, orderId: string) =>
-  new Map(
-    (
-      await tx
-        .select({
-          orderLineId: returnLines.orderLineId,
-          quantity: sql`sum(${returnLines.quantity})`.mapWith(Number),
-        })
-        .from(returnLines)
-        .innerJoin(returns, eq(returns.id, returnLines.returnId))
-        .where(
-          and(
-            eq(returns.orderId, orderId),
-            eq(returns.status, 'received'),
-            eq(returnLines.restock, true),
-          ),
-        )
-        .groupBy(returnLines.orderLineId)
-    ).map((row) => [row.orderLineId, row.quantity]),
-  );
-
-/** A delivered transfer's goods, brought in at the destination's gates. */
-const arrivals = async (tx: Tx, order: Order) => {
-  if (order.kind !== 'transfer' || order.status !== 'delivered' || !order.toBranchId) return [];
-
-  const leafOf = await leavesOf(
-    tx,
-    order.toBranchId,
-    order.lines.map((line) => line.productId),
-  );
-
-  return byPlace(order.lines.map((line) => ({ ...line, branchId: leafOf(line.productId) }))).map(
-    ({ quantity, ...place }): StockMoveLine => ({ ...place, count: quantity }),
-  );
-};
-
-/**
- * What an order moves now, as its status wants: a draft or accepted order holds its goods at
- * their gates, a shipped one has taken them (less what returns brought back), a delivered
- * transfer has brought them in at its destination.
- */
-const orderMoves = async (tx: Tx, orderId: string): Promise<Moves> => {
-  const order = await orderWithLines(tx, orderId);
-  const back = shipped(order.status) ? await restocked(tx, order.id) : new Map<string, number>();
-
-  const atGate = (line: Line) => ({
-    branchId: line.gateBranchId,
-    productId: line.productId,
-    quantity: line.quantity - (back.get(line.id) ?? 0),
+    return quantity > 0 ? [{ productId, quantity }] : [];
   });
 
-  const goods = byPlace(order.lines.map(atGate));
+/**
+ * What the order's received returns did with its goods, by order line: what a keeper counted
+ * back in for sale, and what is still on its way back to be counted.
+ */
+const returnedOf = async (tx: Tx, orderId: string) => {
+  const rows = await tx
+    .select({
+      orderLineId: returnLines.orderLineId,
+      back: sql`coalesce(sum(${returnLines.restocked}), 0)`.mapWith(Number),
+      coming:
+        sql`coalesce(sum(${returnLines.quantity}) filter (where ${returns.checkedAt} is null and ${returnLines.restock}), 0)`.mapWith(
+          Number,
+        ),
+    })
+    .from(returnLines)
+    .innerJoin(returns, eq(returns.id, returnLines.returnId))
+    .where(and(eq(returns.orderId, orderId), eq(returns.status, 'received')))
+    .groupBy(returnLines.orderLineId);
+
+  return {
+    back: new Map(rows.map((row) => [row.orderLineId, row.back])),
+    coming: new Map(rows.map((row) => [row.orderLineId, row.coming])),
+  };
+};
+
+interface OrderMoves {
+  date: Date;
+  lines: StockMoveLine[];
+  /** A received transfer's goods come in where it went, in the lots they left in. */
+  arrive: {
+    to: { branchId: string; departmentId: string | null };
+    arrived: Map<string, number>;
+  } | null;
+}
+
+/**
+ * What an order moves now, as its status wants: a draft or accepted order holds its goods in its
+ * place, a shipped one has taken them (less what returns brought back; what is on its way back is
+ * coming in), a transfer on the road is coming in at its destination, a received one is there.
+ */
+const orderMoves = async (tx: Tx, orderId: string): Promise<OrderMoves> => {
+  const order = await orderWithLines(tx, orderId);
+  const from = spotOf(order.branchId, order.departmentId);
+  const out = shipped(order.status) ? await returnedOf(tx, order.id) : null;
+
+  const left = byProduct(
+    order.lines.map((line) => ({
+      productId: line.productId,
+      quantity: line.quantity - (out?.back.get(line.id) ?? 0),
+    })),
+  );
+
+  const coming = byProduct(
+    order.lines.map((line) => ({
+      productId: line.productId,
+      quantity: out?.coming.get(line.id) ?? 0,
+    })),
+  );
+
+  const to = order.toBranchId ? spotOf(order.toBranchId, order.toDepartmentId) : null;
+  const transfer = order.kind === 'transfer' && to !== null;
 
   return {
     date: order.closedAt ?? order.deliveredAt ?? order.shippedAt ?? order.createdAt,
     lines: [
       ...(holds(order.status)
-        ? goods.map(({ quantity, ...place }): StockMoveLine => ({ ...place, soonOut: quantity }))
+        ? left.map((line): StockMoveLine => ({
+            ...from,
+            productId: line.productId,
+            soonOut: line.quantity,
+          }))
         : []),
       ...(shipped(order.status)
-        ? goods.map(({ quantity, ...place }): StockMoveLine => ({ ...place, count: -quantity }))
+        ? left.map((line): StockMoveLine => ({
+            ...from,
+            productId: line.productId,
+            count: -line.quantity,
+          }))
         : []),
-      ...(await arrivals(tx, order)),
+      ...coming.map((line): StockMoveLine => ({
+        ...from,
+        productId: line.productId,
+        soonIn: line.quantity,
+      })),
+      ...(transfer && order.status === 'shipped'
+        ? left.map((line): StockMoveLine => ({
+            ...to,
+            productId: line.productId,
+            soonIn: line.quantity,
+          }))
+        : []),
     ],
+    arrive:
+      transfer && order.status === 'delivered' && order.toBranchId
+        ? {
+            to: { branchId: order.toBranchId, departmentId: order.toDepartmentId },
+            arrived: new Map(
+              byProduct(
+                order.lines.map((line) => ({
+                  productId: line.productId,
+                  quantity: line.receivedQuantity ?? line.quantity,
+                })),
+              ).map((line) => [line.productId, line.quantity]),
+            ),
+          }
+        : null,
   };
 };
 
-/** Sends an order's stock document as its saved rows make it now; a deleted draft moves nothing. */
+/**
+ * Sends an order's stock document as its saved rows make it now; a deleted draft moves nothing.
+ * A received transfer goes in two versions: what left, then what arrived in the lots core took.
+ */
 export const sendOrderStock = async (orgId: string, doc: StockDoc) => {
   const { version, moves } = await withOrg(orgId, async (tx) => {
     const [found] = await tx.select({ id: orders.id }).from(orders).where(eq(orders.id, doc.docId));
 
     return {
       version: await clockVersion(tx),
-      moves: found ? await orderMoves(tx, doc.docId) : { lines: [], date: new Date() },
+      moves: found
+        ? await orderMoves(tx, doc.docId)
+        : { lines: [], date: new Date(), arrive: null },
     };
   });
 
-  return replaceStock(orgId, { ...doc, version, ...moves });
+  await replaceStock(orgId, { ...doc, version, date: moves.date, lines: moves.lines });
+
+  if (!moves.arrive) return;
+
+  const { to, arrived } = moves.arrive;
+
+  await replaceStock(orgId, {
+    ...doc,
+    version: version + 1,
+    date: moves.date,
+    lines: [
+      ...moves.lines,
+      ...(await arrivalsOf(orgId, doc, to, (productId) => arrived.get(productId) ?? 0)),
+    ],
+  });
 };
 
 /** The order's stock goes to core once its transaction commits; its job sends it again if not. */

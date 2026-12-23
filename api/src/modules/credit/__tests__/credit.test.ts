@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { type Client, clientAs, companyIn, productIn } from '#/test/member.ts';
+import { type Client, clientAs, companyIn, productIn, placeAt } from '#/test/member.ts';
 
 const DAY_MS = 86_400_000;
 
@@ -25,6 +25,7 @@ const buy = (client: Client, companyId: string, productId: string, creditAmount:
 describe('credit', () => {
   it('charges credit sales, takes repayments and keeps what is available under the limit', async () => {
     const client = clientAs('org-credit-ledger');
+    await placeAt(client, 'shop');
     const water = await productIn(client, 'WATER', 1000);
     const companyId = await onCredit(client, 'Номин', 100);
 
@@ -75,6 +76,7 @@ describe('credit', () => {
 
   it('counts debt past its due date as overdue, the oldest paid first', async () => {
     const client = clientAs('org-credit-overdue');
+    await placeAt(client, 'shop');
     const water = await productIn(client, 'WATER', 1000);
     const companyId = await onCredit(client, 'Хаан', 1000);
     const past = new Date(Date.now() - 10 * DAY_MS);
@@ -116,6 +118,7 @@ describe('credit', () => {
 
   it('adjusts debt by hand but never below nothing', async () => {
     const client = clientAs('org-credit-adjust');
+    await placeAt(client, 'shop');
     const companyId = await onCredit(client, 'Сансар', 50);
 
     await expect(
@@ -151,6 +154,7 @@ describe('credit', () => {
 
   it('lists companies on credit, the most overdue first', async () => {
     const client = clientAs('org-credit-list');
+    await placeAt(client, 'shop');
     const first = await onCredit(client, 'Алтай', 100);
     const second = await onCredit(client, 'Баян', 100);
 
@@ -182,6 +186,7 @@ describe('credit', () => {
 
   it('checks permissions and keeps organisations apart', async () => {
     const owner = clientAs('org-credit-access');
+    await placeAt(owner, 'shop');
     const companyId = await onCredit(owner, 'Говь', 100);
     const added = await owner.credit.adjust({ companyId, amount: 100, note: 'Debt' });
     const viewer = clientAs('org-credit-access', [PERMISSIONS.creditView]);
@@ -195,6 +200,7 @@ describe('credit', () => {
     });
 
     const stranger = clientAs('org-credit-stranger');
+    await placeAt(stranger, 'shop');
 
     await expect(stranger.credit.moves({})).resolves.toMatchObject({ data: [], totalCount: 0 });
     await expect(stranger.credit.get({ companyId })).rejects.toMatchObject({ code: 'NOT_FOUND' });

@@ -130,11 +130,13 @@ export const PERMISSION_SETS = [
   {
     key: 'warehouse_manager',
     label: 'Warehouse manager',
-    description: 'Runs the warehouse: accepts orders, places goods, plans trips, hands orders over',
+    description:
+      'Runs the warehouse: takes orders by phone and accepts them, places goods, plans trips, hands orders over',
     permissions: [
       PERMISSIONS.productView,
       PERMISSIONS.contactView,
       PERMISSIONS.orderView,
+      PERMISSIONS.orderSell,
       PERMISSIONS.orderAccept,
       PERMISSIONS.pickWork,
       PERMISSIONS.tripManage,

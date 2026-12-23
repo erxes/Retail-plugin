@@ -25,7 +25,7 @@ export const Sparkline = ({
   const today = new Date(asOf).setHours(0, 0, 0, 0);
 
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-8 w-28 shrink-0">
+    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-8 w-24 shrink-0">
       <title>{label}</title>
       {series.map((value, index) => {
         const height = value > 0 ? Math.max(2, (value / top) * HEIGHT) : 1;

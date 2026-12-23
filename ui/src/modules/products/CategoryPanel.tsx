@@ -1,11 +1,12 @@
-import { IconTrash } from '@tabler/icons-react';
-import { Button, Skeleton, Spinner, type TRecordDraftProps, type TRecordSlotProps } from 'erxes-ui';
+import { Skeleton, Spinner, type TRecordDraftProps, type TRecordSlotProps } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
+import { PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { CategoryForm } from './CategoryForm.tsx';
 import { useCategories } from './useProducts.ts';
 import { useProductSteps } from './useProductSteps.ts';
+import { LoadError } from '~/components/LoadError.tsx';
 
 const useCategory = (id: string) => {
   const categories = useCategories();
@@ -35,9 +36,11 @@ export const CategoryDetail = ({ contentId }: TRecordSlotProps) => {
   if (isPending) return <Spinner area="lg" />;
 
   if (!category)
-    return (
+    return error ? (
+      <LoadError error={error} className="p-3" />
+    ) : (
       <p role="alert" className="p-3 text-xs text-destructive">
-        {error?.message ?? t('category-gone', 'No such category')}
+        {t('category-gone', 'No such category')}
       </p>
     );
 
@@ -50,21 +53,10 @@ export const CategoryDetail = ({ contentId }: TRecordSlotProps) => {
 };
 
 export const CategoryActions = ({ contentId }: TRecordSlotProps) => {
-  const { t } = useTranslation('retail');
   const steps = useProductSteps();
-  const canManage = useCan()(PERMISSIONS.productManage);
+  const { remove } = useRecordActions();
 
-  if (!canManage) return null;
+  if (!useCan()(PERMISSIONS.productManage)) return null;
 
-  return (
-    <Button
-      size="icon"
-      variant="ghost"
-      aria-label={t('delete', 'Delete')}
-      disabled={steps.pending}
-      onClick={() => steps.removeCategory(contentId)}
-    >
-      <IconTrash />
-    </Button>
-  );
+  return <PanelActions actions={[remove(() => steps.removeCategory(contentId), steps.pending)]} />;
 };

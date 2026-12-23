@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { core } from '#/core.ts';
 import { orders, stockDocuments } from '#/db/schema.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { branchesWithin } from '#/modules/places/leaves.ts';
+import { scopeOf, spotsOf } from '#/modules/places/scope.ts';
+import { spotQuery } from './core.ts';
 import { reads } from '#/orpc.ts';
 
 const Move = z.object({
@@ -24,7 +25,10 @@ const Move = z.object({
 });
 
 const moves = reads(PERMISSIONS.stockView)
-  .route({ method: 'GET', summary: 'List stock moves at a place and its gates, newest first' })
+  .route({
+    method: 'GET',
+    summary: 'List stock moves at a place, or at every place the member works at, newest first',
+  })
   .input(
     z.object({
       productId: z.string().optional(),
@@ -34,13 +38,18 @@ const moves = reads(PERMISSIONS.stockView)
   )
   .output(z.object({ items: z.array(Move) }))
   .handler(async ({ input, context: { tx, member } }) => {
-    const branches = input.branchId ? await branchesWithin(tx, input.branchId) : [undefined];
+    const scope = await scopeOf(member, input.branchId);
+    const spots = scope.branchIds === null ? [undefined] : await spotsOf(tx, scope);
 
     const pages = await Promise.all(
-      branches.map((branchId) =>
+      spots.map((spot) =>
         core
           .forOrg(member.orgId)
-          .stockMoves.list({ productId: input.productId, branchId, limit: input.limit })
+          .stockMoves.list({
+            productId: input.productId,
+            ...(spot ? spotQuery(spot) : {}),
+            limit: input.limit,
+          })
           .catch(passCoreError('stock')),
       ),
     );

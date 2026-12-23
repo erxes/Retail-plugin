@@ -67,10 +67,12 @@ export const TillProduct = z.object({
   id: z.string(),
   code: z.string(),
   name: z.string(),
-  barcode: z.string().nullable(),
+  /** Every barcode it is sold under: a scan of any of them finds it. */
+  barcodes: z.array(z.string()),
   categoryId: z.string().nullable(),
-  /** The product's unit in core's catalog. */
+  /** The product's unit in core's catalog, and how many make a box of it. */
   unit: z.string(),
+  packSize: z.number().nullable(),
   price: Amount,
   tiers: z.array(PriceTier),
   classificationCode: z.string().nullable(),
@@ -186,7 +188,10 @@ export type PosBuyer = z.infer<typeof PosBuyer>;
 /** `POST /pos-client/buyers/search`. */
 export const PosBuyers = z.object({ buyers: z.array(PosBuyer) });
 
-/** `POST /pos-client/remainders`: each product's free stock where the till sells it. */
+/**
+ * `GET /pos-client/remainders`: the free stock where the till sells, of every product the place
+ * has, holds or awaits. One left out has none.
+ */
 export const PosRemainders = z.object({
   remainders: z.array(z.object({ productId: z.string(), remainder: z.number() })),
 });
@@ -203,7 +208,6 @@ export {
   ClientOrder,
   PosBuyerCreate,
   PosBuyerSearch,
-  PosRemainderQuery,
   PushCover,
   PushOrders,
   ReopenedAck,

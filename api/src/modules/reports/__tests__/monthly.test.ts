@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { type Client, clientAs, productIn } from '#/test/member.ts';
+import { type Client, clientAs, productIn, placeAt } from '#/test/member.ts';
 
 const posted = async (
   client: Client,
@@ -22,6 +22,7 @@ const posted = async (
 describe('monthly report', () => {
   it('sums what left, came in and was lost in the month, by week and product', async () => {
     const client = clientAs('org-report');
+    await placeAt(client, 'warehouse');
     const beer = await productIn(client, 'beer');
     const water = await productIn(client, 'water');
 

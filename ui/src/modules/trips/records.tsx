@@ -1,14 +1,18 @@
-import { IconPlus, IconTruck, IconTruckDelivery } from '@tabler/icons-react';
+import { IconCash, IconPlus, IconTruck, IconTruckDelivery } from '@tabler/icons-react';
 import type { TPanelRecordType } from 'erxes-ui';
 import { lazy } from 'react';
 import { paths } from '~/layout/paths.ts';
-import { ADD_TAB, TRIP_TYPE } from './useTrips.ts';
+import { ADD_TAB, SETTLE_TAB, TRIP_TYPE } from './useTrips.ts';
 import { VEHICLE_TYPE } from './useVehicles.ts';
 
 const tripPanel = () => import('./TripPanel.tsx');
 
 const tripSlot = <K extends keyof Awaited<ReturnType<typeof tripPanel>>>(name: K) =>
   lazy(async () => ({ default: (await tripPanel())[name] }));
+
+const TripSettlement = lazy(async () => ({
+  default: (await import('./TripSettlement.tsx')).TripSettlement,
+}));
 
 const vehiclePanel = () => import('./VehiclePanel.tsx');
 
@@ -27,6 +31,7 @@ export const tripRecordTypes: TPanelRecordType[] = [
     New: tripSlot('TripNew'),
     tabs: [
       { value: ADD_TAB, label: 'Add orders', icon: IconPlus, component: tripSlot('TripAddOrders') },
+      { value: SETTLE_TAB, label: 'Handover', icon: IconCash, component: TripSettlement },
     ],
   },
   {

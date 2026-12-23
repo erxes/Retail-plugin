@@ -1,6 +1,4 @@
 import {
-  IconArchive,
-  IconArchiveOff,
   IconBan,
   IconCalendarOff,
   IconCircleDot,
@@ -9,7 +7,6 @@ import {
   IconReceipt,
   IconRefresh,
   IconRepeat,
-  IconTrash,
   IconUser,
 } from '@tabler/icons-react';
 import {
@@ -30,6 +27,8 @@ import { useTranslation } from 'react-i18next';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { ORDER_TYPE } from '@/selling/useOrders.ts';
 import { PERMISSIONS } from '@retail/api/permissions';
+import { RecordTitle } from '~/components/RecordTitle.tsx';
+import { PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { dayBefore } from '~/components/days.ts';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { useCan } from '~/components/useCan.ts';
@@ -38,6 +37,7 @@ import { useCoupon, useVoucher, type Voucher } from './useLoyalty.ts';
 import { useLoyaltySteps } from './useLoyaltySteps.ts';
 import { VoucherForm } from './VoucherForm.tsx';
 import { CURRENCY } from '~/components/currency.ts';
+import { NotLoaded } from '~/components/LoadError.tsx';
 
 const Failed = ({ error }: { error: Error }) => (
   <p role="alert" className="p-3 text-xs text-destructive">
@@ -55,15 +55,14 @@ export const CouponTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (coupon.isPending) return <Skeleton className="h-4 w-32" />;
 
-  if (!coupon.data) return <span className="truncate">{coupon.error?.message}</span>;
+  if (!coupon.data) return coupon.error ? <NotLoaded /> : <span className="truncate" />;
 
   return (
-    <span className="flex min-w-0 items-center gap-2 truncate">
-      <span className="truncate">{coupon.data.code}</span>
+    <RecordTitle name={coupon.data.code}>
       {coupon.data.status === 'archived' && (
         <Badge variant="secondary">{t('archived', 'Archived')}</Badge>
       )}
-    </span>
+    </RecordTitle>
   );
 };
 
@@ -93,37 +92,24 @@ export const CouponDetail = ({ contentId }: TRecordSlotProps) => {
 };
 
 export const CouponActions = ({ contentId }: TRecordSlotProps) => {
-  const { t } = useTranslation('retail');
-  const coupon = useCoupon(contentId);
+  const coupon = useCoupon(contentId).data;
   const steps = useLoyaltySteps();
-  const canManage = useCan()(PERMISSIONS.loyaltyManage);
-  const archived = coupon.data?.status === 'archived';
+  const { archive, remove } = useRecordActions();
+  const archived = coupon?.status === 'archived';
 
-  if (!canManage) return null;
+  if (!useCan()(PERMISSIONS.loyaltyManage)) return null;
 
   return (
-    <>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={archived ? t('restore', 'Bring back') : t('archive', 'Archive')}
-        disabled={steps.pending || !coupon.data}
-        onClick={() => (archived ? steps.restoreCoupon(contentId) : steps.archiveCoupon(contentId))}
-      >
-        {archived ? <IconArchiveOff /> : <IconArchive />}
-      </Button>
-      {coupon.data?.used === 0 && (
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={t('delete', 'Delete')}
-          disabled={steps.pending}
-          onClick={() => steps.removeCoupon(contentId)}
-        >
-          <IconTrash />
-        </Button>
-      )}
-    </>
+    <PanelActions
+      actions={[
+        archive(
+          archived,
+          () => (archived ? steps.restoreCoupon(contentId) : steps.archiveCoupon(contentId)),
+          steps.pending || !coupon,
+        ),
+        coupon?.used === 0 && remove(() => steps.removeCoupon(contentId), steps.pending),
+      ]}
+    />
   );
 };
 
@@ -137,14 +123,13 @@ export const VoucherTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (voucher.isPending) return <Skeleton className="h-4 w-32" />;
 
-  if (!voucher.data) return <span className="truncate">{voucher.error?.message}</span>;
+  if (!voucher.data) return voucher.error ? <NotLoaded /> : <span className="truncate" />;
 
   return (
-    <span className="flex min-w-0 items-center gap-2 truncate">
-      <span className="truncate">{voucher.data.code}</span>
+    <RecordTitle name={voucher.data.code}>
       {voucher.data.status === 'void' && <Badge variant="muted">{t('void', 'Void')}</Badge>}
       {voucher.data.orderId && <Badge variant="success">{t('spent', 'Spent')}</Badge>}
-    </span>
+    </RecordTitle>
   );
 };
 
@@ -218,25 +203,25 @@ export const VoucherActions = ({ contentId }: TRecordSlotProps) => {
 
   if (!voucher || voucher.orderId || !canManage) return null;
 
-  return voucher.status === 'void' ? (
-    <Button
-      size="sm"
-      variant="secondary"
-      disabled={steps.pending}
-      onClick={() => steps.issueVoucher(contentId)}
-    >
-      <IconRefresh />
-      {t('issue-again', 'Issue again')}
-    </Button>
-  ) : (
-    <Button
-      size="sm"
-      variant="secondary"
-      disabled={steps.pending}
-      onClick={() => steps.voidVoucher(contentId)}
-    >
-      <IconBan />
-      {t('void-voucher', 'Void')}
-    </Button>
+  return (
+    <PanelActions
+      actions={[
+        voucher.status === 'void'
+          ? {
+              value: 'issue',
+              label: t('issue-again', 'Issue again'),
+              icon: IconRefresh,
+              disabled: steps.pending,
+              onSelect: () => steps.issueVoucher(contentId),
+            }
+          : {
+              value: 'void',
+              label: t('void-voucher', 'Void'),
+              icon: IconBan,
+              disabled: steps.pending,
+              onSelect: () => steps.voidVoucher(contentId),
+            },
+      ]}
+    />
   );
 };

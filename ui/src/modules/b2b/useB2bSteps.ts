@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast, useConfirm, useOpenRecord } from 'erxes-ui';
+import { toast, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
 import { B2B_STORE_TYPE, DECISION_TAB, ZONE_TYPE } from './useB2b.tsx';
 
@@ -15,7 +16,7 @@ export const useB2bRefresh = () => {
 
 export const useB2bSteps = () => {
   const { t } = useTranslation('retail');
-  const { confirm } = useConfirm();
+  const { askDelete } = useAsk();
   const { open, dismiss } = useOpenRecord();
   const refresh = useB2bRefresh();
 
@@ -33,13 +34,11 @@ export const useB2bSteps = () => {
   return {
     decide: (id: string) => open({ contentType: B2B_STORE_TYPE, contentId: id, tab: DECISION_TAB }),
     removeStore: (id: string) =>
-      void confirm({ message: t('store-delete-confirm', 'Delete this application?') }).then(() =>
+      askDelete(t('store-delete-confirm', 'Delete this application?'), () =>
         removeStore.mutate({ id }),
       ),
     removeZone: (id: string) =>
-      void confirm({ message: t('zone-delete-confirm', 'Delete this zone?') }).then(() =>
-        removeZone.mutate({ id }),
-      ),
+      askDelete(t('zone-delete-confirm', 'Delete this zone?'), () => removeZone.mutate({ id })),
     pending: removeStore.isPending || removeZone.isPending,
   };
 };

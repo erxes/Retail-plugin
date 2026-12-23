@@ -28,10 +28,14 @@ type ProductInput = z.infer<typeof ProductInput>;
 
 const Use = z.object({ ids: z.array(z.string()), used: z.boolean() });
 
-let made = 0;
+let last = 0;
 
-/** A moment that grows with each change, so newest-first is the order things were made in. */
-const nextMoment = () => new Date(Date.UTC(2026, 0, 1) + (made += 1) * 1000).toISOString();
+/** Now, past the last change made, so newest-first is the order things were made in. */
+const nextMoment = () => {
+  last = Math.max(last + 1, Date.now());
+
+  return new Date(last).toISOString();
+};
 
 const newProduct = (input: ProductInput) => {
   const now = nextMoment();
@@ -108,7 +112,21 @@ const within = ({ categories }: Catalog, categoryId: string) => {
   return ids;
 };
 
+/** The one filter retail sends: products changed since the start of a day. */
+const ChangedSince = z.object({
+  rules: z.tuple([
+    z.object({
+      path: z.literal('subject.updatedAt'),
+      op: z.literal('gte'),
+      value: z.iso.date(),
+    }),
+  ]),
+});
+
 const matching = (catalog: Catalog, url: URL) => {
+  const filter = url.searchParams.get('filter');
+  const since = filter ? ChangedSince.parse(JSON.parse(filter)).rules[0].value : '';
+
   const search = url.searchParams.get('search')?.toLowerCase();
   const status = url.searchParams.get('status') ?? 'active';
   const categoryId = url.searchParams.get('categoryId');
@@ -119,6 +137,7 @@ const matching = (catalog: Catalog, url: URL) => {
     .filter(
       (one) =>
         one.status === status &&
+        one.updatedAt >= since &&
         (all || one.plugins.includes(PLUGIN)) &&
         (!inCategory || (one.categoryId !== null && inCategory.has(one.categoryId))) &&
         (!search ||
@@ -186,7 +205,12 @@ const use = async (catalog: Catalog, request: Request) => {
     if (!product) return [];
 
     const plugins = product.plugins.filter((one) => one !== PLUGIN);
-    const changed = { ...product, plugins: input.used ? [...plugins, PLUGIN] : plugins };
+
+    const changed = {
+      ...product,
+      plugins: input.used ? [...plugins, PLUGIN] : plugins,
+      updatedAt: nextMoment(),
+    };
 
     catalog.products.set(id, changed);
 

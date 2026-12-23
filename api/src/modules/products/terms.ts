@@ -1,10 +1,10 @@
 import { Product as CoreProductRow } from '@erxes/core-contract';
-import { inArray } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
+import { isAmong } from '#/db/ids.ts';
 import { productTerms } from '#/db/schema.ts';
-import { BOX, type CoreProduct, lookupProducts } from './core.ts';
+import { type CoreProduct, lookupProducts, packSizeOf } from './core.ts';
 
 /** What retail alone knows of a product. */
 export const Terms = createSelectSchema(productTerms).pick({
@@ -37,6 +37,8 @@ export const Product = CoreProductRow.pick({
   .extend({
     code: z.string(),
     barcode: z.string().nullable(),
+    /** Its other barcodes, after the main one: sold under each, edited in core. */
+    moreBarcodes: z.array(z.string()),
     categoryId: z.string().nullable(),
     weightGrams: z.number().nullable(),
     packSize: z.number().nullable(),
@@ -53,12 +55,13 @@ export const retailProduct = (product: CoreProduct, terms: Terms = NO_TERMS): Pr
   code: product.code ?? '',
   name: product.name,
   barcode: product.barcodes[0] ?? null,
+  moreBarcodes: product.barcodes.slice(1),
   categoryId: product.categoryId,
   unit: product.unit,
   price: product.price,
   currency: product.currency,
   weightGrams: product.weightGrams,
-  packSize: product.subUnits.find((one) => one.unit === BOX)?.ratio ?? null,
+  packSize: packSizeOf(product),
   stockTracking: product.stockTracking,
   status: product.status,
   description: product.description ?? '',
@@ -82,7 +85,7 @@ export const termsOf = async (tx: Tx, productIds: string[]) => {
           classificationCode: productTerms.classificationCode,
         })
         .from(productTerms)
-        .where(inArray(productTerms.productId, [...new Set(productIds)]))
+        .where(isAmong(productTerms.productId, new Set(productIds)))
     : [];
 
   return new Map(rows.map(({ productId, ...terms }) => [productId, terms]));

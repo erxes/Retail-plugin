@@ -10,6 +10,7 @@ import type { BillType as Bill } from '@/lib/types';
 import { PrintReceipt } from '@/modules/receipt/Receipt';
 import { buyerAtom, setInitialAtom } from '@/store/order.store';
 import { BillType } from './BillType';
+import { ChangeDue } from './ChangeDue';
 import { useCompanyCheck } from './CheckRegister';
 import { shortNumber } from '@/lib/utils';
 
@@ -121,6 +122,7 @@ export const Ebarimt = ({
           <Dialog.Title>Төлбөрийн баримт авах</Dialog.Title>
           <Dialog.Description>Баримтын төрлөө сонгоно уу</Dialog.Description>
         </Dialog.Header>
+        <ChangeDue orderId={order.id} />
         <BillType billType={billType} onBillType={setBillType} check={check} />
         <Dialog.Footer>
           <Button

@@ -7,7 +7,8 @@ import { core } from '#/core.ts';
 import { type Tx, withOrg } from '#/db/client.ts';
 import { pos, posPasswords, priceListItems, priceLists, productTerms } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
-import { type CoreProduct, lineProduct, listProducts } from '#/modules/products/core.ts';
+import { catalogCopy, type CatalogCopy } from '#/modules/products/catalogCopy.ts';
+import { lineProduct } from '#/modules/products/core.ts';
 import { termsOf } from '#/modules/products/terms.ts';
 import { configProblem, configsOf, pickConfig } from '#/modules/ebarimt/register.ts';
 import { notFound } from '../pos.ts';
@@ -26,29 +27,6 @@ export interface PosRef {
 
 type Settings = typeof pos.$inferSelect;
 
-/** What the till sells from core's catalog: retail's active products, and the categories. */
-interface TillCatalog {
-  products: CoreProduct[];
-  categories: { id: string; code: string | null; name: string; parentId: string | null }[];
-}
-
-const tillCatalog = async (orgId: string): Promise<TillCatalog> => {
-  const [products, categories] = await Promise.all([
-    listProducts(orgId, {}),
-    core.forOrg(orgId).productCategories.list().catch(passCoreError('product categories')),
-  ]);
-
-  return {
-    products: products.toSorted((one, other) => one.name.localeCompare(other.name)),
-    categories: categories.data.map(({ id, code, name, parentId }) => ({
-      id,
-      code,
-      name,
-      parentId,
-    })),
-  };
-};
-
 /**
  * A fingerprint of what the till pulls: the POS, the till passwords, price lists, retail's product
  * terms, and core's products and categories. The hub asks for it every 30 s and pulls the config
@@ -57,7 +35,7 @@ const tillCatalog = async (orgId: string): Promise<TillCatalog> => {
 const changes = (table: PgTable, updatedAt: Column) =>
   sql`(select concat(count(*), max(${updatedAt})) from ${table})`;
 
-const revisionOf = async (tx: Tx, posId: string, catalog: TillCatalog) => {
+const revisionOf = async (tx: Tx, posId: string, catalog: CatalogCopy) => {
   const [row] = await tx
     .select({
       local: sql<string>`concat_ws('|', ${pos.updatedAt},
@@ -70,17 +48,13 @@ const revisionOf = async (tx: Tx, posId: string, catalog: TillCatalog) => {
 
   if (!row) throw notFound();
 
-  const fingerprint = [
-    row.local,
-    ...catalog.products.map((product) => `${product.id}@${product.updatedAt}`),
-    JSON.stringify(catalog.categories),
-  ].join('|');
+  const fingerprint = `${row.local}|${catalog.stamp}`;
 
   return Number.parseInt(createHash('md5').update(fingerprint).digest('hex').slice(0, 7), 16);
 };
 
 export const configRevision = async ({ orgId, posId }: PosRef) => {
-  const catalog = await tillCatalog(orgId);
+  const catalog = await catalogCopy(orgId);
 
   return withOrg(orgId, async (tx) => ({ revision: await revisionOf(tx, posId, catalog) }));
 };
@@ -89,7 +63,7 @@ export const configRevision = async ({ orgId, posId }: PosRef) => {
 const productsOf = async (
   tx: Tx,
   branchId: string,
-  catalog: TillCatalog,
+  catalog: CatalogCopy,
 ): Promise<z.input<typeof TillProduct>[]> => {
   const now = new Date();
 
@@ -99,13 +73,14 @@ const productsOf = async (
   );
 
   const sold = catalog.products.map((product) => {
-    const { name, code, barcode, unit } = lineProduct(product);
+    const { name, code, unit, packSize } = lineProduct(product);
 
     return {
       id: product.id,
       code: code ?? '',
       name,
-      barcode,
+      barcodes: product.barcodes,
+      packSize,
       categoryId: product.categoryId,
       unit,
       price: product.price,
@@ -247,7 +222,7 @@ export const clientConfig = async ({
   orgId,
   posId,
 }: PosRef): Promise<z.input<typeof ClientConfig>> => {
-  const catalog = await tillCatalog(orgId);
+  const catalog = await catalogCopy(orgId);
 
   const read = await withOrg(orgId, async (tx) => {
     const revision = await revisionOf(tx, posId, catalog);

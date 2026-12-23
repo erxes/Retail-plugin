@@ -2,6 +2,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import { z } from 'zod';
 import { insightDismissals } from '#/db/schema.ts';
 import { TimeZone } from '#/days.ts';
+import { scopeOf } from '#/modules/places/scope.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { analyticsProcedures } from './analytics.ts';
@@ -21,10 +22,14 @@ const list = reads(PERMISSIONS.stockView)
   .input(z.object({ branchId: z.string().optional(), timeZone: TimeZone.default('UTC') }))
   .output(z.array(Insight))
   .handler(async ({ input: { branchId, timeZone }, context: { tx, member } }) => {
+    const scope = await scopeOf(member, branchId);
+
     const found = [
-      ...(await stockInsights(tx, member.orgId, timeZone, branchId)),
-      ...(member.can(PERMISSIONS.orderView) ? await sellingInsights(tx, branchId) : []),
-      ...(member.can(PERMISSIONS.creditView) && !branchId ? await creditInsights(tx) : []),
+      ...(await stockInsights(tx, member.orgId, timeZone, scope)),
+      ...(member.can(PERMISSIONS.orderView) ? await sellingInsights(tx, scope) : []),
+      ...(member.can(PERMISSIONS.creditView) && !branchId && scope.branchIds === null
+        ? await creditInsights(tx)
+        : []),
     ];
 
     const hidden = await tx

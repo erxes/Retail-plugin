@@ -45,6 +45,7 @@ const SettingsForm = ({ saved }: { saved: SettingsValues }) => {
 
   return (
     <form
+      noValidate
       className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6"
       onSubmit={(event) => void save(event)}
     >

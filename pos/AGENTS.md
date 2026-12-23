@@ -9,8 +9,9 @@ plans and its loyalty left out.
   come from `server/src/config.ts` only; `RETAIL_URL` is the retail API it syncs with.
 - The hub talks to retail only over `/pos-client`, signed with the POS token, and parses every
   answer with the schemas in `api/src/modules/pos/client/contract.ts` (`@retail/api/pos-client`).
-- The config carries the store's products with their shelf price and price list tiers, so the hub
-  prices a sale as retail does, offline too: the lowest of the shelf price and each tier the
+- The config carries every product on sale (thirteen thousand and more) with its box, all its
+  barcodes, shelf price and price list tiers; the hub parses it once a pull (`configs/stored.ts`).
+  The hub prices a sale as retail does, offline too: the lowest of the shelf price and each tier the
   product's quantity reaches (`server/src/orders/lines.ts`). The cashier's direct discount comes
   off that, within their role's limit.
 - What erxes saves reaches the till with no one pressing Sync: the hub asks for the POS's
@@ -21,9 +22,13 @@ plans and its loyalty left out.
   and `return` once given back. Paid orders go to retail through an outbox, with their receipts.
 - A cash-up (cover) is the control that catches missing money, so the hub owns its facts: its
   dates and what its cashier's paid orders took come from `covers.fetchAmounts`, never from the
-  till, which sends only what was counted.
-- Stock: the hub fetches each product's free stock at the store from `/pos-client/remainders`,
-  takes paid orders off it, and with `checkRemainder` sells no more than it, offline too.
+  till, which sends only what was counted. The cashier ends it from the form («Хаалт дуусгах»):
+  saved, confirmed and sent to the office in one press.
+- Stock: the hub fetches the free stock of the goods the store has from `/pos-client/remainders`,
+  a product left out having none, takes paid orders off it, and with `checkRemainder` sells no
+  more than it, offline too. The till shows what there is first and draws cards as they are
+  scrolled to; a scan or a typed barcode adds the product, and a cart line counts pieces and adds
+  a whole box at once.
 - eBarimt: the hub issues receipts at the shop's PosAPI with retail's own builder
   (`@retail/api/ebarimt`) and pushes them with their order (`server/src/ebarimt`).
 - `ui/` is the till, a single-page app the hub serves (`UI_DIR`), on erxes-ui: its components,

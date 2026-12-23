@@ -1,15 +1,16 @@
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { ORPCError } from '@orpc/server';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { orders, pickLists, returns } from '#/db/schema.ts';
+import { orders, pickLists, returns, tripStops } from '#/db/schema.ts';
 import { type AfterCommit, receiptForPaid, receiptsBack } from '#/modules/ebarimt/orders.ts';
 import { voucherPayment } from '#/modules/loyalty/vouchers.ts';
+import { checkReach } from '#/modules/places/access.ts';
 import { leavePlannedTrip } from '#/modules/trips/stops.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { createDraft, orderErrors } from './orders.ts';
+import { checkReachOf, createDraft, orderErrors } from './orders.ts';
 import { lockedOrder, orderWithLines } from './rows.ts';
 import { OrderFields, OrderWithLines, PaymentInput } from './schemas.ts';
 import { syncOrder } from './sync.ts';
@@ -110,7 +111,27 @@ const returnErrors = {
     status: 409,
     message: 'Goods of this order are on a return; take the rest back with a return too',
   },
+  NOT_BACK: {
+    status: 409,
+    message: 'The order’s goods are still with a driver: a keeper takes them back first',
+  },
 };
+
+/** A stop that could not deliver whose goods no keeper has taken back yet. */
+const stillOut = async (tx: Tx, orderId: string) =>
+  (
+    await tx
+      .select({ id: tripStops.id })
+      .from(tripStops)
+      .where(
+        and(
+          eq(tripStops.orderId, orderId),
+          isNotNull(tripStops.failedAt),
+          isNull(tripStops.backAt),
+        ),
+      )
+      .limit(1)
+  ).length > 0;
 
 const hasReturns = async (tx: Tx, orderId: string) =>
   (
@@ -130,12 +151,16 @@ const returnOrder = writes(PERMISSIONS.orderReturn)
   .input(z.object({ id: z.string() }))
   .output(OrderWithLines)
   .handler(async ({ input, context: { tx, member, afterCommit }, errors }) => {
-    const { status, kind } = await lockedOrder(tx, input.id);
+    const { status, kind, branchId } = await lockedOrder(tx, input.id);
+
+    await checkReach(member, branchId);
 
     if ((status !== 'shipped' && status !== 'delivered') || kind === 'transfer')
       throw errors.WRONG_STATUS();
 
     if (await hasReturns(tx, input.id)) throw errors.HAS_RETURNS();
+
+    if (status === 'shipped' && (await stillOut(tx, input.id))) throw errors.NOT_BACK();
 
     const order = await moveTo(tx, member.orgId, { id: input.id, from: status }, 'returned', {
       closedAt: new Date(),
@@ -160,7 +185,9 @@ const cancel = writes(PERMISSIONS.orderSell, PERMISSIONS.orderAccept, PERMISSION
   .input(z.object({ id: z.string() }))
   .output(OrderWithLines)
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    const { status, createdBy } = await lockedOrder(tx, input.id);
+    const { status, createdBy, branchId, toBranchId } = await lockedOrder(tx, input.id);
+
+    await checkReachOf(member, { branchId, toBranchId });
 
     if (status !== 'draft' && status !== 'accepted') throw errors.WRONG_STATUS();
 

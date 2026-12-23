@@ -2,6 +2,7 @@ import type { PluginMember } from '@erxes/plugin-sdk';
 import { createRouterClient } from '@orpc/server';
 import { PERMISSIONS } from '#/permissions.ts';
 import { webRouter } from '#/router.ts';
+import { fakeCore } from './core.ts';
 
 export const clientAs = (
   orgId: string,
@@ -29,7 +30,7 @@ export type Client = ReturnType<typeof clientAs>;
 export const balanceOf = async (client: Client, productId: string, branchId: string) => {
   const { items } = await client.stock.balances({ branchId, productIds: productId });
 
-  return items[0] ?? { quantity: 0, reserved: 0, free: 0 };
+  return items[0] ?? { quantity: 0, reserved: 0, free: 0, coming: 0 };
 };
 
 export const productIn = async (client: Client, code: string, price = 0) =>
@@ -72,3 +73,26 @@ interface StoreTerms {
 /** Rows in one order, to compare lists whose order the query leaves open. */
 export const sorted = <T>(rows: T[]) =>
   rows.toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+/**
+ * A store or warehouse at a branch core has under the id a test names it by, with a department
+ * of its own: what orders and stock documents need. Opening it again keeps the one there.
+ */
+export const placeAt = async (
+  client: Client,
+  branchId: string,
+  kind: 'store' | 'warehouse' = 'store',
+) => {
+  fakeCore().branch(branchId, branchId);
+
+  const [open] = (await client.places.list({})).items.filter((one) => one.branchId === branchId);
+
+  if (open) return open;
+
+  return client.places.open({
+    kind,
+    branchId,
+    departmentName: `${branchId} alba`,
+    aimag: 'khovsgol',
+  });
+};

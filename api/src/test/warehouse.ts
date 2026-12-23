@@ -9,10 +9,11 @@ export const stockedWarehouse = async (client: Client, keeperId = 'keeper') => {
     kind: 'warehouse',
     aimag: 'khovsgol',
     name: 'Агуулах',
+    departmentName: 'Бөөний',
     gates: [{ name: 'Ундаа', keeperId }, { name: 'Хөргүүр' }],
   });
 
-  const [drinks = '', cold = ''] = warehouse.gates.map((gate) => gate.branchId);
+  const [drinks = '', cold = ''] = warehouse.gates.map((gate) => gate.id);
   const water = await productIn(client, 'water', 780_000);
   const milk = await productIn(client, 'milk', 450_000);
   const juice = await productIn(client, 'juice', 1_380_000);
@@ -20,14 +21,10 @@ export const stockedWarehouse = async (client: Client, keeperId = 'keeper') => {
 
   await client.productPlaces.set({
     warehouseBranchId: branchId,
-    gateBranchId: drinks,
+    gateId: drinks,
     productIds: [water, juice],
   });
-  await client.productPlaces.set({
-    warehouseBranchId: branchId,
-    gateBranchId: cold,
-    productIds: [milk],
-  });
+  await client.productPlaces.set({ warehouseBranchId: branchId, gateId: cold, productIds: [milk] });
   await stockIn(client, branchId, [
     { productId: water, quantity: 6, unitCost: 500_000 },
     { productId: milk, quantity: 20, unitCost: 300_000 },
@@ -74,10 +71,11 @@ export const depot = async (client: Client) => {
     kind: 'warehouse',
     aimag: 'khovsgol',
     name: 'Мөрөн агуулах',
+    departmentName: 'Бөөний',
     gates: [{ name: 'Хүнс' }],
   });
 
-  const [gate = ''] = warehouse.gates.map((one) => one.branchId);
+  const [gate = ''] = warehouse.gates.map((one) => one.id);
 
   const water = await client.products.create({
     code: 'water',
@@ -96,7 +94,7 @@ export const depot = async (client: Client) => {
 
   await client.productPlaces.set({
     warehouseBranchId: warehouse.branchId,
-    gateBranchId: gate,
+    gateId: gate,
     productIds: [water.id, flour.id],
   });
   await stockIn(client, warehouse.branchId, [

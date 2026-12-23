@@ -12,6 +12,7 @@ import {
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { downloadCsv } from '~/components/csv.ts';
+import { useGoneProduct } from '~/components/products.tsx';
 import { ReportPeriodPickers, useReportPeriod } from './ReportPeriod.tsx';
 import { orpc } from '~/orpc.ts';
 import {
@@ -22,6 +23,7 @@ import {
   totalOf,
   useAmountLabels,
 } from './MovementTable.tsx';
+import { LoadError } from '~/components/LoadError.tsx';
 
 const useMovement = (from: string, to: string, branchId: string | undefined) => {
   const report = useQuery(
@@ -30,7 +32,11 @@ const useMovement = (from: string, to: string, branchId: string | undefined) => 
     }),
   );
 
-  const rows: MovementRow[] = (report.data ?? []).toSorted((a, b) => a.name.localeCompare(b.name));
+  const gone = useGoneProduct();
+
+  const rows: MovementRow[] = (report.data ?? [])
+    .map((row) => ({ ...row, name: row.name || gone }))
+    .toSorted((a, b) => a.name.localeCompare(b.name));
 
   return { report, rows };
 };
@@ -75,7 +81,7 @@ export const MovementReportPage = () => {
             <div>
               <h2 className="text-lg font-bold">{t('movement-report', 'Stock movement')}</h2>
               <p className="text-xs text-muted-foreground">
-                {branchName} · {t('amounts-in-mnt', 'Amounts in MNT')}
+                {branchName} · {t('amounts-in-units', 'In units')}
               </p>
             </div>
             <p className="text-sm font-medium tabular-nums">
@@ -83,11 +89,7 @@ export const MovementReportPage = () => {
             </p>
           </header>
           {report.isPending && <Spinner area="lg" />}
-          {report.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {report.error.message}
-            </p>
-          )}
+          {report.isError && <LoadError error={report.error} />}
           {report.isSuccess && rows.length === 0 && (
             <p className="text-sm text-muted-foreground">
               {t('movement-empty', 'No stock moved in this period.')}

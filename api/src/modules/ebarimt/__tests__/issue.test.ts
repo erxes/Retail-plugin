@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { clientAs, companyIn } from '#/test/member.ts';
+import { clientAs, companyIn, placeAt } from '#/test/member.ts';
 import { fakeNetwork, productsIn, puts, receiptsOf, soldOnce } from './posapi.ts';
 
 describe('eBarimt receipts for paid orders', () => {
@@ -9,6 +9,7 @@ describe('eBarimt receipts for paid orders', () => {
 
   it('issues a receipt with VAT and city tax, card and cash', async () => {
     const client = clientAs('org-ebarimt-issue');
+    await placeAt(client, 'store');
     const { beer, water } = await productsIn(client);
     const { sent } = fakeNetwork();
 
@@ -65,6 +66,7 @@ describe('eBarimt receipts for paid orders', () => {
 
   it('issues nothing while eBarimt is off', async () => {
     const client = clientAs('org-ebarimt-off');
+    await placeAt(client, 'store');
     const { water } = await productsIn(client);
     const { sent } = fakeNetwork();
     const sale = await soldOnce(client, water, 1100);
@@ -75,6 +77,7 @@ describe('eBarimt receipts for paid orders', () => {
 
   it('issues a company bill to the company’s TIN', async () => {
     const client = clientAs('org-ebarimt-b2b');
+    await placeAt(client, 'store');
     const { water } = await productsIn(client);
     const companyId = await companyIn(client, 'Номин', '5317878');
     const { sent } = fakeNetwork();
@@ -103,6 +106,7 @@ describe('eBarimt receipts for paid orders', () => {
 
   it('keeps a refused receipt as failed and sends it again on resend', async () => {
     const client = clientAs('org-ebarimt-resend');
+    await placeAt(client, 'store');
     const { water } = await productsIn(client);
     const { state } = fakeNetwork({ posApi: 'refuses' });
 
@@ -127,6 +131,7 @@ describe('eBarimt receipts for paid orders', () => {
 
   it('fails a receipt when the organisation has no eBarimt config', async () => {
     const client = clientAs('org-ebarimt-noconfig');
+    await placeAt(client, 'store');
     const { water } = await productsIn(client);
     const { state } = fakeNetwork();
 
@@ -142,6 +147,7 @@ describe('eBarimt receipts for paid orders', () => {
 
   it('searches receipts by number, matching % and _ as themselves', async () => {
     const client = clientAs('org-ebarimt-search');
+    await placeAt(client, 'store');
     const { water } = await productsIn(client);
 
     fakeNetwork();

@@ -13,7 +13,7 @@ import {
 } from 'erxes-ui';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useTranslation } from 'react-i18next';
-import { ALL, BranchPicker } from '~/components/BranchPicker.tsx';
+import { BranchPicker, usePagePlace } from '~/components/BranchPicker.tsx';
 import { orpc } from '~/orpc.ts';
 import {
   Kpis,
@@ -25,6 +25,7 @@ import {
   WeeksChart,
   ZonesTable,
 } from './ReportSections.tsx';
+import { LoadError } from '~/components/LoadError.tsx';
 
 const MONTHS = 12;
 
@@ -82,7 +83,7 @@ const ReportSheet = ({ report, branchName }: { report: MonthlyReport; branchName
         <p className="text-sm font-medium">{monthText(report.month)}</p>
       </header>
       <Kpis report={report} />
-      <Section title={t('report-weeks', 'Goods out by week, last 12 weeks (at cost)')}>
+      <Section title={t('report-weeks', 'Goods out by week, last 12 weeks (units)')}>
         <WeeksChart weeks={report.weeks} />
       </Section>
       <div className="grid grid-cols-1 gap-5">
@@ -129,8 +130,7 @@ export const MonthlyReportPage = () => {
     parseAsString.withDefault(recentMonths()[0] ?? ''),
   );
 
-  const [branch, setBranch] = useQueryState('branch', parseAsString.withDefault(ALL));
-  const branchId = branch === ALL ? undefined : branch;
+  const [branchId, setBranchId] = usePagePlace();
   const { units } = useUnits(unitQueries, 'branch');
 
   const report = useQuery(
@@ -152,20 +152,13 @@ export const MonthlyReportPage = () => {
         </PageHeader.Start>
         <PageHeader.End>
           <MonthPicker value={month} onChange={(next) => void setMonth(next)} />
-          <BranchPicker
-            value={branch}
-            onChange={(next) => void setBranch(next === ALL ? null : next)}
-          />
+          <BranchPicker value={branchId} onChange={setBranchId} />
         </PageHeader.End>
       </PageHeader>
       <ReportPageContainer>
         <div data-retail-monthly-report>
           {report.isPending && <Spinner area="lg" />}
-          {report.isError && (
-            <p role="alert" className="p-6 text-sm text-destructive">
-              {report.error.message}
-            </p>
-          )}
+          {report.isError && <LoadError error={report.error} className="p-6" />}
           {report.data && <ReportSheet report={report.data} branchName={branchName} />}
         </div>
       </ReportPageContainer>

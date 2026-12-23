@@ -1,8 +1,7 @@
 import { memberQueries } from '@erxes/core-contract/client';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
-import { IconCash, IconCircleDot, IconGavel, IconTrash, IconUserCheck } from '@tabler/icons-react';
+import { IconCash, IconCircleDot, IconGavel, IconUserCheck } from '@tabler/icons-react';
 import {
-  Button,
   CompaniesInline,
   MemberInline,
   PanelField,
@@ -17,6 +16,7 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
+import { PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { CURRENCY } from '~/components/currency.ts';
 import { useCan } from '~/components/useCan.ts';
 import { DecisionForm } from './DecisionForm.tsx';
@@ -114,31 +114,25 @@ export const StoreDecision = ({ contentId }: TRecordSlotProps) => {
 export const StoreActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const can = useCan();
-  const store = useStore(contentId);
   const steps = useB2bSteps();
-  const status = store.data?.status;
-
-  if (!status) return null;
+  const { remove } = useRecordActions();
+  const status = useStore(contentId).data?.status;
 
   return (
-    <>
-      {status === 'pending' && can(PERMISSIONS.b2bApprove) && (
-        <Button size="sm" onClick={() => steps.decide(contentId)}>
-          <IconGavel />
-          {t('decide', 'Decide')}
-        </Button>
-      )}
-      {(status === 'pending' || status === 'rejected') && can(PERMISSIONS.b2bManage) && (
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={t('delete', 'Delete')}
-          disabled={steps.pending}
-          onClick={() => steps.removeStore(contentId)}
-        >
-          <IconTrash />
-        </Button>
-      )}
-    </>
+    <PanelActions
+      actions={[
+        status === 'pending' &&
+          can(PERMISSIONS.b2bApprove) && {
+            value: 'decide',
+            label: t('decide', 'Decide'),
+            icon: IconGavel,
+            tone: 'next',
+            onSelect: () => steps.decide(contentId),
+          },
+        (status === 'pending' || status === 'rejected') &&
+          can(PERMISSIONS.b2bManage) &&
+          remove(() => steps.removeStore(contentId), steps.pending),
+      ]}
+    />
   );
 };

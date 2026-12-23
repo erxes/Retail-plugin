@@ -4,6 +4,7 @@ import { PERMISSIONS } from '#/permissions.ts';
 import { inTurn } from '#/db/client.ts';
 import { stockDocuments, stockLines } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
+import { checkReach } from '#/modules/places/access.ts';
 import { callsCore } from '#/orpc.ts';
 import { lotsAt } from './core.ts';
 import { documentErrors, documentWithLines, lockedDraft } from './documents.ts';
@@ -30,7 +31,7 @@ const postErrors = {
 const systemQuantities = async (orgId: string, document: Document) => {
   const lots = await lotsAt(
     orgId,
-    document.branchId,
+    { branchId: document.branchId, departmentId: document.departmentId },
     document.lines.map((line) => line.productId),
   );
 
@@ -78,7 +79,9 @@ const post = callsCore(PERMISSIONS.stockPost)
   .output(StockDocumentWithLines)
   .handler(async ({ input, context: { member, inOrg }, errors }) => {
     const draft = await inOrg(async (tx) => {
-      await lockedDraft(tx, input.id, () => errors.DOCUMENT_POSTED());
+      const locked = await lockedDraft(tx, input.id, () => errors.DOCUMENT_POSTED());
+
+      await checkReach(member, locked.branchId, locked.toBranchId);
 
       const found = await documentWithLines(tx, input.id);
 

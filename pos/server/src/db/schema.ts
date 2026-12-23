@@ -29,11 +29,14 @@ export const poses = sqliteTable('poses', {
   /** The config's `pos.configRevision`: erxes' revision moving past it pulls the config again. */
   revision: integer(),
   pulledAt: integer({ mode: 'timestamp_ms' }).notNull(),
+  /** When the hub last fetched the store's stock; none yet, no product's stock is known. */
+  stockAt: integer({ mode: 'timestamp_ms' }),
 });
 
 /**
  * A product's free stock at the store, as the hub last fetched it from retail, less what it sold since:
- * the till shows it and, with `checkRemainder`, sells no more than it, offline too.
+ * the till shows it and, with `checkRemainder`, sells no more than it, offline too. A product with no
+ * row has none.
  */
 export const remainders = sqliteTable(
   'remainders',
@@ -43,7 +46,6 @@ export const remainders = sqliteTable(
       .references(() => poses.id, { onDelete: 'cascade' }),
     productId: text().notNull(),
     remainder: real().notNull(),
-    fetchedAt: integer({ mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.posId, t.productId] })],
 );

@@ -12,6 +12,7 @@ const PREFIX: Record<Series, string> = {
   transfer: 'ШИ',
   adjustment: 'АК',
   count: 'ТО',
+  correction: 'ЗЛ',
   pos_order: 'ПО',
   rep_order: 'БЗ',
   portal_order: 'ДЗ',

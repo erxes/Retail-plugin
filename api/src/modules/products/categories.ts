@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { core } from '#/core.ts';
 import { callsCore, reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
+import { catalogChanged } from './catalogCopy.ts';
 
 const Id = z.string().trim().min(1).max(100);
 
@@ -47,6 +48,15 @@ const underItself = (
   return false;
 };
 
+/** What core answers to a change, once the catalog's copy knows it moved. */
+const changing = async <T>(orgId: string, change: Promise<T>) => {
+  const done = await change.catch(passCoreError('product categories'));
+
+  catalogChanged(orgId);
+
+  return done;
+};
+
 /** Checks a category's parent and code against the others before core saves it. */
 const checked = async (orgId: string, fields: z.infer<typeof CategoryFields>, id = '') => {
   const all = await allOf(orgId);
@@ -74,7 +84,7 @@ const create = callsCore(PERMISSIONS.productManage)
   .handler(async ({ input, context: { member }, errors }) => {
     if ((await checked(member.orgId, input)).codeTaken) throw errors.CODE_TAKEN();
 
-    return categoriesOf(member.orgId).create(input).catch(passCoreError('product categories'));
+    return changing(member.orgId, categoriesOf(member.orgId).create(input));
   });
 
 const update = callsCore(PERMISSIONS.productManage)
@@ -89,9 +99,7 @@ const update = callsCore(PERMISSIONS.productManage)
 
     if (found.cycle) throw errors.CYCLE();
 
-    return categoriesOf(member.orgId)
-      .update({ id, ...fields })
-      .catch(passCoreError('product categories'));
+    return changing(member.orgId, categoriesOf(member.orgId).update({ id, ...fields }));
   });
 
 const remove = callsCore(PERMISSIONS.productManage)
@@ -99,9 +107,7 @@ const remove = callsCore(PERMISSIONS.productManage)
   .input(z.object({ id: Id }))
   .output(z.object({ id: z.string() }))
   .handler(async ({ input, context: { member } }) => {
-    await categoriesOf(member.orgId)
-      .remove({ id: input.id })
-      .catch(passCoreError('product categories'));
+    await changing(member.orgId, categoriesOf(member.orgId).remove({ id: input.id }));
 
     return { id: input.id };
   });

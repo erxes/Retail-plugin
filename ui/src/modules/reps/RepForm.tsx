@@ -1,4 +1,4 @@
-import { memberQueries, unitQueries } from '@erxes/core-contract/client';
+import { memberQueries } from '@erxes/core-contract/client';
 import {
   IconBuildingWarehouse,
   IconMap2,
@@ -14,7 +14,6 @@ import {
   MultipleSelector,
   PanelFormLayout,
   PanelFormRow,
-  SelectBranches,
   SelectCompany,
   SelectMember,
   toAmountInput,
@@ -24,8 +23,10 @@ import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { useZones } from '@/b2b/useB2b.tsx';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { type Rep, useRepsRefresh } from './useReps.ts';
+import { PlaceSelect } from '~/components/places.tsx';
 
 const CURRENCY = 'MNT';
 
@@ -84,11 +85,10 @@ const ScopeRows = ({ control }: { control: Control<RepValues> }) => {
             hint={t('sells-from-hint', 'The warehouse or store their orders leave from')}
             error={fieldState.error ? t('required', 'Required') : undefined}
           >
-            <SelectBranches.Field
-              units={unitQueries}
+            <PlaceSelect
               value={field.value}
-              onValueChange={(value) => field.onChange(pickedId(value))}
-              placeholder={t('pick-branch', 'Pick a branch')}
+              onValueChange={field.onChange}
+              kinds={['warehouse', 'store']}
             />
           </PanelFormRow>
         )}
@@ -216,7 +216,11 @@ export const RepForm = ({
   );
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void submit(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void submit(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={save.isPending}
@@ -226,11 +230,7 @@ export const RepForm = ({
         {!rep && <MemberRow control={form.control} />}
         <ScopeRows control={form.control} />
         <TargetRow control={form.control} />
-        {save.error && (
-          <p role="alert" className="text-xs text-destructive">
-            {save.error.message}
-          </p>
-        )}
+        <FormError error={save.error} />
       </PanelFormLayout>
     </form>
   );

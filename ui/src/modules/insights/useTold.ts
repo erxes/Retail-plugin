@@ -43,10 +43,12 @@ const stockTold = (insight: Insight, { t, number, amount, days }: Words): Told |
                 left: number(insight.count),
                 defaultValue: '{{left}} left, at the last two weeks’ rate',
               })
-            : t('insight-out-note', {
-                short: number(-insight.count),
-                defaultValue: 'None left, {{short}} sold beyond the stock',
-              }),
+            : insight.count < 0
+              ? t('insight-out-note', {
+                  short: number(-insight.count),
+                  defaultValue: 'None left, {{short}} sold beyond the stock',
+                })
+              : t('insight-none-left', 'None left, and it sold in the last two weeks'),
         action: t('stock-balances', 'Stock balances'),
         to: paths.balances,
       };

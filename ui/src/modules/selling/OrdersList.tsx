@@ -1,13 +1,13 @@
 import { memberQueries, unitQueries } from '@erxes/core-contract/client';
 import {
-  type Icon,
-  IconBuilding,
   IconBuildingStore,
   IconCalendar,
   IconCircleDot,
   IconHash,
+  IconInbox,
   IconPlus,
   IconReceipt2,
+  IconShoppingCart,
   IconTruckDelivery,
   IconUser,
   IconUserCircle,
@@ -17,6 +17,7 @@ import {
   Button,
   CompaniesInline,
   CustomersInline,
+  DropdownMenu,
   Empty,
   ListFilter,
   PageContainer,
@@ -39,80 +40,103 @@ import {
   head,
   MinorMoneyCell,
   sticky,
+  TextCell,
 } from '~/components/columns.tsx';
 import { useCan } from '~/components/useCan.ts';
-import { OrderStatusCell, PAYMENT_INFO, PAYMENTS, STATUS_INFO } from './status.tsx';
-import { TakenBy } from './TakenBy.tsx';
 import {
-  ORDER_STATUSES,
-  ORDER_TYPE,
-  type OrderKind,
-  type OrderRow,
-  useOrders,
-} from './useOrders.ts';
+  KIND_INFO,
+  ORDER_KINDS,
+  OrderStatusCell,
+  PAYMENT_INFO,
+  PAYMENTS,
+  STEP_INFO,
+  STEPS,
+} from './status.tsx';
+import { TakenBy } from './TakenBy.tsx';
+import { ORDER_TYPE, type OrderKind, type OrderRow, useOrders } from './useOrders.ts';
 import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
-const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnDef<OrderRow>[] => [
+/** Who an order is for: the shop, the customer, or the place a transfer goes to. */
+const BuyerCell = ({ order }: { order: OrderRow }) => {
+  if (order.kind === 'transfer') return <BranchCell id={order.toBranchId} />;
+
+  return (
+    <RecordTableInlineCell>
+      {order.companyId ? (
+        <CompaniesInline companyIds={[order.companyId]} contacts={contactSearchQueries} />
+      ) : (
+        order.customerId && (
+          <CustomersInline customerIds={[order.customerId]} contacts={contactSearchQueries} />
+        )
+      )}
+    </RecordTableInlineCell>
+  );
+};
+
+/** What is read first: which order, whose, how far it is and what it comes to. */
+const mainColumns = (
+  t: Translate,
+  open: (id: string) => void,
+): RecordTableColumnDef<OrderRow>[] => [
   {
     id: 'number',
     header: head(IconHash, t('number', 'Number')),
-    size: 160,
+    size: 130,
     cell: ({ row }) => (
       <AnchorCell onOpen={() => open(row.original.id)}>{row.original.number}</AnchorCell>
     ),
   },
   {
-    id: 'createdAt',
-    header: head(IconCalendar, t('taken', 'Taken')),
-    size: 130,
-    cell: ({ row }) => <DateCell value={row.original.createdAt} />,
+    id: 'buyer',
+    header: head(IconUserCircle, t('buyer', 'Buyer')),
+    size: 220,
+    cell: ({ row }) => <BuyerCell order={row.original} />,
   },
   {
     id: 'status',
     header: head(IconCircleDot, t('status', 'Status')),
-    size: 120,
+    size: 110,
     cell: ({ row }) => <OrderStatusCell order={row.original} />,
+  },
+  {
+    id: 'total',
+    header: head(IconReceipt2, t('total', 'Total')),
+    size: 130,
+    cell: ({ row }) => (
+      <MinorMoneyCell value={row.original.total} currency={row.original.currency} />
+    ),
   },
   {
     id: 'deliveryDate',
     header: head(IconTruckDelivery, t('delivery-date', 'Delivery day')),
-    size: 130,
+    size: 120,
     cell: ({ row }) => <DateCell value={row.original.deliveryDate} />,
+  },
+];
+
+const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnDef<OrderRow>[] => [
+  ...mainColumns(t, open),
+  {
+    id: 'createdAt',
+    header: head(IconCalendar, t('taken', 'Taken')),
+    size: 120,
+    cell: ({ row }) => <DateCell value={row.original.createdAt} />,
+  },
+  {
+    id: 'kind',
+    header: head(IconInbox, t('order-from', 'From')),
+    size: 150,
+    cell: ({ row }) => (
+      <TextCell>{t(KIND_INFO[row.original.kind].key, KIND_INFO[row.original.kind].label)}</TextCell>
+    ),
   },
   {
     id: 'branch',
     header: head(IconBuildingStore, t('branch', 'Branch')),
     size: 180,
     cell: ({ row }) => <BranchCell id={row.original.branchId} />,
-  },
-  {
-    id: 'customer',
-    header: head(IconUserCircle, t('customer', 'Customer')),
-    size: 180,
-    cell: ({ row }) => (
-      <RecordTableInlineCell>
-        {row.original.customerId && (
-          <CustomersInline
-            customerIds={[row.original.customerId]}
-            contacts={contactSearchQueries}
-          />
-        )}
-      </RecordTableInlineCell>
-    ),
-  },
-  {
-    id: 'company',
-    header: head(IconBuilding, t('company', 'Company')),
-    size: 180,
-    cell: ({ row }) => (
-      <RecordTableInlineCell>
-        {row.original.companyId && (
-          <CompaniesInline companyIds={[row.original.companyId]} contacts={contactSearchQueries} />
-        )}
-      </RecordTableInlineCell>
-    ),
   },
   {
     id: 'seller',
@@ -124,14 +148,6 @@ const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnD
       </RecordTableInlineCell>
     ),
   },
-  {
-    id: 'total',
-    header: head(IconReceipt2, t('total', 'Total')),
-    size: 140,
-    cell: ({ row }) => (
-      <MinorMoneyCell value={row.original.total} currency={row.original.currency} />
-    ),
-  },
 ];
 
 const useFields = (): TListFilterField[] => {
@@ -140,12 +156,21 @@ const useFields = (): TListFilterField[] => {
 
   return [
     {
-      path: 'subject.status',
-      label: t('status', 'Status'),
+      path: 'subject.kind',
+      label: t('order-from', 'From'),
       type: 'select',
-      options: ORDER_STATUSES.map((status) => ({
-        value: status,
-        label: t(STATUS_INFO[status].key, STATUS_INFO[status].label),
+      options: ORDER_KINDS.map((kind) => ({
+        value: kind,
+        label: t(KIND_INFO[kind].key, KIND_INFO[kind].label),
+      })),
+    },
+    {
+      path: 'subject.step',
+      label: t('order-step', 'Step'),
+      type: 'select',
+      options: STEPS.map((step) => ({
+        value: step,
+        label: t(STEP_INFO[step].key, STEP_INFO[step].label),
       })),
     },
     {
@@ -174,54 +199,74 @@ const useFields = (): TListFilterField[] => {
   ];
 };
 
-export const OrdersList = ({
-  kind,
-  title,
-  icon,
-  empty,
-}: {
-  kind: OrderKind;
-  title: string;
-  icon: Icon;
-  empty: { title: string; hint: string };
-}) => {
+/** The kinds a member starts here, and what lets them: a shop places its own in the portal. */
+const NEW_KINDS: { kind: Exclude<OrderKind, 'portal'>; key: string; label: string }[] = [
+  { kind: 'rep', key: 'new-shop-order', label: 'A shop’s order, by phone or in the office' },
+  { kind: 'pos', key: 'new-pos-order', label: 'Till sale' },
+  { kind: 'transfer', key: 'new-transfer', label: 'Ask a warehouse for goods' },
+];
+
+const NewOrder = () => {
   const { t } = useTranslation('retail');
-  const { open, openNew } = useOpenRecord();
+  const { openNew } = useOpenRecord();
   const can = useCan();
 
-  // A shop places its own orders in the portal; members add every other kind here.
-  const canAdd =
-    kind !== 'portal' && can(kind === 'transfer' ? PERMISSIONS.stockManage : PERMISSIONS.orderSell);
-
-  const { data, isPending, error, hasNextPage, fetchNextPage } = useOrders(kind);
-  const rows = data?.pages.flatMap((page) => page.items) ?? [];
-
-  const addButton = canAdd && (
-    <Button onClick={() => openNew(ORDER_TYPE, { kind })}>
-      <IconPlus />
-      {t('add-order', 'New order')}
-    </Button>
+  const kinds = NEW_KINDS.filter(({ kind }) =>
+    can(kind === 'transfer' ? PERMISSIONS.stockManage : PERMISSIONS.orderSell),
   );
+
+  if (!kinds.length) return null;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenu.Trigger render={<Button />}>
+        <IconPlus />
+        {t('add-order', 'New order')}
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content align="end" className="min-w-56">
+        {kinds.map(({ kind, key, label }) => (
+          <DropdownMenu.Item key={kind} onClick={() => openNew(ORDER_TYPE, { kind })}>
+            {t(key, label)}
+          </DropdownMenu.Item>
+        ))}
+      </DropdownMenu.Content>
+    </DropdownMenu>
+  );
+};
+
+/**
+ * Every order in one list, whoever took it: a till's, a rep's, a shop's own and transfers, each
+ * filtered by where it came from and its step, the steps Today counts.
+ */
+export const OrdersPage = () => {
+  const { t } = useTranslation('retail');
+  const { open } = useOpenRecord();
+  const { data, isPending, error, hasNextPage, fetchNextPage } = useOrders();
+  const rows = data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <PageContainer>
       <PageHeader>
         <PageHeader.Start>
-          <AppBreadcrumb items={[{ label: title, icon }]} />
+          <AppBreadcrumb items={[{ label: t('orders', 'Orders'), icon: IconShoppingCart }]} />
         </PageHeader.Start>
-        <PageHeader.End>{addButton}</PageHeader.End>
+        <PageHeader.End>
+          <NewOrder />
+        </PageHeader.End>
       </PageHeader>
-      <ViewBar allLabel={t('all-orders', 'All orders')}>
+      <ViewBar recordType={ORDER_TYPE} allLabel={t('all-orders', 'All orders')}>
         <ListFilter
-          id={`retail-${kind}-orders`}
+          id="retail-orders"
+          recordType={ORDER_TYPE}
           fields={useFields()}
           members={memberQueries}
           contacts={contactSearchQueries}
           totalCount={isPending ? undefined : rows.length}
+          totalCapped={hasNextPage}
         />
       </ViewBar>
       <CursorTable
-        tableId={`retail_${kind}_orders`}
+        tableId="retail_orders"
         columns={columnsOf(t, (id) => open({ contentType: ORDER_TYPE, contentId: id }))}
         stickyColumns={sticky('number')}
         rows={rows}
@@ -232,10 +277,15 @@ export const OrdersList = ({
         empty={
           <Empty>
             <Empty.Header>
-              <Empty.Title>{empty.title}</Empty.Title>
-              <Empty.Description>{empty.hint}</Empty.Description>
+              <Empty.Title>{t('orders-empty', 'No orders yet')}</Empty.Title>
+              <Empty.Description>
+                {t(
+                  'orders-empty-hint',
+                  'A till’s sales, reps’ orders, shops’ own orders and transfers all show here: filter them by where they came from and their step.',
+                )}
+              </Empty.Description>
             </Empty.Header>
-            {addButton}
+            <NewOrder />
           </Empty>
         }
       />

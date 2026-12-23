@@ -5,7 +5,8 @@ import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { pos, posCovers, posTokens } from '#/db/schema.ts';
 import { PaymentType, TILL_ORDER_TYPES } from '#/db/till.ts';
-import { placeOf } from '#/modules/places/places.ts';
+import { checkReach } from '#/modules/places/access.ts';
+import { sellingPlaceOf } from '#/modules/places/places.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -76,9 +77,10 @@ export const posFor = async (tx: Tx, id: string) => {
   return { ...found, hasToken: token !== undefined };
 };
 
-const checkPlace = async (tx: Tx, branchId: string) => {
-  if ((await placeOf(tx, branchId)).kind === 'gate')
-    throw new ORPCError('BAD_REQUEST', { message: 'A POS sells at a warehouse or a store' });
+/** A POS sells at a warehouse or a store the member works at. */
+const checkPlace = async (tx: Tx, member: { orgId: string; userId: string }, branchId: string) => {
+  await sellingPlaceOf(tx, branchId);
+  await checkReach(member, branchId);
 };
 
 const list = reads(PERMISSIONS.orderView, PERMISSIONS.settingsManage)
@@ -116,7 +118,7 @@ const create = writes(PERMISSIONS.settingsManage)
   .input(PosFields.required({ name: true }).extend({ branchId: Id }))
   .output(Pos)
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    await checkPlace(tx, input.branchId);
+    await checkPlace(tx, member, input.branchId);
 
     const [made] = await tx
       .insert(pos)

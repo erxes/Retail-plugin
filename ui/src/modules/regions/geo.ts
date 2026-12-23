@@ -40,8 +40,8 @@ export type AimagArea = (typeof AIMAG_AREAS.features)[number];
 
 const AIMAG_COLLECTION: FeatureCollection = AIMAG_AREAS;
 
-const FROM: [number, number] = [-15, -20];
-const TO: [number, number] = [-103.5, -46.6];
+/** The globe turned to face Mongolia. */
+const FACING_MONGOLIA: [number, number] = [-103.5, -46.6];
 
 const PAD = 28;
 
@@ -60,64 +60,15 @@ export const countriesIn = (projection: GeoProjection, width: number, height: nu
   };
 };
 
-type Ring = number[][];
-
-const thin = (ring: Ring, step: number): Ring => {
-  const kept = ring.filter((_, index) => index % step === 0);
-  const first = ring[0];
-
-  return kept.length >= 4 && first ? [...kept, first] : ring;
-};
-
-const thinArea = (area: Polygon | MultiPolygon): Polygon | MultiPolygon =>
-  area.type === 'Polygon'
-    ? { type: 'Polygon', coordinates: area.coordinates.map((ring) => thin(ring, 6)) }
-    : {
-        type: 'MultiPolygon',
-        coordinates: area.coordinates.map((polygon) => polygon.map((ring) => thin(ring, 6))),
-      };
-
-export const COARSE_AREAS = AIMAG_AREAS.features.map((area) => ({
-  ...area,
-  geometry: thinArea(area.geometry),
-}));
-
-export interface MapFit {
-  scale: number;
-  translate: [number, number];
-}
-
-export const fitOf = (width: number, height: number): MapFit => {
-  const end = geoOrthographic()
-    .rotate(TO)
+/** The globe facing Mongolia, its aimags filling the box. */
+export const projectionOf = (width: number, height: number): GeoProjection =>
+  geoOrthographic()
+    .rotate(FACING_MONGOLIA)
     .fitExtent(
       [
         [PAD, PAD],
         [width - PAD, height - PAD],
       ],
       AIMAG_COLLECTION,
-    );
-
-  return { scale: end.scale(), translate: end.translate() };
-};
-
-const lerp = (from: number, to: number, at: number) => from + (to - from) * at;
-
-const easeInOut = (at: number) => (at < 0.5 ? 4 * at ** 3 : 1 - (-2 * at + 2) ** 3 / 2);
-
-export const projectionAt = (
-  progress: number,
-  width: number,
-  height: number,
-  end: MapFit,
-): GeoProjection => {
-  const at = easeInOut(progress);
-  const startScale = Math.min(width, height) * 0.42;
-  const [endX, endY] = end.translate;
-
-  return geoOrthographic()
-    .rotate([lerp(FROM[0], TO[0], at), lerp(FROM[1], TO[1], at)])
-    .scale(startScale * (end.scale / startScale) ** at)
-    .translate([lerp(width / 2, endX, at), lerp(height / 2, endY, at)])
-    .precision(progress < 1 ? 1.5 : 0.7);
-};
+    )
+    .precision(0.7);

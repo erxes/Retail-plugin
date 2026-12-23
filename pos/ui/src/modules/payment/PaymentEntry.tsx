@@ -5,6 +5,7 @@ import { useActiveOrder } from '@/hooks/useActiveOrder';
 import { useConfig } from '@/hooks/useConfig';
 import { formatMoney, toMajor, toMinor } from '@/lib/money';
 import { orpc, refreshOrders } from '@/lib/orpc';
+import { changeAtom } from '@/store/order.store';
 import { currentPaymentTypeAtom } from '@/store/ui.store';
 import { AmountKeys, PaymentTypeInput, useAmountEntry } from './PaymentTypeInput';
 
@@ -86,11 +87,19 @@ export const PaymentEntry = ({ max, note }: { max?: number; note?: string }) => 
   const cash = type === 'cash';
   const entry = useAmountEntry(Math.min(unpaid, max ?? unpaid), { overpay: cash });
   const pay = useAddPayment();
+  const setChange = useSetAtom(changeAtom);
   const { amount } = entry;
 
   if (!order || !type) return null;
 
-  const submit = () =>
+  const submit = () => {
+    if (cash)
+      setChange(
+        entry.entered > unpaid
+          ? { orderId: order.id, given: entry.entered, back: entry.entered - unpaid }
+          : null,
+      );
+
     pay.mutate(
       cash
         ? { id: order.id, cashAmount: amount }
@@ -98,6 +107,7 @@ export const PaymentEntry = ({ max, note }: { max?: number; note?: string }) => 
           ? { id: order.id, mobileAmount: amount }
           : { id: order.id, paidAmounts: [{ type, amount }] },
     );
+  };
 
   return (
     <div className="flex flex-col gap-4">

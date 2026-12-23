@@ -1,4 +1,4 @@
-import { IconAlertCircle, IconCalculator, IconClockCheck } from '@tabler/icons-react';
+import { IconAlertCircle, IconClockCheck } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Empty } from 'erxes-ui';
 import { useQueryState } from 'nuqs';
@@ -18,27 +18,21 @@ const NewCover = () => {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="border-b px-3 pb-2">
+      <ol className="flex list-decimal flex-col gap-1 border-b py-3 pl-8 pr-3 text-sm">
+        <li>Хэзээ хүртэлх борлуулалтаа хаахаа шалгана</li>
+        <li>«Хаалтын дүн татах» дарна</li>
+        <li>Мөнгөө тоолж бичээд «Хаалт дуусгах» дарна</li>
+      </ol>
+      <div className="px-3 pb-2">
         <CoverPeriod
           beginAt={null}
           endAt={null}
+          first
           locked={false}
           loading={amounts.isPending}
           onFetch={amounts.mutate}
         />
       </div>
-      <Empty>
-        <Empty.Header>
-          <Empty.Media variant="icon">
-            <IconCalculator />
-          </Empty.Media>
-          <Empty.Title>Хаалтын дүн татаагүй байна</Empty.Title>
-          <Empty.Description>
-            Дуусах огноо, цагаа сонгоод системийн дүнг татна уу. Дараа нь бэлэн мөнгө болон бусад
-            төлбөрөө тоолж оруулна.
-          </Empty.Description>
-        </Empty.Header>
-      </Empty>
     </div>
   );
 };

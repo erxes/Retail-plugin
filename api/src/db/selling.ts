@@ -54,7 +54,10 @@ export const orders = table(
     kind: text({ enum: ORDER_KINDS }).notNull(),
     status: text({ enum: ORDER_STATUSES }).notNull().default('draft'),
     branchId: text().notNull(),
+    /** The department whose stock the goods leave, as the place kept it when the order began. */
+    departmentId: text(),
     toBranchId: text(),
+    toDepartmentId: text(),
     customerId: text().references(() => customers.id, { onDelete: 'restrict' }),
     companyId: text().references(() => companies.id, { onDelete: 'restrict' }),
     currency: text().notNull().default('MNT'),
@@ -86,6 +89,8 @@ export const orders = table(
     shippedAt: timestamp({ withTimezone: true }),
     paidAt: timestamp({ withTimezone: true }),
     deliveredAt: timestamp({ withTimezone: true }),
+    /** Who delivered it, or, for a transfer, who received it at its destination. */
+    deliveredBy: text(),
     closedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
@@ -123,6 +128,8 @@ export const orderLines = table(
     weightGrams: integer(),
     quantity: quantity().notNull(),
     requestedQuantity: quantity().notNull(),
+    /** What a transfer's destination counted in; less than the quantity was lost on the way. */
+    receivedQuantity: quantity(),
     unitPrice: minor().notNull(),
     discount: minor().notNull().default(0),
     amount: minor().notNull(),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { type Client, clientAs, productIn } from '#/test/member.ts';
+import { type Client, clientAs, productIn, placeAt } from '#/test/member.ts';
 
 const DAY_MS = 86_400_000;
 
@@ -27,6 +27,7 @@ const kinds = async (client: Client) => (await client.insights.list({})).map(({ 
 describe('insights', () => {
   it('puts an insight away for the member until it gets worse', async () => {
     const client = clientAs('org-insights');
+    await placeAt(client, 'shop');
     const milk = await productIn(client, 'MILK');
 
     await receive(client, milk, 'L-1', 3);
@@ -54,6 +55,7 @@ describe('insights', () => {
 
   it('charts paid sales and warns before a selling product runs out', async () => {
     const client = clientAs('org-insights-sales');
+    await placeAt(client, 'shop');
     const cola = await productIn(client, 'COLA', 2500_00);
 
     const draft = await client.stockDocuments.create({
@@ -93,6 +95,10 @@ describe('insights', () => {
     expect(overview.sales?.branches).toEqual([
       { branchId: 'shop', amount: 14 * 2500_00, orders: 1 },
     ]);
+
+    await client.products.setStatus({ id: cola, status: 'archived' });
+
+    await expect(kinds(client)).resolves.toEqual([]);
   });
 
   it('needs stock to list and orders to chart sales', async () => {

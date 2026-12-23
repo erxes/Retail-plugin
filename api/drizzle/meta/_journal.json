@@ -176,6 +176,20 @@
       "when": 1797837815860,
       "tag": "0024_products_in_core",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797866293020,
+      "tag": "0025_warehouse_gates",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797944946487,
+      "tag": "0026_notes_supplier",
+      "breakpoints": true
     }
   ]
 }

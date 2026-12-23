@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql, type SQLWrapper } from 'drizzle-orm';
 import { inTurn, type Tx } from '#/db/client.ts';
 import { TRIP_OPEN, tripStops, trips } from '#/db/schema.ts';
 
@@ -18,14 +18,20 @@ export const openStopOf = async (tx: Tx, orderId: string) => {
     })
     .from(tripStops)
     .innerJoin(trips, eq(trips.id, tripStops.tripId))
-    .where(and(eq(tripStops.orderId, orderId), inArray(trips.status, [...TRIP_OPEN])));
+    .where(
+      and(
+        eq(tripStops.orderId, orderId),
+        isNull(tripStops.failedAt),
+        inArray(trips.status, [...TRIP_OPEN]),
+      ),
+    );
 
   return stop ?? null;
 };
 
-/** Whether an order is on a trip still out: planned or on the road. */
+/** Whether an order is on a trip still out, planned or on the road, at a stop that did not fail. */
 export const onOpenTrip = (orderId: SQLWrapper) =>
-  sql`exists (select 1 from ${tripStops} stop join ${trips} trip on trip.id = stop.trip_id where stop.order_id = ${orderId} and trip.status in ('planned', 'loaded'))`;
+  sql`exists (select 1 from ${tripStops} stop join ${trips} trip on trip.id = stop.trip_id where stop.order_id = ${orderId} and stop.failed_at is null and trip.status in ('planned', 'loaded'))`;
 
 /** Whether the member drives the trip an order is on. */
 export const drivesOrder = async (tx: Tx, orderId: string, userId: string) => {
@@ -65,7 +71,3 @@ export const leavePlannedTrip = async (tx: Tx, orderId: string) => {
 
   await inTurn(gone, (stop) => renumber(tx, stop.tripId));
 };
-
-/** A delivered order's stop: when, and the cash its driver took. */
-export const stopDelivered = (tx: Tx, orderId: string, deliveredAt: Date, collected: number) =>
-  tx.update(tripStops).set({ deliveredAt, collected }).where(eq(tripStops.orderId, orderId));

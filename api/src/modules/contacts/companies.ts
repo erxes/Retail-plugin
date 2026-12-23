@@ -27,8 +27,10 @@ import {
   companies,
   CONTACT_STATUSES,
   creditMoves,
+  notes,
   orders,
   productTerms,
+  stockDocuments,
   storeVisits,
 } from '#/db/schema.ts';
 import { reads, writes } from '#/orpc.ts';
@@ -225,6 +227,8 @@ const usedBy = (tx: Tx, id: string) =>
       store: exists(tx.select().from(b2bStores).where(eq(b2bStores.companyId, id))),
       buys: exists(tx.select().from(orders).where(eq(orders.companyId, id))),
       owes: exists(tx.select().from(creditMoves).where(eq(creditMoves.companyId, id))),
+      supplied: exists(tx.select().from(stockDocuments).where(eq(stockDocuments.supplierId, id))),
+      complained: exists(tx.select().from(notes).where(eq(notes.companyId, id))),
     })
     .from(companies)
     .where(eq(companies.id, id));

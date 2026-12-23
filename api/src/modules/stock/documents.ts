@@ -1,10 +1,13 @@
 import { compileFilter, type FilterFields, FilterParam } from '@erxes/plugin-sdk/filter';
 import { ORPCError } from '@orpc/server';
-import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { PERMISSIONS } from '#/permissions.ts';
 import type { Tx } from '#/db/client.ts';
 import { stockDocuments, stockLines } from '#/db/schema.ts';
+import { activeCompanyOf } from '#/modules/contacts/companies.ts';
+import { checkReach, reachOf, withinReach } from '#/modules/places/access.ts';
+import { sellingPlaceOf } from '#/modules/places/places.ts';
 import { reads, writes } from '#/orpc.ts';
 import { nextNumber, numberOrNoteMatch } from './numbers.ts';
 import {
@@ -21,6 +24,9 @@ const { orgId: _lineOrg, ...lineColumns } = getTableColumns(stockLines);
 
 const FILTER_FIELDS = {
   'subject.kind': { type: 'select', expr: stockDocuments.kind },
+  'subject.branchId': { type: 'select', expr: stockDocuments.branchId },
+  'subject.toBranchId': { type: 'select', expr: stockDocuments.toBranchId },
+  'subject.supplierId': { type: 'company', expr: stockDocuments.supplierId },
   'subject.status': { type: 'select', expr: stockDocuments.status },
   'subject.documentDate': { type: 'date', expr: stockDocuments.documentDate },
   'subject.createdBy': { type: 'member', expr: stockDocuments.createdBy },
@@ -37,6 +43,14 @@ const checked = (input: DocumentInput) => {
 
   return input;
 };
+
+/** The departments a document moves stock in: its places' now, kept on it from then on. */
+const departmentsOf = async (tx: Tx, input: Pick<DocumentInput, 'branchId' | 'toBranchId'>) => ({
+  departmentId: (await sellingPlaceOf(tx, input.branchId)).departmentId,
+  toDepartmentId: input.toBranchId
+    ? (await sellingPlaceOf(tx, input.toBranchId)).departmentId
+    : null,
+});
 
 const notFound = () => new ORPCError('NOT_FOUND', { message: 'No such stock document' });
 
@@ -67,9 +81,13 @@ const insertLines = async (tx: Tx, orgId: string, documentId: string, lines: Lin
 };
 
 const list = reads(PERMISSIONS.stockView)
-  .route({ method: 'GET', summary: 'List stock documents, newest first' })
+  .route({
+    method: 'GET',
+    summary: 'List the stock documents of the places the member works at, newest first',
+  })
   .input(
     z.object({
+      branchId: z.string().optional(),
       search: z.string().trim().max(200).optional(),
       filter: FilterParam.optional(),
       cursor: z.string().optional(),
@@ -82,11 +100,20 @@ const list = reads(PERMISSIONS.stockView)
       ? sql`(${stockDocuments.createdAt}, ${stockDocuments.id}) < (select created_at, id from ${stockDocuments} where id = ${input.cursor})`
       : undefined;
 
+    const reach = await reachOf(member);
+
     const rows = await tx
       .select(columns)
       .from(stockDocuments)
       .where(
         and(
+          withinReach(reach, stockDocuments.branchId, stockDocuments.toBranchId),
+          input.branchId
+            ? or(
+                eq(stockDocuments.branchId, input.branchId),
+                eq(stockDocuments.toBranchId, input.branchId),
+              )
+            : undefined,
           numberOrNoteMatch(stockDocuments.number, stockDocuments.note, input.search),
           compileFilter(FILTER_FIELDS, input.filter, { me: member.userId }),
           after,
@@ -107,7 +134,13 @@ const get = reads(PERMISSIONS.stockView)
   .route({ method: 'GET', summary: 'Get one stock document with its lines' })
   .input(z.object({ id: z.string() }))
   .output(StockDocumentWithLines)
-  .handler(async ({ input, context: { tx } }) => documentWithLines(tx, input.id));
+  .handler(async ({ input, context: { tx, member } }) => {
+    const document = await documentWithLines(tx, input.id);
+
+    await checkReach(member, document.branchId, document.toBranchId);
+
+    return document;
+  });
 
 const create = writes(PERMISSIONS.stockManage)
   .route({ summary: 'Create a draft stock document' })
@@ -115,12 +148,29 @@ const create = writes(PERMISSIONS.stockManage)
   .output(StockDocumentWithLines)
   .handler(async ({ input, context: { tx, member } }) => {
     const fields = checked(input);
+
+    if (fields.kind === 'correction')
+      throw new ORPCError('BAD_REQUEST', {
+        message: 'A correction is made from the document it sets right',
+      });
+
+    await checkReach(member, fields.branchId, fields.toBranchId);
+
+    if (fields.supplierId) await activeCompanyOf(tx, fields.supplierId);
+
+    const departments = await departmentsOf(tx, fields);
     const number = await nextNumber(tx, member.orgId, fields.kind);
     const { lines: _lines, ...document } = fields;
 
     const [created] = await tx
       .insert(stockDocuments)
-      .values({ ...document, number, orgId: member.orgId, createdBy: member.userId })
+      .values({
+        ...document,
+        ...departments,
+        number,
+        orgId: member.orgId,
+        createdBy: member.userId,
+      })
       .returning({ id: stockDocuments.id });
 
     if (!created) throw new ORPCError('INTERNAL_SERVER_ERROR');
@@ -132,7 +182,12 @@ const create = writes(PERMISSIONS.stockManage)
 
 export const lockedDraft = async (tx: Tx, id: string, posted: () => Error) => {
   const [document] = await tx
-    .select({ kind: stockDocuments.kind, status: stockDocuments.status })
+    .select({
+      kind: stockDocuments.kind,
+      status: stockDocuments.status,
+      branchId: stockDocuments.branchId,
+      toBranchId: stockDocuments.toBranchId,
+    })
     .from(stockDocuments)
     .where(eq(stockDocuments.id, id))
     .for('update');
@@ -141,7 +196,7 @@ export const lockedDraft = async (tx: Tx, id: string, posted: () => Error) => {
 
   if (document.status === 'posted') throw posted();
 
-  return document.kind;
+  return document;
 };
 
 const update = writes(PERMISSIONS.stockManage)
@@ -150,11 +205,18 @@ const update = writes(PERMISSIONS.stockManage)
   .input(DocumentInput.omit({ kind: true }).extend({ id: z.string() }))
   .output(StockDocumentWithLines)
   .handler(async ({ input: { id, ...input }, context: { tx, member }, errors }) => {
-    const kind = await lockedDraft(tx, id, () => errors.DOCUMENT_POSTED());
-    const fields = checked({ ...input, kind });
+    const draft = await lockedDraft(tx, id, () => errors.DOCUMENT_POSTED());
+    const fields = checked({ ...input, kind: draft.kind });
     const { lines: _lines, kind: _kind, ...document } = fields;
 
-    await tx.update(stockDocuments).set(document).where(eq(stockDocuments.id, id));
+    await checkReach(member, draft.branchId, draft.toBranchId, fields.branchId, fields.toBranchId);
+
+    if (fields.supplierId) await activeCompanyOf(tx, fields.supplierId);
+
+    await tx
+      .update(stockDocuments)
+      .set({ ...document, ...(await departmentsOf(tx, fields)) })
+      .where(eq(stockDocuments.id, id));
     await tx.delete(stockLines).where(eq(stockLines.documentId, id));
     await insertLines(tx, member.orgId, id, fields.lines);
 
@@ -166,8 +228,10 @@ const remove = writes(PERMISSIONS.stockManage)
   .errors(documentErrors)
   .input(z.object({ id: z.string() }))
   .output(z.object({ id: z.string() }))
-  .handler(async ({ input, context: { tx }, errors }) => {
-    await lockedDraft(tx, input.id, () => errors.DOCUMENT_POSTED());
+  .handler(async ({ input, context: { tx, member }, errors }) => {
+    const draft = await lockedDraft(tx, input.id, () => errors.DOCUMENT_POSTED());
+
+    await checkReach(member, draft.branchId, draft.toBranchId);
 
     await tx.delete(stockDocuments).where(eq(stockDocuments.id, input.id));
 

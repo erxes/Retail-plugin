@@ -1,14 +1,13 @@
 import { PRODUCT_TYPE } from '@/products/useProducts.ts';
 import { unitQueries } from '@erxes/core-contract/client';
-import { productQueries } from '@/products/productQueries.ts';
 import { type Icon, IconArrowUpRight, IconEdit } from '@tabler/icons-react';
 import {
   Badge,
   BranchesInline,
+  cn,
   Combobox,
   Command,
   Popover,
-  ProductsInline,
   RecordTable,
   type RecordTableColumnDef,
   RecordTableInlineCell,
@@ -18,6 +17,8 @@ import {
 } from 'erxes-ui';
 import { type ComponentType, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ProductInline } from '~/components/products.tsx';
+import { type Counted, useQuantityText } from '~/components/quantity.tsx';
 
 export const head = (icon: Icon, label: string) => () => (
   <RecordTable.InlineHead icon={icon} label={label} />
@@ -148,17 +149,45 @@ export const StateCell = ({ value }: { value: string }) => {
   );
 };
 
+/** A day in a list: «2026.12.22», whole in a narrow column in every language. */
 export const DateCell = ({ value }: { value: Date | string | null }) => {
   const { date } = useFormat();
 
-  return <RecordTableInlineCell variant="muted">{value ? date(value) : ''}</RecordTableInlineCell>;
+  return (
+    <RecordTableInlineCell variant="muted">
+      <span className="tabular-nums">{value ? date(value, 'yyyy.MM.dd') : ''}</span>
+    </RecordTableInlineCell>
+  );
 };
 
 export const ProductCell = ({ id }: { id: string }) => (
   <RecordTableInlineCell>
-    <ProductsInline productIds={[id]} productQueries={productQueries} />
+    <ProductInline id={id} />
   </RecordTableInlineCell>
 );
+
+/** A product the row names itself. */
+export const NamedProductCell = ({ name, code }: { name: string; code: string | null }) => (
+  <RecordTableInlineCell>
+    <span className="min-w-0 truncate" title={name}>
+      {name}
+      {code && <span className="pl-1.5 text-muted-foreground">{code}</span>}
+    </span>
+  </RecordTableInlineCell>
+);
+
+/** A quantity as the product is counted: «4 хайрцаг 21 ш». */
+export const QuantityCell = ({ value, counted }: { value: number; counted: Counted }) => {
+  const quantityText = useQuantityText();
+
+  return (
+    <RecordTableInlineCell className="justify-end">
+      <span className={cn('tabular-nums', value < 0 && 'text-destructive')}>
+        {value === 0 ? '0' : quantityText(value, counted)}
+      </span>
+    </RecordTableInlineCell>
+  );
+};
 
 export const BranchCell = ({ id }: { id: string | null }) => (
   <RecordTableInlineCell>

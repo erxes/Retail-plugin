@@ -2,13 +2,15 @@ import type { PluginMember } from '@erxes/plugin-sdk';
 import { and, eq, sql } from 'drizzle-orm';
 import type { AfterCommit } from '#/modules/ebarimt/orders.ts';
 import { z } from 'zod';
-import type { Tx } from '#/db/client.ts';
+import { inTurn, type Tx } from '#/db/client.ts';
 import { returnLines, returns } from '#/db/schema.ts';
 import { refundCredit } from '#/modules/credit/ledger.ts';
+import { checkReach } from '#/modules/places/access.ts';
 import { receiptForKept } from '#/modules/ebarimt/orders.ts';
 import { takeBackPoints } from '#/modules/loyalty/points.ts';
 import { lockedOrder, orderWithLines } from '#/modules/selling/rows.ts';
 import { sendOrderLater } from '#/modules/selling/sync.ts';
+import { settleTripsOf } from '#/modules/trips/settle.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { lockedReturn, returnErrors, returnWithLines } from './returns.ts';
@@ -18,6 +20,14 @@ const stepErrors = {
   ...returnErrors,
   NOT_APPROVED: { status: 409, message: 'Only an approved return is received' },
   DECIDED: { status: 409, message: 'The return has been decided already' },
+  NOT_RECEIVED: {
+    status: 409,
+    message: 'Only a received return is counted in, once',
+  },
+  COUNT_OFF: {
+    status: 400,
+    message: 'What goes back on sale, damaged and missing come to what the line returns',
+  },
 };
 
 const approve = writes(PERMISSIONS.orderReturn)
@@ -90,14 +100,14 @@ const returnedValue = async (tx: Tx, order: Order) => {
 
 type Member = Pick<PluginMember, 'orgId' | 'userId'>;
 
-/** Goods the return brings back go to the gates they left: the order's document takes less. */
+/** Goods the return brings back are on their way: the order's document says they are coming. */
 const restock = async (tx: Tx, member: Member, order: Order, received: Received) => {
   if (received.lines.some((line) => line.restock)) await sendOrderLater(tx, member.orgId, order);
 };
 
 /**
- * An approved return arrives: goods back into stock at their gates, money back to the buyer,
- * points taken back and a new eBarimt receipt for what they keep.
+ * An approved return is settled: money back to the buyer, points taken back and a new eBarimt
+ * receipt for what they keep. Its goods are on their way back until a keeper counts them in.
  */
 export const receiveReturn = async (
   tx: Tx,
@@ -152,7 +162,7 @@ export const receiveReturn = async (
 const receive = writes(PERMISSIONS.orderReturn)
   .route({
     summary:
-      'Receive an approved return: goods back into stock, money back to the buyer, a new eBarimt receipt for what they keep',
+      'Receive an approved return: money back to the buyer and a new eBarimt receipt for what they keep. Its goods come back on sale once a keeper counts them in',
   })
   .errors(stepErrors)
   .input(z.object({ id: z.string() }))
@@ -162,9 +172,83 @@ const receive = writes(PERMISSIONS.orderReturn)
 
     if (status !== 'approved') throw errors.NOT_APPROVED();
 
-    if ((await lockedOrder(tx, orderId)).status !== 'delivered') throw errors.NOT_DELIVERED();
+    const order = await lockedOrder(tx, orderId);
+
+    await checkReach(member, order.branchId);
+
+    if (order.status !== 'delivered') throw errors.NOT_DELIVERED();
 
     return receiveReturn(tx, { member, afterCommit }, input.id, orderId);
   });
 
-export const returnStepProcedures = { approve, reject, receive };
+const Counted = z.object({
+  lineId: z.string(),
+  restocked: z.number().min(0).multipleOf(0.001),
+  damaged: z.number().min(0).multipleOf(0.001).default(0),
+  missing: z.number().min(0).multipleOf(0.001).default(0),
+});
+
+const checkIn = writes(
+  PERMISSIONS.pickWork,
+  PERMISSIONS.orderAccept,
+  PERMISSIONS.stockManage,
+  PERMISSIONS.orderReturn,
+)
+  .route({
+    summary:
+      'Count a received return’s goods in at the warehouse: what is fit goes back on sale, damaged or missing stays out. A line left out comes back whole when it restocks, else as damaged',
+  })
+  .errors(stepErrors)
+  .input(z.object({ id: z.string(), lines: z.array(Counted).max(500).default([]) }))
+  .output(ReturnWithLines)
+  .handler(async ({ input, context: { tx, member }, errors }) => {
+    const [found] = await tx
+      .select({ status: returns.status, orderId: returns.orderId, checkedAt: returns.checkedAt })
+      .from(returns)
+      .where(eq(returns.id, input.id))
+      .for('update');
+
+    if (!found) throw errors.NOT_RECEIVED();
+
+    const order = await lockedOrder(tx, found.orderId);
+
+    await checkReach(member, order.branchId);
+
+    if (found.status !== 'received' || found.checkedAt) throw errors.NOT_RECEIVED();
+
+    const counted = new Map(input.lines.map((line) => [line.lineId, line]));
+    const back = await returnWithLines(tx, input.id);
+
+    await inTurn(back.lines, async (line) => {
+      const given = counted.get(line.id);
+
+      const count = given ?? {
+        restocked: line.restock ? line.quantity : 0,
+        damaged: line.restock ? 0 : line.quantity,
+        missing: 0,
+      };
+
+      if (
+        Math.round((count.restocked + count.damaged + count.missing) * 1000) !==
+        Math.round(line.quantity * 1000)
+      )
+        throw errors.COUNT_OFF();
+
+      await tx
+        .update(returnLines)
+        .set({ restocked: count.restocked, damaged: count.damaged, missing: count.missing })
+        .where(eq(returnLines.id, line.id));
+    });
+
+    await tx
+      .update(returns)
+      .set({ checkedBy: member.userId, checkedAt: new Date() })
+      .where(eq(returns.id, input.id));
+
+    await settleTripsOf(tx, found.orderId);
+    await sendOrderLater(tx, member.orgId, { kind: order.kind, id: found.orderId });
+
+    return returnWithLines(tx, input.id);
+  });
+
+export const returnStepProcedures = { approve, reject, receive, checkIn };

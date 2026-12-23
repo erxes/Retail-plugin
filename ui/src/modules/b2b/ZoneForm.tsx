@@ -1,4 +1,4 @@
-import { memberQueries, unitQueries } from '@erxes/core-contract/client';
+import { memberQueries } from '@erxes/core-contract/client';
 import {
   IconBuildingWarehouse,
   IconCalendarEvent,
@@ -9,21 +9,16 @@ import {
   IconUserStar,
 } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
-import {
-  Input,
-  PanelFormLayout,
-  PanelFormRow,
-  SelectBranches,
-  SelectMember,
-  ToggleGroup,
-} from 'erxes-ui';
+import { Input, PanelFormLayout, PanelFormRow, SelectMember, ToggleGroup } from 'erxes-ui';
 import { VehicleSelect } from '@/trips/VehicleSelect.tsx';
 import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { useWeekdayNames, WEEKDAYS, type Zone } from './useB2b.tsx';
 import { useB2bRefresh } from './useB2bSteps.ts';
+import { PlaceSelect } from '~/components/places.tsx';
 
 interface ZoneValues {
   code: string;
@@ -132,12 +127,7 @@ const DeliveryRows = ({ control }: { control: Control<ZoneValues> }) => {
             icon={IconBuildingWarehouse}
             hint={t('zone-warehouse-hint', 'The branch the zone’s deliveries leave from')}
           >
-            <SelectBranches.Field
-              units={unitQueries}
-              value={field.value}
-              onValueChange={(value) => field.onChange(pickedId(value))}
-              placeholder={t('pick-branch', 'Pick a branch')}
-            />
+            <PlaceSelect value={field.value} onValueChange={field.onChange} kinds={['warehouse']} />
           </PanelFormRow>
         )}
       />
@@ -218,7 +208,11 @@ export const ZoneForm = ({
   );
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
@@ -228,11 +222,7 @@ export const ZoneForm = ({
         <NameRows control={form.control} />
         <DaysRow control={form.control} />
         <DeliveryRows control={form.control} />
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );

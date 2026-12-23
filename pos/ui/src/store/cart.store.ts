@@ -32,8 +32,8 @@ export const cartTotalAtom = atom((get) =>
 
 const nameOf = (product: Product) => `${product.code} - ${product.name}`;
 
-/** One more of the product: on its open line, else a new line at the top. */
-export const addToCartAtom = atom(null, (get, set, product: Product) => {
+/** More of the product: on its open line, else a new line at the top. */
+export const addToCartAtom = atom(null, (get, set, product: Product, count: number) => {
   const cart = get(cartAtom);
 
   const open = cart.find((item) => item.productId === product.id && !item.description);
@@ -42,7 +42,7 @@ export const addToCartAtom = atom(null, (get, set, product: Product) => {
 
   if (open) {
     set(cartAtom, [
-      { ...open, quantity: open.quantity + 1 },
+      { ...open, quantity: open.quantity + count },
       ...cart.filter((item) => item.key !== open.key),
     ]);
 
@@ -55,7 +55,7 @@ export const addToCartAtom = atom(null, (get, set, product: Product) => {
       productId: product.id,
       name: nameOf(product),
       unitPrice: product.price,
-      quantity: 1,
+      quantity: count,
       description: '',
     },
     ...cart,

@@ -27,9 +27,10 @@ describe('delivery vehicles', () => {
     await expect(
       client.vehicles.create({ plate: 'УНА 12-34', capacityKg: 1000, branchId: at.branchId }),
     ).rejects.toMatchObject({ code: 'PLATE_TAKEN' });
+    // A gate is a picking zone in the warehouse, no place a vehicle stands at.
     await expect(
       client.vehicles.create({ plate: 'УНБ 1', capacityKg: 1000, branchId: at.gate }),
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
     const bongo = await client.vehicles.create({
       plate: 'УНБ 89-01',
@@ -118,7 +119,7 @@ describe('a driver', () => {
     await expect(driver.orders.get({ id: onMine.id })).resolves.toMatchObject({
       id: onMine.id,
       companyName: 'Хүслэн',
-      lines: [{ code: 'water', packSize: 12, weightGrams: 500, gateBranchId: at.gate }],
+      lines: [{ code: 'water', packSize: 12, weightGrams: 500, gateId: at.gate }],
     });
     await expect(driver.orders.get({ id: onTheirs.id })).rejects.toMatchObject({
       code: 'FORBIDDEN',
@@ -131,8 +132,18 @@ describe('a driver', () => {
 
     const [stop] = (await driver.trips.get({ id: trip.id })).stops;
 
+    const cash = { method: 'cash' as const, amount: 500_000 };
+
+    // Cash on delivery is paid whole: short, only a manager hands it over.
     await expect(
-      driver.trips.deliver({ id: trip.id, stopId: stop?.id ?? '', collected: 500_000 }),
+      driver.trips.deliver({ id: trip.id, stopId: stop?.id ?? '', payments: [cash] }),
+    ).rejects.toMatchObject({ code: 'PAYMENT_REFUSED' });
+    await expect(
+      driver.trips.deliver({
+        id: trip.id,
+        stopId: stop?.id ?? '',
+        payments: [cash, { method: 'credit', amount: onMine.total - 500_000 }],
+      }),
     ).resolves.toMatchObject({ orderStatus: 'delivered', collected: 500_000 });
     await expect(driver.trips.finish({ id: trip.id })).resolves.toMatchObject({ status: 'done' });
     await expect(driver.trips.finish({ id: other.id })).rejects.toMatchObject({

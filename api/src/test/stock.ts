@@ -10,6 +10,7 @@ import type { Catalog } from './catalog.ts';
 const Line = z.object({
   productId: z.string(),
   branchId: z.string().optional(),
+  departmentId: z.string().optional(),
   lotNumber: z.string().optional(),
   expiresOn: z.string().optional(),
   count: z.number().optional(),
@@ -38,6 +39,7 @@ interface Move {
   id: string;
   productId: string;
   branchId: string | null;
+  departmentId: string | null;
   lotId: string | null;
   count: number;
   soonIn: number;
@@ -63,8 +65,17 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 const allMoves = (stock: Stock) => [...stock.docs.values()].flatMap((doc) => doc.moves);
 
-const placeOf = (move: { productId: string; branchId: string | null }) =>
-  `${move.productId}/${move.branchId ?? ''}`;
+/** A place is a branch and a department, either none. */
+export interface Place {
+  branchId: string | null;
+  departmentId: string | null;
+}
+
+const samePlace = (one: Place, other: Place) =>
+  one.branchId === other.branchId && one.departmentId === other.departmentId;
+
+const placeOf = (move: { productId: string } & Place) =>
+  `${move.productId}/${move.branchId ?? ''}/${move.departmentId ?? ''}`;
 
 const lotOf = (stock: Stock, productId: string, number: string, expiresOn?: string) => {
   const found = [...stock.lots.values()].find(
@@ -81,9 +92,9 @@ const lotOf = (stock: Stock, productId: string, number: string, expiresOn?: stri
 };
 
 /** What a lot holds at a place now, every document's moves but one's. */
-const inLot = (moves: Move[], lotId: string, branchId: string | null) =>
+const inLot = (moves: Move[], lotId: string, place: Place) =>
   moves
-    .filter((move) => move.lotId === lotId && move.branchId === branchId)
+    .filter((move) => move.lotId === lotId && samePlace(move, place))
     .reduce((sum, move) => sum + move.count, 0);
 
 /** A line's moves: coming in to its lot, or going out of the lots that expire first. */
@@ -91,15 +102,18 @@ const movesOf = (
   stock: Stock,
   others: Move[],
   line: z.infer<typeof Line>,
-  base: Omit<Move, 'id' | 'productId' | 'branchId' | 'lotId' | 'count' | 'soonIn' | 'soonOut'>,
+  base: Omit<
+    Move,
+    'id' | 'productId' | 'branchId' | 'departmentId' | 'lotId' | 'count' | 'soonIn' | 'soonOut'
+  >,
 ) => {
-  const branchId = line.branchId ?? null;
+  const place = { branchId: line.branchId ?? null, departmentId: line.departmentId ?? null };
 
   const move = (lotId: string | null, count: number, more: Partial<Move> = {}): Move => ({
     ...base,
     id: randomUUID(),
     productId: line.productId,
-    branchId,
+    ...place,
     lotId,
     count,
     soonIn: 0,
@@ -135,7 +149,7 @@ const movesOf = (
     .toSorted((one, other) => (one.expiresOn ?? '9999').localeCompare(other.expiresOn ?? '9999'));
 
   for (const lot of lots) {
-    const take = Math.min(left, Math.max(0, inLot(others, lot.id, branchId)));
+    const take = Math.min(left, Math.max(0, inLot(others, lot.id, place)));
 
     if (take > 0) {
       moves.push(move(lot.id, -take));
@@ -149,13 +163,8 @@ const movesOf = (
 };
 
 /** On hand, reserved, expired and held of a product at a place, from moves. */
-export const balanceOf = (
-  stock: Stock,
-  moves: Move[],
-  productId: string,
-  branchId: string | null,
-) => {
-  const here = moves.filter((move) => move.productId === productId && move.branchId === branchId);
+export const balanceOf = (stock: Stock, moves: Move[], productId: string, place: Place) => {
+  const here = moves.filter((move) => move.productId === productId && samePlace(move, place));
 
   const inLots = (keep: (lot: Lot) => boolean) =>
     here
@@ -178,23 +187,22 @@ export const balanceOf = (
 const shortOf = (stock: Stock, before: Move[], after: Move[]) => {
   const places = new Set(after.map(placeOf));
 
-  for (const place of places) {
-    const [productId = '', branch = ''] = place.split('/');
-    const branchId = branch || null;
+  for (const key of places) {
+    const [productId = '', branch = '', department = ''] = key.split('/');
+    const place = { branchId: branch || null, departmentId: department || null };
 
-    const diff = (moves: Move[], key: 'count' | 'soonOut') =>
-      moves.filter((move) => placeOf(move) === place).reduce((sum, move) => sum + move[key], 0);
+    const diff = (moves: Move[], field: 'count' | 'soonOut') =>
+      moves.filter((move) => placeOf(move) === key).reduce((sum, move) => sum + move[field], 0);
 
     const takes =
       diff(after, 'count') -
       diff(before, 'count') -
       (diff(after, 'soonOut') - diff(before, 'soonOut'));
 
-    const now = balanceOf(stock, allMoves(stock), productId, branchId);
+    const now = balanceOf(stock, allMoves(stock), productId, place);
     const free = now.remainder - now.soonOut - now.expired - now.held;
 
-    if (takes < 0 && free < 0)
-      return { productId, branchId, departmentId: null, remainder: free - takes };
+    if (takes < 0 && free < 0) return { productId, ...place, remainder: free - takes };
   }
 
   return undefined;
@@ -250,12 +258,7 @@ export const replace = async (stock: Stock, catalog: Catalog, request: Request) 
     moves: moves.map((move) => {
       const lot = move.lotId ? stock.lots.get(move.lotId) : undefined;
 
-      return {
-        ...move,
-        departmentId: null,
-        lotNumber: lot?.number ?? null,
-        expiresOn: lot?.expiresOn ?? null,
-      };
+      return { ...move, lotNumber: lot?.number ?? null, expiresOn: lot?.expiresOn ?? null };
     }),
   });
 };

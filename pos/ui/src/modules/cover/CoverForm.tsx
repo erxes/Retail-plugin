@@ -1,19 +1,21 @@
 import {
-  IconAlarm,
   IconBuildingBank,
   IconCheck,
+  IconCircleCheck,
   IconCreditCard,
   IconInfoCircle,
 } from '@tabler/icons-react';
 import { Button, cn, Spinner, Tabs } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useConfig } from '@/hooks/useConfig';
+import { formatNum } from '@/lib/money';
 import type { Cover } from '@/lib/types';
 import { CoverCash } from './CoverCash';
 import { CoverDescription } from './CoverDescription';
 import { type PaymentRow, paymentRows } from './coverDetails';
 import { CoverPayments } from './CoverPayments';
 import { CoverPeriod } from './CoverPeriod';
+import { Difference } from './coverUi';
 import { CoverTerminals } from './CoverTerminals';
 import { CoverTotals } from './CoverTotals';
 import { settlingBanks } from './settled';
@@ -22,27 +24,58 @@ import { type CoverFormState, TERMINALS_TAB, useCoverForm } from './useCoverForm
 import { SidePanelTabStrip, type SidePanelTab } from '@/modules/records/SidePanel';
 
 const AUTOSAVE_LABEL: Record<AutosaveState, string> = {
-  idle: 'Өөрчлөлт шууд хадгалагдана',
+  idle: 'Тоолсон нь шууд хадгалагдана: дараа үргэлжлүүлж болно',
   saving: 'Хадгалж байна…',
   saved: 'Хадгалагдсан',
 };
 
-const CoverFooter = ({ form }: { form: CoverFormState }) => (
-  <div className="flex flex-none flex-col gap-1.5 border-t bg-background p-2">
-    <div role="status" className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-      {form.autosaveState === 'saving' ? (
-        <Spinner size="sm" />
-      ) : (
-        <IconCheck className="size-3.5" aria-hidden="true" />
-      )}
-      {AUTOSAVE_LABEL[form.autosaveState]}
+/**
+ * What the count comes to against the sales, always in sight, and the button that ends the shift:
+ * finished, the cash-up goes to the office. Closing the panel keeps it to go on with later.
+ */
+const CoverFooter = ({ form, rows }: { form: CoverFormState; rows: PaymentRow[] }) => {
+  const system = rows.reduce((sum, row) => sum + row.system, 0);
+  const counted = rows.reduce((sum, row) => sum + row.counted, 0);
+
+  return (
+    <div className="flex flex-none flex-col gap-1.5 border-t bg-background p-2">
+      <dl className="grid grid-cols-3 gap-2 px-1 text-xs">
+        {[
+          { label: 'Байх ёстой', value: formatNum(system) },
+          { label: 'Тоолсон', value: formatNum(counted) },
+        ].map(({ label, value }) => (
+          <div key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="text-sm font-medium tabular-nums">{value}</dd>
+          </div>
+        ))}
+        <div className="text-right">
+          <dt className="text-muted-foreground">Зөрүү</dt>
+          <dd className="text-sm">
+            <Difference value={system - counted} pending={counted === 0 && system > 0} />
+          </dd>
+        </div>
+      </dl>
+      <Button
+        size="lg"
+        className="w-full"
+        disabled={form.locked || form.saving}
+        onClick={() => form.onFinish(rows)}
+      >
+        {form.saving ? <Spinner size="sm" /> : <IconCircleCheck />}
+        Хаалт дуусгах
+      </Button>
+      <div role="status" className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+        {form.autosaveState === 'saving' ? (
+          <Spinner size="sm" />
+        ) : (
+          <IconCheck className="size-3.5" aria-hidden="true" />
+        )}
+        {AUTOSAVE_LABEL[form.autosaveState]}
+      </div>
     </div>
-    <Button className="w-full" disabled={form.locked || form.saving} onClick={form.onSave}>
-      {form.saving ? <Spinner size="sm" /> : <IconAlarm />}
-      Хаалт хадгалах
-    </Button>
-  </div>
-);
+  );
+};
 
 const CoverOverview = ({
   cover,
@@ -80,7 +113,7 @@ const CoverOverview = ({
         />
       </div>
     </div>
-    {cover.status !== 'confirm' && <CoverFooter form={form} />}
+    {cover.status !== 'confirm' && <CoverFooter form={form} rows={rows} />}
   </>
 );
 

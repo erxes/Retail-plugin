@@ -24,6 +24,9 @@ export const RETURN_TYPE = `${PLUGIN}:return`;
 
 export const REJECT_TAB = 'reject';
 
+/** The return's tab where a keeper counts its goods in: fit for sale, damaged, missing. */
+export const CHECK_TAB = 'count-in';
+
 export const RETURN_STATUSES: ReturnStatus[] = ['requested', 'approved', 'received', 'rejected'];
 
 export const RETURN_REASONS: ReturnReason[] = [
@@ -92,7 +95,7 @@ export const useReturnLabels = () => {
     methods: {
       cash: t('cash', 'Cash'),
       card: t('card', 'Card'),
-      mobile: t('mobile', 'Mobile'),
+      mobile: t('mobile', 'Transfer or QPay'),
       credit: t('refund-credit', 'Off the store’s debt'),
     } satisfies Record<RefundMethod, string>,
   };

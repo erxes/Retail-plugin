@@ -24,6 +24,7 @@ import {
 import type { ReactNode } from 'react';
 import { type Control, Controller, useFieldArray, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import type { StoreVisit } from './useVisits.tsx';
 
@@ -214,7 +215,11 @@ export const VisitForm = ({
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
@@ -226,11 +231,7 @@ export const VisitForm = ({
           <Textarea id="visit-note" {...form.register('note')} />
         </PanelFormRow>
         {!visit && <ChecklistEditor control={form.control} />}
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );

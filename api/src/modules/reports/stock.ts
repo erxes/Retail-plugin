@@ -2,7 +2,7 @@ import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import { momentIn } from '#/days.ts';
 import { stockDocuments, stockLines } from '#/db/schema.ts';
-import { inPlace } from '#/modules/places/leaves.ts';
+import { inScope, type Scope } from '#/modules/places/scope.ts';
 import { type Flow, type FlowSource, flowsOf, type Period } from '#/modules/stock/flows.ts';
 
 export type { Period };
@@ -50,8 +50,8 @@ const outOf = (flows: Flow[], sources = OUT) =>
     .reduce((sum, flow) => sum - flow.quantity, 0);
 
 /** Units that went out in a period: at the till, on delivered orders, and on other issues. */
-export const issued = async (tx: Tx, period: Period, zone: string, branchId?: string) => {
-  const flows = await flowsOf(tx, period, zone, branchId);
+export const issued = async (tx: Tx, period: Period, zone: string, scope: Scope) => {
+  const flows = await flowsOf(tx, period, zone, scope);
 
   return {
     units: outOf(flows),
@@ -62,7 +62,7 @@ export const issued = async (tx: Tx, period: Period, zone: string, branchId?: st
 };
 
 /** What came in on receipts in a period: their count and what they cost, as they say. */
-export const received = async (tx: Tx, period: Period, branchId?: string) => {
+export const received = async (tx: Tx, period: Period, scope: Scope) => {
   const [row] = await tx
     .select({
       value: sql`coalesce(sum(${stockLines.quantity} * ${stockLines.unitCost}), 0)`.mapWith(Number),
@@ -76,7 +76,7 @@ export const received = async (tx: Tx, period: Period, branchId?: string) => {
         eq(stockDocuments.status, 'posted'),
         gte(stockDocuments.documentDate, period.from),
         lt(stockDocuments.documentDate, period.to),
-        inPlace(stockDocuments.branchId, branchId),
+        inScope(scope, stockDocuments.branchId),
       ),
     );
 
@@ -84,26 +84,26 @@ export const received = async (tx: Tx, period: Period, branchId?: string) => {
 };
 
 /** Units lost in a period: acts and counts that took stock down. */
-export const shrinkage = async (tx: Tx, period: Period, zone: string, branchId?: string) =>
-  (await flowsOf(tx, period, zone, branchId))
+export const shrinkage = async (tx: Tx, period: Period, zone: string, scope: Scope) =>
+  (await flowsOf(tx, period, zone, scope))
     .filter(
       (flow) => (flow.source === 'adjustment' || flow.source === 'count') && flow.quantity < 0,
     )
     .reduce((sum, flow) => sum - flow.quantity, 0);
 
 /** The products most taken out in a period, by units. */
-export const topProducts = async (tx: Tx, period: Period, zone: string, branchId?: string) =>
-  [...Map.groupBy(await flowsOf(tx, period, zone, branchId), (flow) => flow.productId)]
+export const topProducts = async (tx: Tx, period: Period, zone: string, scope: Scope) =>
+  [...Map.groupBy(await flowsOf(tx, period, zone, scope), (flow) => flow.productId)]
     .map(([productId, flows]) => ({ productId, units: outOf(flows) }))
     .filter((product) => product.units !== 0)
     .toSorted((one, other) => other.units - one.units)
     .slice(0, TOP);
 
 /** Units out each week of the twelve to a month's last. */
-export const weeklyIssued = async (tx: Tx, month: string, zone: string, branchId?: string) => {
+export const weeklyIssued = async (tx: Tx, month: string, zone: string, scope: Scope) => {
   const weeks = weeksOf(month);
   const from = momentIn(weeks[0] ?? `${month}-01`, 0, zone);
-  const flows = await flowsOf(tx, { from, to: periodOf(month, zone).to }, zone, branchId);
+  const flows = await flowsOf(tx, { from, to: periodOf(month, zone).to }, zone, scope);
 
   const weekOf = (day: string) => weeks.findLast((week) => week <= day) ?? weeks[0] ?? day;
 

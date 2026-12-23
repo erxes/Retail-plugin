@@ -8,15 +8,14 @@ import {
   IconMap2,
   IconPackages,
   IconPlus,
+  IconPrinter,
   IconSteeringWheel,
-  IconTrash,
   IconTruck,
   IconTruckLoading,
   IconWeight,
 } from '@tabler/icons-react';
 import {
   BranchesInline,
-  Button,
   MemberInline,
   PanelField,
   PanelSection,
@@ -31,8 +30,11 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
 import { useZones } from '@/b2b/useB2b.tsx';
+import { RecordTitle } from '~/components/RecordTitle.tsx';
+import { type PanelAction, PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { useCan } from '~/components/useCan.ts';
+import { paths } from '~/layout/paths.ts';
 import { AddOrders } from './AddOrders.tsx';
 import { TripForm } from './TripForm.tsx';
 import { LoadMeter, TripStatusBadge } from './TripParts.tsx';
@@ -40,6 +42,7 @@ import { TripStops } from './TripStops.tsx';
 import { ADD_TAB, type Trip, useTrip } from './useTrips.ts';
 import { useTripSteps } from './useTripSteps.ts';
 import { vehicleLabel } from './useVehicles.ts';
+import { LoadError, NotLoaded } from '~/components/LoadError.tsx';
 
 export const TripNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <TripForm onCreated={onCreated} onCancel={onCancel} />
@@ -50,13 +53,12 @@ export const TripTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (trip.isPending) return <Skeleton className="h-4 w-32" />;
 
-  if (!trip.data) return <span className="truncate">{trip.error?.message}</span>;
+  if (!trip.data) return trip.error ? <NotLoaded /> : <span className="truncate" />;
 
   return (
-    <span className="flex min-w-0 items-center gap-2 truncate">
-      <span className="truncate">{trip.data.number}</span>
+    <RecordTitle name={trip.data.number}>
       <TripStatusBadge status={trip.data.status} />
-    </span>
+    </RecordTitle>
   );
 };
 
@@ -135,11 +137,7 @@ const useLoadedTrip = (contentId: string) => {
 
   if (trip.isError)
     return {
-      view: (
-        <p role="alert" className="p-3 text-xs text-destructive">
-          {trip.error.message}
-        </p>
-      ),
+      view: <LoadError error={trip.error} className="p-3" />,
     };
 
   return { trip: trip.data };
@@ -177,50 +175,62 @@ export const TripAddOrders = ({ contentId }: TRecordSlotProps) => {
   return <AddOrders trip={trip} />;
 };
 
-export const TripActions = ({ contentId }: TRecordSlotProps) => {
+/** What the member can do with the trip as it stands, its next step first. */
+const useTripActions = (trip: Trip): (PanelAction | false)[] => {
   const { t } = useTranslation('retail');
-  const trip = useTrip(contentId).data;
   const steps = useTripSteps();
   const panel = useRecordPanel();
+  const { remove } = useRecordActions();
   const can = useCan();
   const plans = can(PERMISSIONS.tripManage);
-
-  if (!trip) return null;
-
   const planned = plans && trip.status === 'planned';
-  const drives = plans || can(PERMISSIONS.tripDrive);
+  const empty = trip.stops.length === 0;
+  const disabled = steps.pending;
 
-  return (
-    <>
-      {planned && (
-        <Button size="sm" variant="secondary" onClick={() => panel?.setTab(ADD_TAB)}>
-          <IconPlus />
-          {t('add-orders', 'Add orders')}
-        </Button>
-      )}
-      {planned && (
-        <Button size="sm" disabled={steps.pending} onClick={() => steps.load(trip.id)}>
-          <IconTruckLoading />
-          {t('load-trip', 'Load')}
-        </Button>
-      )}
-      {drives && trip.status === 'loaded' && (
-        <Button size="sm" disabled={steps.pending} onClick={() => steps.finish(trip.id)}>
-          <IconFlag />
-          {t('finish-trip', 'Finish')}
-        </Button>
-      )}
-      {planned && (
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={t('delete', 'Delete')}
-          disabled={steps.pending}
-          onClick={() => steps.remove(trip.id)}
-        >
-          <IconTrash />
-        </Button>
-      )}
-    </>
-  );
+  const add = {
+    value: 'add',
+    label: t('add-orders', 'Add orders'),
+    icon: IconPlus,
+    onSelect: () => panel?.setTab(ADD_TAB),
+  };
+
+  return [
+    planned && empty && { ...add, tone: 'next' },
+    planned &&
+      !empty && {
+        value: 'load',
+        label: t('load-trip', 'Load'),
+        icon: IconTruckLoading,
+        tone: 'next',
+        disabled,
+        onSelect: () => steps.load(trip.id),
+      },
+    trip.status === 'loaded' &&
+      (plans || can(PERMISSIONS.tripDrive)) && {
+        value: 'finish',
+        label: t('finish-trip', 'Finish'),
+        icon: IconFlag,
+        tone: 'next',
+        disabled,
+        onSelect: () => steps.finish(trip.id),
+      },
+    planned && !empty && add,
+    !empty && {
+      value: 'print',
+      label: t('loading-list', 'Loading list'),
+      icon: IconPrinter,
+      onSelect: () => window.open(paths.printTrip(trip.id), '_blank', 'noopener'),
+    },
+    planned && remove(() => steps.remove(trip.id), disabled),
+  ];
+};
+
+const LoadedTripActions = ({ trip }: { trip: Trip }) => (
+  <PanelActions actions={useTripActions(trip)} />
+);
+
+export const TripActions = ({ contentId }: TRecordSlotProps) => {
+  const trip = useTrip(contentId).data;
+
+  return trip ? <LoadedTripActions trip={trip} /> : null;
 };

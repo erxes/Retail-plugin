@@ -61,7 +61,7 @@ export const useCreditRefresh = () => {
   const queryClient = useQueryClient();
 
   return () => {
-    for (const queryKey of [orpc.credit.key(), orpc.dashboard.key()])
+    for (const queryKey of [orpc.credit.key(), orpc.payments.key(), orpc.dashboard.key()])
       void queryClient.invalidateQueries({ queryKey });
   };
 };

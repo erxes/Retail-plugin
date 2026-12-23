@@ -1,17 +1,7 @@
 import { type GeoPath, type GeoProjection, geoGraticule10, geoPath } from 'd3-geo';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import {
-  AIMAG_AREAS,
-  type AimagArea,
-  COARSE_AREAS,
-  countriesIn,
-  fitOf,
-  type MapFit,
-  projectionAt,
-} from './geo.ts';
+import { useCallback, useMemo, useState } from 'react';
+import { AIMAG_AREAS, type AimagArea, countriesIn, projectionOf } from './geo.ts';
 import type { Aimag } from './useRegions.ts';
-
-const INTRO_MS = 3200;
 
 const NAMED_AREA = 2400;
 
@@ -40,8 +30,6 @@ export const shadeOf = (count: number) => {
 
   return count <= 4 ? SHADES[3] : SHADES[4];
 };
-
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const useSize = () => {
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -86,7 +74,7 @@ const AimagPath = ({ area, d, count, selected, onSelect, onHover, label }: Aimag
 
 const CountBadge = ({ count }: { count: number }) => (
   <g>
-    <circle r={count > 9 ? 19 : 17} className="animate-pulse fill-primary/25" />
+    <circle r={count > 9 ? 19 : 17} className="fill-primary/25" />
     <circle r={count > 9 ? 13 : 11} className="fill-primary stroke-background stroke-2" />
     <text
       textAnchor="middle"
@@ -141,20 +129,6 @@ export interface RegionMapProps {
   nameOf: (aimag: Aimag) => string;
 }
 
-type Areas = readonly AimagArea[];
-
-const byShade = (areas: Areas, counts: Map<Aimag, number>) => {
-  const groups = new Map<string, AimagArea[]>();
-
-  for (const area of areas) {
-    const shade = shadeOf(counts.get(area.id) ?? 0);
-
-    groups.set(shade, [...(groups.get(shade) ?? []), area]);
-  }
-
-  return [...groups].map(([shade, features]) => ({ shade, areas: { features } }));
-};
-
 const AREA_COLLECTION = { type: 'FeatureCollection' as const, features: AIMAG_AREAS.features };
 
 const Outline = ({ d }: { d: string }) => (
@@ -172,124 +146,49 @@ const inFront = (selected: Aimag | null) =>
       ]
     : AIMAG_AREAS.features;
 
-const shadePaths = (path: GeoPath, progress: number, counts: Map<Aimag, number>) => {
-  const groups = new Map(
-    byShade(progress < 0.5 ? COARSE_AREAS : AIMAG_AREAS.features, counts).map(
-      ({ shade, areas }) => [shade, areas.features.map((area) => path(area) ?? '').join('')],
-    ),
-  );
-
-  return SHADES.map((shade) => groups.get(shade) ?? '');
-};
-
-interface FlightProps {
-  width: number;
-  height: number;
-  end: MapFit;
-  counts: Map<Aimag, number>;
-  onLanded: () => void;
-}
-
-const Flight = ({ width, height, end, counts, onLanded }: FlightProps) => {
-  const svg = useRef<SVGGElement>(null);
-  const started = useRef<number | null>(null);
-  const countsNow = useEffectEvent(() => counts);
-  const land = useEffectEvent(onLanded);
-
-  useEffect(() => {
-    let frame = 0;
-
-    const draw = (now: number) => {
-      started.current ??= now;
-
-      const progress = Math.min(1, (now - started.current) / INTRO_MS);
-      const projection = projectionAt(progress, width, height, end);
-      const path = geoPath(projection);
-      const shades = shadePaths(path, progress, countsNow());
-      const outline = shades.join('');
-
-      const ds = [
-        path({ type: 'Sphere' }) ?? '',
-        path(GRATICULE) ?? '',
-        path(countriesIn(projection, width, height)) ?? '',
-        outline,
-        outline,
-        ...shades,
-      ];
-
-      for (const [index, d] of ds.entries()) svg.current?.children[index]?.setAttribute('d', d);
-
-      if (progress < 1) frame = requestAnimationFrame(draw);
-      else land();
-    };
-
-    frame = requestAnimationFrame(draw);
-
-    return () => cancelAnimationFrame(frame);
-  }, [width, height, end]);
-
-  return (
-    <g ref={svg}>
-      <path className="fill-primary/5 stroke-primary/20" />
-      <path className="fill-none stroke-primary/10" />
-      <path className="fill-muted stroke-background" />
-      <path className="fill-none stroke-primary stroke-3" />
-      <path className="fill-background" />
-      {SHADES.map((shade) => (
-        <path key={shade} className={`${shade} stroke-background stroke-1`} />
-      ))}
-    </g>
-  );
-};
-
+/**
+ * Mongolia's aimags, shaded by how many warehouses and stores each has. The map opens on Mongolia
+ * at once: a member comes here for the counts, so nothing plays before them.
+ */
 export const RegionMap = ({ counts, selected, onSelect, onHover, nameOf }: RegionMapProps) => {
   const { ref, width, height } = useSize();
-  const [landed, setLanded] = useState(reducedMotion);
-  const land = useCallback(() => setLanded(true), []);
 
-  const end = useMemo(
-    () => (width > 0 && height > 0 ? fitOf(width, height) : null),
+  const projection = useMemo(
+    () => (width > 0 && height > 0 ? projectionOf(width, height) : null),
     [width, height],
   );
 
-  if (!end) return <div ref={ref} className="absolute inset-0" />;
+  if (!projection) return <div ref={ref} className="absolute inset-0" />;
 
-  const projection = projectionAt(1, width, height, end);
   const path = geoPath(projection);
 
   return (
     <div ref={ref} className="absolute inset-0">
       <svg width={width} height={height} className="block" aria-label="Map of Mongolia's aimags">
-        {landed ? (
-          <>
-            <path d={path({ type: 'Sphere' }) ?? ''} className="fill-primary/5 stroke-primary/20" />
-            <path d={path(GRATICULE) ?? ''} className="fill-none stroke-primary/10" />
-            <path
-              d={path(countriesIn(projection, width, height)) ?? ''}
-              className="fill-muted stroke-background"
+        <path d={path({ type: 'Sphere' }) ?? ''} className="fill-primary/5 stroke-primary/20" />
+        <path d={path(GRATICULE) ?? ''} className="fill-none stroke-primary/10" />
+        <path
+          d={path(countriesIn(projection, width, height)) ?? ''}
+          className="fill-muted stroke-background"
+        />
+        <g className="drop-shadow-md">
+          <Outline d={path(AREA_COLLECTION) ?? ''} />
+          {inFront(selected).map((area) => (
+            <AimagPath
+              key={area.id}
+              area={area}
+              d={path(area) ?? ''}
+              count={counts.get(area.id) ?? 0}
+              selected={selected === area.id}
+              onSelect={onSelect}
+              onHover={onHover}
+              label={nameOf(area.id)}
             />
-            <g className="drop-shadow-md">
-              <Outline d={path(AREA_COLLECTION) ?? ''} />
-              {inFront(selected).map((area) => (
-                <AimagPath
-                  key={area.id}
-                  area={area}
-                  d={path(area) ?? ''}
-                  count={counts.get(area.id) ?? 0}
-                  selected={selected === area.id}
-                  onSelect={onSelect}
-                  onHover={onHover}
-                  label={nameOf(area.id)}
-                />
-              ))}
-            </g>
-            <g className="transition-opacity duration-700 starting:opacity-0">
-              <Labels projection={projection} path={path} counts={counts} nameOf={nameOf} />
-            </g>
-          </>
-        ) : (
-          <Flight width={width} height={height} end={end} counts={counts} onLanded={land} />
-        )}
+          ))}
+        </g>
+        <g>
+          <Labels projection={projection} path={path} counts={counts} nameOf={nameOf} />
+        </g>
       </svg>
     </div>
   );

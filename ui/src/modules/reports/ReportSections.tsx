@@ -1,10 +1,10 @@
-import { productQueries } from '@/products/productQueries.ts';
 import type { InferClientOutputs } from '@orpc/client';
-import { ProductsInline, ReportTable, useFormat } from 'erxes-ui';
+import { ReportTable, useFormat } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Client } from '@retail/api';
 import { CURRENCY } from '~/components/currency.ts';
+import { ProductById } from '~/components/products.tsx';
 
 export type MonthlyReport = InferClientOutputs<Client>['reports']['monthly'];
 
@@ -14,7 +14,7 @@ export const percent = (part: number, whole: number) =>
 export const Kpi = ({ label, value, note }: { label: string; value: string; note: string }) => (
   <div className="flex min-w-0 break-inside-avoid flex-col gap-1 rounded-md border p-3">
     <span className="text-xs font-semibold uppercase text-muted-foreground">{label}</span>
-    <span className="text-lg font-bold wrap-break-word tabular-nums">{value}</span>
+    <span className="text-lg font-bold tabular-nums">{value}</span>
     <span className="text-xs text-muted-foreground">{note}</span>
   </div>
 );
@@ -166,7 +166,7 @@ export const ProductsTable = ({ products }: { products: MonthlyReport['products'
         {products.map((product) => (
           <ReportTable.Row key={product.productId}>
             <ReportTable.Cell>
-              <ProductsInline productIds={[product.productId]} productQueries={productQueries} />
+              <ProductById id={product.productId} />
             </ReportTable.Cell>
             <ReportTable.Cell className="text-right whitespace-nowrap break-normal">
               {number(product.units)}

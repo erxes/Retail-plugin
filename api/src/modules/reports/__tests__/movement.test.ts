@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { type Client, clientAs, productIn } from '#/test/member.ts';
+import { type Client, clientAs, productIn, placeAt } from '#/test/member.ts';
 
 const ZONE = 'Asia/Ulaanbaatar';
 
@@ -13,6 +13,8 @@ const posted = async (client: Client, input: Parameters<Client['stockDocuments']
 describe('movement report', () => {
   it('splits a period in the time zone and adds up from opening to closing', async () => {
     const client = clientAs('org-movement');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'kiosk');
     const beer = await productIn(client, 'beer', 5000);
 
     await posted(client, {
@@ -94,6 +96,8 @@ describe('movement report', () => {
 
   it('refuses a period that ends before it starts, and members who cannot see stock', async () => {
     const client = clientAs('org-movement-checks');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'kiosk');
 
     await expect(
       client.reports.movement({ from: '2026-11-02', to: '2026-11-01' }),
@@ -110,6 +114,8 @@ describe('movement report', () => {
 describe('monthly report in a time zone', () => {
   it('counts a move in the month it falls in where the member is', async () => {
     const client = clientAs('org-monthly-zone');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'kiosk');
     const beer = await productIn(client, 'beer');
 
     await posted(client, {

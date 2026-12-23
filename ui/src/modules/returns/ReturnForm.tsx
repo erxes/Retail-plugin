@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import type { Order } from '@/selling/useOrders.ts';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { OrderPicker } from './OrderPicker.tsx';
 import { lineValuesOf, linesInput, ReturnLinesEditor, type ReturnValues } from './ReturnLines.tsx';
@@ -117,7 +118,11 @@ const ReturnFields = ({
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset(defaults))}
         saving={isPending}
@@ -129,11 +134,7 @@ const ReturnFields = ({
           <Textarea id="return-note" {...form.register('note')} />
         </PanelFormRow>
         {returnable && <ReturnLinesEditor control={form.control} returnable={returnable} />}
-        {(missing || error) && (
-          <p role="alert" className="text-xs text-destructive">
-            {missing || error?.message}
-          </p>
-        )}
+        <FormError error={missing || error} />
       </PanelFormLayout>
     </form>
   );

@@ -1,11 +1,11 @@
 import { unitQueries } from '@erxes/core-contract/client';
-import { productQueries } from '@/products/productQueries.ts';
-import { BranchesInline, cn, ProductsInline, useFormat, useMoney, useOpenRecord } from 'erxes-ui';
+import { BranchesInline, cn, useFormat, useMoney, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { paths } from '~/layout/paths.ts';
 import { Nothing, Tile } from '@/dashboard/Tile.tsx';
 import { PRODUCT_TYPE } from '@/products/useProducts.ts';
 import { CURRENCY } from '~/components/currency.ts';
+import { ProductInline } from '~/components/products.tsx';
 import type { InsightCharts } from './useInsights.ts';
 
 type Abc = InsightCharts['classes'][number]['abc'];
@@ -27,7 +27,7 @@ const Product = ({ id }: { id: string }) => {
       className="min-w-0 flex-1 truncate text-left font-medium hover:underline"
       onClick={() => open({ contentType: PRODUCT_TYPE, contentId: id })}
     >
-      <ProductsInline productIds={[id]} productQueries={productQueries} />
+      <ProductInline id={id} />
     </button>
   );
 };

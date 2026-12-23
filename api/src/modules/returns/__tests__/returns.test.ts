@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { balanceOf, clientAs } from '#/test/member.ts';
+import { balanceOf, clientAs, placeAt } from '#/test/member.ts';
 import { BRANCH, lineOf, received, stocked } from './sales.ts';
 
 describe('returns', () => {
   it('shares a discounted total over partial returns, the last unit taking the rest', async () => {
     const client = clientAs('org-returns-partial');
+    await placeAt(client, BRANCH);
     const water = await stocked(client, 'WATER', 1000);
     const juice = await stocked(client, 'JUICE', 1000);
 
@@ -54,6 +55,7 @@ describe('returns', () => {
 
   it('frees what a rejected return held, and changes only a requested return', async () => {
     const client = clientAs('org-returns-steps');
+    await placeAt(client, BRANCH);
     const water = await stocked(client, 'WATER', 1000);
 
     const order = await client.orders.checkout({
@@ -124,6 +126,7 @@ describe('returns', () => {
 
   it('returns the rest of a weighed line, however it was split', async () => {
     const client = clientAs('org-returns-weighed');
+    await placeAt(client, BRANCH);
     const cheese = await stocked(client, 'CHEESE', 10_000);
 
     const order = await client.orders.checkout({
@@ -148,6 +151,7 @@ describe('returns', () => {
 
   it('refuses a quantity finer than the order keeps', async () => {
     const client = clientAs('org-returns-fine');
+    await placeAt(client, BRANCH);
     const water = await stocked(client, 'WATER', 1_000_000);
 
     const order = await client.orders.checkout({
@@ -168,6 +172,7 @@ describe('returns', () => {
 
   it('puts back what is fit to sell on receiving, and refuses an undelivered order', async () => {
     const client = clientAs('org-returns-restock');
+    await placeAt(client, BRANCH);
     const water = await stocked(client, 'WATER', 1000, 10);
     const milk = await stocked(client, 'MILK', 2000, 10);
 
@@ -215,8 +220,27 @@ describe('returns', () => {
       status: 'received',
       amount: 4000,
       receivedBy: 'user-org-returns-restock',
+      checkedAt: null,
     });
-    await expect(balanceOf(client, water, BRANCH)).resolves.toMatchObject({ quantity: 8 });
+    // Settled, the goods are on their way back: nobody sells them until a keeper counts them in.
+    await expect(balanceOf(client, water, BRANCH)).resolves.toMatchObject({
+      quantity: 6,
+      coming: 2,
+    });
+
+    const counted = await client.returns.checkIn({ id: asked.id });
+
+    expect(counted.lines.map((line) => [line.restocked, line.damaged, line.missing])).toEqual([
+      [2, 0, 0],
+      [0, 1, 0],
+    ]);
+    await expect(client.returns.checkIn({ id: asked.id })).rejects.toMatchObject({
+      code: 'NOT_RECEIVED',
+    });
+    await expect(balanceOf(client, water, BRANCH)).resolves.toMatchObject({
+      quantity: 8,
+      coming: 0,
+    });
     await expect(balanceOf(client, milk, BRANCH)).resolves.toMatchObject({ quantity: 7 });
     await expect(client.returns.reject({ id: asked.id })).rejects.toMatchObject({
       code: 'DECIDED',
@@ -228,6 +252,7 @@ describe('returns', () => {
 
   it('checks the permission of each step and keeps organisations apart', async () => {
     const owner = clientAs('org-returns-access');
+    await placeAt(owner, BRANCH);
     const water = await stocked(owner, 'WATER', 1000);
 
     const order = await owner.orders.checkout({
@@ -253,6 +278,7 @@ describe('returns', () => {
     await expect(viewer.returns.list({})).resolves.toMatchObject({ data: [{ id: asked.id }] });
 
     const stranger = clientAs('org-returns-stranger');
+    await placeAt(stranger, BRANCH);
 
     await expect(stranger.returns.list({})).resolves.toMatchObject({ data: [], totalCount: 0 });
     await expect(stranger.returns.get({ id: asked.id })).rejects.toMatchObject({

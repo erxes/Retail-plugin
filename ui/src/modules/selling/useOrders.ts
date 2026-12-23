@@ -3,6 +3,7 @@ import type { Client } from '@retail/api';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useListFilterParams } from 'erxes-ui';
 import { nextCursor } from '~/components/coreCursor.ts';
+import { useWorkingPlace } from '~/components/places.tsx';
 import { orpc, PLUGIN } from '~/orpc.ts';
 
 type Outputs = InferClientOutputs<Client>;
@@ -27,24 +28,24 @@ export const ACCEPT_TAB = 'accept';
 
 export const DELIVERY_TAB = 'delivery';
 
-export const ORDER_STATUSES: OrderStatus[] = [
-  'draft',
-  'accepted',
-  'shipped',
-  'delivered',
-  'cancelled',
-  'returned',
-];
+/** The order's tab of the trips it went out on, where a failed delivery is put off. */
+export const ATTEMPTS_TAB = 'attempts';
 
 const offsetOf = (cursor: string | undefined) =>
   cursor === undefined ? undefined : Number(cursor);
 
-export const useOrders = (kind: OrderKind) => {
+/**
+ * Every order leaving the place the member works now or coming to it, or at all their places. A
+ * filter naming a branch (Today's counts open the list so) wins over the place.
+ */
+export const useOrders = () => {
   const { filter, search } = useListFilterParams();
+  const place = useWorkingPlace();
+  const at = place && !filter?.includes('"subject.branchId"') ? place : undefined;
 
   return useInfiniteQuery(
     orpc.orders.list.infiniteOptions({
-      input: (cursor: number | undefined) => ({ kind, cursor, search, filter }),
+      input: (cursor: number | undefined) => ({ cursor, search, filter, at }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),
@@ -83,6 +84,7 @@ export const useSellingRefresh = () => {
       orpc.returns.key(),
       orpc.receipts.key(),
       orpc.credit.key(),
+      orpc.payments.key(),
       orpc.priceLists.key(),
       orpc.stock.key(),
       orpc.points.key(),

@@ -84,8 +84,9 @@ describe('shipping', () => {
     expect(shipped).toMatchObject({ status: 'shipped', total, creditAmount: total, cashAmount: 0 });
     expect(shipped.paidAt).toBeInstanceOf(Date);
     expect(shipped.shippedAt).toEqual(shipped.paidAt);
-    await expect(balanceOf(client, at.water, at.drinks)).resolves.toMatchObject({ quantity: 1 });
-    await expect(balanceOf(client, at.milk, at.cold)).resolves.toMatchObject({ quantity: 16 });
+    // The warehouse holds the stock; its gates are only where it is picked.
+    await expect(balanceOf(client, at.water, at.branchId)).resolves.toMatchObject({ quantity: 1 });
+    await expect(balanceOf(client, at.milk, at.branchId)).resolves.toMatchObject({ quantity: 16 });
     await expect(client.stock.reservations({})).resolves.toMatchObject({ items: [] });
     await expect(client.receipts.list({ referenceId: shipped.id })).resolves.toMatchObject({
       data: [{ kind: 'put', number: shipped.number }],
@@ -119,7 +120,7 @@ describe('shipping', () => {
 });
 
 describe('delivering', () => {
-  it('turns the cash collected into a repayment and refused lines into a return to their gate', async () => {
+  it('turns the cash taken into a repayment, and refused lines into a return a keeper counts in', async () => {
     const client = clientAs('org-deliver');
     const at = await stockedWarehouse(client);
     const shop = await storeIn(client, 'Нараа', { creditLimit: 50_000_000, creditDays: 30 });
@@ -128,16 +129,37 @@ describe('delivering', () => {
 
     const delivered = await client.orders.deliver({
       id: shipped.id,
-      collected: 1_000_000,
+      payments: [{ method: 'cash', amount: 1_000_000 }],
       refused: [{ lineId: water?.id ?? '', quantity: 1, reason: 'damaged' }],
     });
 
-    expect(delivered.status).toBe('delivered');
+    expect(delivered).toMatchObject({ status: 'delivered', cashAmount: 1_000_000 });
     expect(delivered.deliveredAt).toBeInstanceOf(Date);
-    await expect(client.returns.list({ orderId: shipped.id })).resolves.toMatchObject({
-      data: [{ status: 'received', refundMethod: 'credit', amount: 780_000, quantity: 1 }],
+
+    const [refused] = (await client.returns.list({ orderId: shipped.id })).data;
+
+    expect(refused).toMatchObject({
+      status: 'received',
+      refundMethod: 'credit',
+      amount: 780_000,
+      quantity: 1,
+      checkedAt: null,
     });
-    await expect(balanceOf(client, at.water, at.drinks)).resolves.toMatchObject({ quantity: 1 });
+    // The refused water rides back with the driver: on its way, not for sale.
+    await expect(balanceOf(client, at.water, at.branchId)).resolves.toMatchObject({
+      quantity: 0,
+      coming: 1,
+    });
+    const { lines } = await client.returns.get({ id: refused?.id ?? '' });
+
+    await client.returns.checkIn({
+      id: refused?.id ?? '',
+      lines: [{ lineId: lines[0]?.id ?? '', restocked: 0, damaged: 1 }],
+    });
+    await expect(balanceOf(client, at.water, at.branchId)).resolves.toMatchObject({
+      quantity: 0,
+      coming: 0,
+    });
 
     const { data } = await client.credit.moves({ companyId: shop });
 
@@ -166,16 +188,22 @@ describe('delivering', () => {
 
     expect(shipped).toMatchObject({ payment: null, cashAmount: shipped.total, creditAmount: 0 });
     await expect(
-      client.orders.deliver({ id: shipped.id, collected: shipped.total - 1 }),
+      client.orders.deliver({
+        id: shipped.id,
+        payments: [{ method: 'cash', amount: shipped.total - 1 }],
+      }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      client.orders.deliver({ id: shipped.id, collected: shipped.total }),
+      client.orders.deliver({
+        id: shipped.id,
+        payments: [{ method: 'cash', amount: shipped.total }],
+      }),
     ).resolves.toMatchObject({ status: 'delivered' });
 
     const returned = await client.orders.return({ id: shipped.id });
 
     expect(returned.status).toBe('returned');
     expect(returned.closedAt).toBeInstanceOf(Date);
-    await expect(balanceOf(client, at.water, at.drinks)).resolves.toMatchObject({ quantity: 6 });
+    await expect(balanceOf(client, at.water, at.branchId)).resolves.toMatchObject({ quantity: 6 });
   });
 });

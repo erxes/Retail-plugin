@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { inTurn } from '#/db/client.ts';
 
 export const PageInput = {
   cursor: z.coerce.number().int().min(0).optional(),
@@ -32,17 +33,41 @@ interface CursorPage<T> {
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
 }
 
-/** Every row a cursor-paged list answers, page after page, up to `max`. */
+/** Every row a cursor-paged list answers, page after page. */
 export const allPages = async <T>(
   page: (cursor?: string) => Promise<CursorPage<T>>,
-  max = Number.POSITIVE_INFINITY,
   cursor?: string,
   found: T[] = [],
 ): Promise<T[]> => {
   const { data, pageInfo } = await page(cursor);
-  const all = [...found, ...data];
 
-  return pageInfo.hasNextPage && pageInfo.endCursor && all.length < max
-    ? allPages(page, max, pageInfo.endCursor, all)
-    : all;
+  for (const row of data) found.push(row);
+
+  return pageInfo.hasNextPage && pageInfo.endCursor
+    ? allPages(page, pageInfo.endCursor, found)
+    : found;
+};
+
+/** Ids core answers for in one call. */
+const CHUNK = 100;
+
+/** Calls of one read on their way to core at once: a whole catalog's leaves it room for others. */
+const AT_ONCE = 8;
+
+/** What core answers for these ids, asked a hundred at a time. */
+export const inChunks = async <T>(
+  ids: Iterable<string>,
+  read: (chunk: string[]) => Promise<T[]>,
+): Promise<T[]> => {
+  const unique = [...new Set(ids)];
+
+  const chunks = Array.from({ length: Math.ceil(unique.length / CHUNK) }, (_, index) =>
+    unique.slice(index * CHUNK, (index + 1) * CHUNK),
+  );
+
+  const lanes = Array.from({ length: Math.min(AT_ONCE, chunks.length) }, (_, lane) =>
+    chunks.filter((_chunk, index) => index % AT_ONCE === lane),
+  );
+
+  return (await Promise.all(lanes.map((lane) => inTurn(lane, read)))).flat(2);
 };

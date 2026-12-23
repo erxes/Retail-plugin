@@ -1,6 +1,5 @@
-import { IconBuildingStore, IconTrash } from '@tabler/icons-react';
+import { IconBuildingStore } from '@tabler/icons-react';
 import {
-  Button,
   PanelField,
   PanelSection,
   Skeleton,
@@ -10,10 +9,12 @@ import {
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
+import { PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { useZone } from './useB2b.tsx';
 import { useB2bSteps } from './useB2bSteps.ts';
 import { ZoneForm } from './ZoneForm.tsx';
+import { LoadError, NotLoaded } from '~/components/LoadError.tsx';
 
 export const ZoneNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <ZoneForm onSaved={(zone) => onCreated(zone.id)} onCancel={onCancel} />
@@ -24,11 +25,9 @@ export const ZoneTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (zone.isPending) return <Skeleton className="h-4 w-32" />;
 
-  return (
-    <span className="truncate">
-      {zone.data ? `${zone.data.code} · ${zone.data.name}` : zone.error?.message}
-    </span>
-  );
+  if (!zone.data) return <NotLoaded />;
+
+  return <span className="truncate">{`${zone.data.code} · ${zone.data.name}`}</span>;
 };
 
 export const ZoneDetail = ({ contentId }: TRecordSlotProps) => {
@@ -37,12 +36,7 @@ export const ZoneDetail = ({ contentId }: TRecordSlotProps) => {
 
   if (zone.isPending) return <Spinner area="lg" />;
 
-  if (zone.isError)
-    return (
-      <p role="alert" className="p-3 text-xs text-destructive">
-        {zone.error.message}
-      </p>
-    );
+  if (zone.isError) return <LoadError error={zone.error} className="p-3" />;
 
   const stores = (
     <PanelSection title={t('zone', 'Zone')}>
@@ -62,22 +56,18 @@ export const ZoneDetail = ({ contentId }: TRecordSlotProps) => {
 };
 
 export const ZoneActions = ({ contentId }: TRecordSlotProps) => {
-  const { t } = useTranslation('retail');
   const can = useCan();
-  const zone = useZone(contentId);
+  const zone = useZone(contentId).data;
   const steps = useB2bSteps();
-
-  if (!zone.data || zone.data.storesTotal > 0 || !can(PERMISSIONS.b2bManage)) return null;
+  const { remove } = useRecordActions();
 
   return (
-    <Button
-      size="icon"
-      variant="ghost"
-      aria-label={t('delete', 'Delete')}
-      disabled={steps.pending}
-      onClick={() => steps.removeZone(contentId)}
-    >
-      <IconTrash />
-    </Button>
+    <PanelActions
+      actions={[
+        zone?.storesTotal === 0 &&
+          can(PERMISSIONS.b2bManage) &&
+          remove(() => steps.removeZone(contentId), steps.pending),
+      ]}
+    />
   );
 };

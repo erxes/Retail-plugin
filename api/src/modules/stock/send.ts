@@ -1,4 +1,4 @@
-import type { StockDocumentInput, StockMoveLine } from '@erxes/core-contract';
+import type { StockDocumentInput } from '@erxes/core-contract';
 import { coreAnswered, enqueueJob, passCoreError } from '@erxes/plugin-sdk';
 import { ORPCError } from '@orpc/server';
 import { sql } from 'drizzle-orm';
@@ -19,12 +19,6 @@ const RETRY_AFTER_MS = 60_000;
 export const StockDoc = z.object({ docType: z.string().min(1).max(60), docId: z.string().min(1) });
 
 export type StockDoc = z.infer<typeof StockDoc>;
-
-/** What a record moves now, every line, as core takes it. */
-export interface Moves {
-  lines: StockMoveLine[];
-  date: Date;
-}
 
 /** The record's stock goes to core after its transaction commits; the job sends it again if not. */
 export const queueStock = (tx: Tx, orgId: string, doc: StockDoc) =>

@@ -1,4 +1,3 @@
-import { unitQueries } from '@erxes/core-contract/client';
 import {
   IconBuildingStore,
   IconCalendarEvent,
@@ -17,7 +16,6 @@ import {
   PanelFormLayout,
   PanelFormRow,
   PanelSection,
-  SelectBranches,
   SelectProduct,
   toAmountInput,
 } from 'erxes-ui';
@@ -25,10 +23,12 @@ import type { ReactNode } from 'react';
 import { type Control, Controller, useFieldArray, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { productQueries } from '@/products/productQueries.ts';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { type PriceList, useSellingRefresh } from './useOrders.ts';
 import { afterDay, dayBefore } from '~/components/days.ts';
 import { CURRENCY } from '~/components/currency.ts';
+import { PlaceSelect } from '~/components/places.tsx';
 
 interface ItemValues {
   productId: string;
@@ -209,11 +209,11 @@ const ListRows = ({ control }: { control: Control<PriceListValues> }) => {
             icon={IconBuildingStore}
             hint={t('price-list-branch-hint', 'Left empty, it holds in every branch.')}
           >
-            <SelectBranches.Field
-              units={unitQueries}
+            <PlaceSelect
               value={field.value}
-              onValueChange={(value) => field.onChange(typeof value === 'string' ? value : '')}
-              placeholder={t('all-branches', 'All branches')}
+              onValueChange={field.onChange}
+              kinds={['warehouse', 'store']}
+              allLabel={t('all-places', 'All places')}
             />
           </PanelFormRow>
         )}
@@ -272,7 +272,11 @@ export const PriceListForm = ({
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
@@ -281,11 +285,7 @@ export const PriceListForm = ({
         {before}
         <ListRows control={form.control} />
         <ItemsEditor control={form.control} />
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );

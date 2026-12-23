@@ -178,17 +178,21 @@ describe('auth', () => {
   });
 });
 
+/** The hub's POS as an older hub kept it, one this hub can't read. */
+const keepOldConfig = () =>
+  db.update(poses).set({ config: { pos: { name: 'Old shape' } }, pulledAt: new Date(0) });
+
 describe('an outdated config', () => {
   it('is pulled again when the hub can no longer read it', async () => {
     await hub().configs.fetch({ token: TOKEN });
-    await db.update(poses).set({ config: { pos: { name: 'Old shape' } } });
+    await keepOldConfig();
 
     expect((await hub().configs.current({ posId: 'pos-1' })).pos.name).toBe('Main till');
   });
 
   it('asks to sync when it can’t be pulled', async () => {
     await hub().configs.fetch({ token: TOKEN });
-    await db.update(poses).set({ config: { pos: { name: 'Old shape' } } });
+    await keepOldConfig();
     answer.status = 503;
 
     await expect(hub().configs.current({ posId: 'pos-1' })).rejects.toMatchObject({

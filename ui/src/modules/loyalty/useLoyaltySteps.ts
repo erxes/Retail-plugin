@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
-import { toast, useConfirm, useOpenRecord } from 'erxes-ui';
+import { toast, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
 import { COUPON_TYPE, useLoyaltyRefresh } from './useLoyalty.ts';
 
@@ -8,7 +9,7 @@ const onError = (error: Error) => toast({ variant: 'destructive', description: e
 
 export const useLoyaltySteps = () => {
   const { t } = useTranslation('retail');
-  const { confirm } = useConfirm();
+  const { ask, askDelete } = useAsk();
   const { dismiss } = useOpenRecord();
   const refresh = useLoyaltyRefresh();
   const moved = { onSuccess: refresh, onError };
@@ -30,13 +31,18 @@ export const useLoyaltySteps = () => {
     archiveCoupon: (id: string) => couponStatus.mutate({ id, status: 'archived' }),
     restoreCoupon: (id: string) => couponStatus.mutate({ id, status: 'active' }),
     removeCoupon: (id: string) =>
-      void confirm({ message: t('coupon-delete-confirm', 'Delete this coupon?') }).then(() =>
+      askDelete(t('coupon-delete-confirm', 'Delete this coupon?'), () =>
         removeCoupon.mutate({ id }),
       ),
     voidVoucher: (id: string) =>
-      void confirm({
-        message: t('voucher-void-confirm', 'Void this voucher? It no longer pays.'),
-      }).then(() => voucherStatus.mutate({ id, status: 'void' })),
+      ask(
+        {
+          message: t('voucher-void-confirm', 'Void this voucher? It no longer pays.'),
+          act: t('void-voucher', 'Void'),
+          destructive: true,
+        },
+        () => voucherStatus.mutate({ id, status: 'void' }),
+      ),
     issueVoucher: (id: string) => voucherStatus.mutate({ id, status: 'issued' }),
     pending: couponStatus.isPending || voucherStatus.isPending || removeCoupon.isPending,
   };

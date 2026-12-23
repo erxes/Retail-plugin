@@ -1,8 +1,9 @@
 import { ORPCError } from '@orpc/server';
-import { and, asc, eq, max } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, max } from 'drizzle-orm';
 import { z } from 'zod';
 import { inTurn, type Tx } from '#/db/client.ts';
 import { orders, tripStops } from '#/db/schema.ts';
+import { checkReach } from '#/modules/places/access.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { lockedTrip, TripWithStops, tripWithStops } from './rows.ts';
@@ -14,17 +15,37 @@ const Id = z.string().trim().min(1).max(100);
 type Errors = { [K in keyof typeof tripErrors]: () => Error };
 
 /** The trip, locked with every other trip of the organisation, while it is still planned. */
-const plannedTrip = async (tx: Tx, orgId: string, id: string, errors: Errors) => {
-  await lockTrips(tx, orgId);
+const plannedTrip = async (
+  tx: Tx,
+  member: { orgId: string; userId: string },
+  id: string,
+  errors: Errors,
+) => {
+  await lockTrips(tx, member.orgId);
 
   const trip = await lockedTrip(tx, id);
+
+  await checkReach(member, trip.branchId);
 
   if (trip.status !== 'planned') throw errors.WRONG_STATUS();
 
   return trip;
 };
 
-/** An order a trip can take: accepted, leaving from the trip's warehouse, on no other trip. */
+/** Whether a shipped order's last delivery failed: it goes out again on another trip. */
+const goesOutAgain = async (tx: Tx, orderId: string) =>
+  (
+    await tx
+      .select({ id: tripStops.id })
+      .from(tripStops)
+      .where(and(eq(tripStops.orderId, orderId), isNotNull(tripStops.failedAt)))
+      .limit(1)
+  ).length > 0;
+
+/**
+ * An order a trip can take: accepted, or shipped once and failed to deliver; leaving from the
+ * trip's warehouse, on no other trip.
+ */
 const takesOrder = async (
   tx: Tx,
   trip: { id: string; branchId: string },
@@ -45,7 +66,9 @@ const takesOrder = async (
 
   if (stop) throw errors.ON_TRIP();
 
-  if (order.status !== 'accepted') throw errors.NOT_ACCEPTED();
+  const again = order.status === 'shipped' && (await goesOutAgain(tx, orderId));
+
+  if (order.status !== 'accepted' && !again) throw errors.NOT_ACCEPTED();
 
   if (order.branchId !== trip.branchId)
     throw new ORPCError('BAD_REQUEST', {
@@ -77,7 +100,7 @@ const addOrders = writes(PERMISSIONS.tripManage)
   .input(z.object({ id: Id, orderIds: z.array(Id).min(1).max(200) }))
   .output(TripWithStops)
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    const trip = await plannedTrip(tx, member.orgId, input.id, errors);
+    const trip = await plannedTrip(tx, member, input.id, errors);
     const ids = [...new Set(input.orderIds)];
 
     const taken = await inTurn(ids, (orderId) =>
@@ -100,7 +123,7 @@ const removeOrder = writes(PERMISSIONS.tripManage)
   .input(z.object({ id: Id, orderId: Id }))
   .output(TripWithStops)
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    await plannedTrip(tx, member.orgId, input.id, errors);
+    await plannedTrip(tx, member, input.id, errors);
 
     const [gone] = await tx
       .delete(tripStops)
@@ -120,7 +143,7 @@ const moveStop = writes(PERMISSIONS.tripManage)
   .input(z.object({ id: Id, stopId: Id, position: z.number().int().min(1).max(1000) }))
   .output(TripWithStops)
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    await plannedTrip(tx, member.orgId, input.id, errors);
+    await plannedTrip(tx, member, input.id, errors);
 
     const stops = await tx
       .select({ id: tripStops.id, position: tripStops.position })

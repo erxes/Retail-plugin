@@ -9,8 +9,15 @@ import { logger } from '#/logger.ts';
 import { categoryChain, productsById } from '#/orders/catalog.ts';
 import type { Till } from '#/orders/save.ts';
 
-/** Retail answers at most this many products at a time. */
-const BATCH = 500;
+/** Rows a statement writes: SQLite takes 32,766 values in one. */
+const BATCH = 5000;
+
+/** The stock as the hub knows it: a product not among `byProduct` has none. */
+export interface KnownStock {
+  /** When it was fetched; null while the hub has never had it. */
+  fetchedAt: Date | null;
+  byProduct: Map<string, number>;
+}
 
 /**
  * What the POS's open orders hold, by product: saved and not paid yet, so another sale can't take
@@ -39,19 +46,19 @@ const heldByOpenOrders = async (posId: string, exceptOrderId?: string) =>
   );
 
 /**
- * The POS's free stock, by product id: what the hub keeps less what its open orders hold, the
- * order being changed (`exceptOrderId`) left out.
+ * The POS's free stock: what the hub keeps less what its open orders hold, the order being changed
+ * (`exceptOrderId`) left out.
  */
-export const stockOf = async (posId: string, exceptOrderId?: string) => {
+export const stockOf = async (posId: string, exceptOrderId?: string): Promise<KnownStock> => {
+  const [pos] = await db.select({ stockAt: poses.stockAt }).from(poses).where(eq(poses.id, posId));
   const held = await heldByOpenOrders(posId, exceptOrderId);
   const kept = await db.select().from(remainders).where(eq(remainders.posId, posId));
+  const byProduct = new Map(kept.map((row) => [row.productId, row.remainder]));
 
-  return new Map(
-    kept.map((row) => [
-      row.productId,
-      { ...row, remainder: row.remainder - (held.get(row.productId) ?? 0) },
-    ]),
-  );
+  for (const [productId, quantity] of held)
+    byProduct.set(productId, (byProduct.get(productId) ?? 0) - quantity);
+
+  return { fetchedAt: pos?.stockAt ?? null, byProduct };
 };
 
 /**
@@ -81,43 +88,35 @@ const unpushedSales = async (posId: string) =>
   );
 
 /**
- * Fetches every product's free stock where the till sells it again, replacing what the hub kept,
- * less what it sold that retail doesn't have yet.
+ * Fetches the store's free stock again, replacing what the hub kept, less what it sold that retail
+ * doesn't have yet.
  */
-export const refetchRemainders = async (till: Pick<Till, 'posId' | 'token' | 'config'>) => {
-  const ids = till.config.products.map(({ id }) => id);
+export const refetchRemainders = async (till: Pick<Till, 'posId' | 'token'>) => {
+  const fetched = await callRetail(till.token, '/remainders', PosRemainders);
+  const byProduct = new Map(fetched.remainders.map((row) => [row.productId, row.remainder]));
 
-  const batches = Array.from({ length: Math.ceil(ids.length / BATCH) }, (_, index) =>
-    ids.slice(index * BATCH, (index + 1) * BATCH),
+  for (const [productId, quantity] of await unpushedSales(till.posId))
+    byProduct.set(productId, (byProduct.get(productId) ?? 0) - quantity);
+
+  const rows = [...byProduct].map(([productId, remainder]) => ({
+    posId: till.posId,
+    productId,
+    remainder,
+  }));
+
+  const batches = Array.from({ length: Math.ceil(rows.length / BATCH) }, (_, index) =>
+    rows.slice(index * BATCH, (index + 1) * BATCH),
   );
 
-  const fetched = (
-    await Promise.all(
-      batches.map((productIds) =>
-        callRetail(till.token, '/remainders', PosRemainders, { productIds }),
-      ),
-    )
-  ).flatMap((answer) => answer.remainders);
-
-  const now = new Date();
-  const unpushed = await unpushedSales(till.posId);
+  const stockAt = new Date();
 
   await db.transaction(async (tx) => {
     await tx.delete(remainders).where(eq(remainders.posId, till.posId));
-
-    if (fetched.length) {
-      await tx.insert(remainders).values(
-        fetched.map((row) => ({
-          posId: till.posId,
-          productId: row.productId,
-          remainder: row.remainder - (unpushed.get(row.productId) ?? 0),
-          fetchedAt: now,
-        })),
-      );
-    }
+    await Promise.all(batches.map((batch) => tx.insert(remainders).values(batch)));
+    await tx.update(poses).set({ stockAt }).where(eq(poses.id, till.posId));
   });
 
-  return { count: fetched.length, fetchedAt: now };
+  return { count: rows.length, fetchedAt: stockAt };
 };
 
 /**
@@ -135,7 +134,7 @@ export const refreshStock = async (posId?: string) => {
       const { token, config } = await storedPos(id);
 
       if (config.pos.showRemainder || config.pos.checkRemainder)
-        await refetchRemainders({ posId: id, token, config });
+        await refetchRemainders({ posId: id, token });
     }),
   );
 };
@@ -156,9 +155,12 @@ const moveKept = async (
   await Promise.all(
     lines.map((line) =>
       tx
-        .update(remainders)
-        .set({ remainder: sql`${remainders.remainder} + ${sign * line.quantity}` })
-        .where(and(eq(remainders.posId, posId), eq(remainders.productId, line.productId))),
+        .insert(remainders)
+        .values({ posId, productId: line.productId, remainder: sign * line.quantity })
+        .onConflictDoUpdate({
+          target: [remainders.posId, remainders.productId],
+          set: { remainder: sql`${remainders.remainder} + excluded.remainder` },
+        }),
     ),
   );
 };
@@ -173,14 +175,14 @@ export const putBack = (tx: Tx, posId: string, lines: { productId: string; quant
 
 /**
  * Refuses a line that would sell more than the kept stock, when the POS checks it and the
- * product's category isn't excluded. A product the hub has no stock for yet isn't checked.
+ * product's category isn't excluded. Before the hub's first fetch nothing is checked.
  */
 export const checkStock = (
   config: ClientConfig,
-  stock: Map<string, { remainder: number }>,
+  { fetchedAt, byProduct }: KnownStock,
   items: { productId: string; quantity: number }[],
 ) => {
-  if (!config.pos.checkRemainder) return;
+  if (!config.pos.checkRemainder || !fetchedAt) return;
 
   const excluded = new Set(config.pos.checkExcludeCategoryIds);
   const products = productsById(config);
@@ -192,13 +194,13 @@ export const checkStock = (
 
   const short = [...wanted].flatMap(([productId, quantity]) => {
     const product = products.get(productId);
-    const kept = stock.get(productId);
+    const left = byProduct.get(productId) ?? 0;
 
-    if (!product || !kept || kept.remainder >= quantity) return [];
+    if (!product || left >= quantity) return [];
 
     if (categoryChain(config, product.categoryId).some((id) => excluded.has(id))) return [];
 
-    return [`${product.name}: үлдэгдэл ${kept.remainder}`];
+    return [`${product.name}: үлдэгдэл ${left}`];
   });
 
   if (short.length) {

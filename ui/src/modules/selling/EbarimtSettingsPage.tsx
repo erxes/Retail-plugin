@@ -15,6 +15,7 @@ import { PERMISSIONS } from '@retail/api/permissions';
 import { SaveBar, SettingSwitch, SettingsCard } from '~/components/settings.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { orpc, PLUGIN } from '~/orpc.ts';
+import { LoadError } from '~/components/LoadError.tsx';
 
 interface EbarimtValues {
   ebarimt: boolean;
@@ -40,7 +41,7 @@ const EbarimtForm = ({ saved }: { saved: EbarimtValues }) => {
   const save = form.handleSubmit((values) => set.mutate(values));
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
+    <form noValidate className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
       <SettingsCard
         title={t('ebarimt', 'eBarimt')}
         description={t(
@@ -81,11 +82,7 @@ export const EbarimtSettingsPage = () => {
       </PageHeader>
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
-          {settings.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {settings.error.message}
-            </p>
-          )}
+          {settings.isError && <LoadError error={settings.error} />}
           {settings.isPending && <Spinner area="lg" />}
           {settings.data && (
             <EbarimtForm

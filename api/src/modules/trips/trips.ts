@@ -7,7 +7,8 @@ import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { TRIP_STATUSES, trips, vehicles } from '#/db/schema.ts';
 import { zoneOf } from '#/modules/b2b/zones.ts';
-import { placeOf } from '#/modules/places/places.ts';
+import { checkReach, reachOf, withinReach } from '#/modules/places/access.ts';
+import { sellingPlaceOf } from '#/modules/places/places.ts';
 import { nextNumber, numberOrNoteMatch } from '#/modules/stock/numbers.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
@@ -97,10 +98,12 @@ const list = reads(PERMISSIONS.tripManage, PERMISSIONS.tripDrive)
   .handler(async ({ input, context: { tx, member } }) => {
     const offset = input.cursor ?? 0;
     const own = input.mine === true || !member.can(PERMISSIONS.tripManage);
+    const reach = own ? null : await reachOf(member);
 
     const rows = await tripRows(tx)
       .where(
         and(
+          withinReach(reach, trips.branchId),
           input.branchId ? eq(trips.branchId, input.branchId) : undefined,
           input.date ? eq(trips.date, input.date) : undefined,
           input.status ? eq(trips.status, input.status) : undefined,
@@ -131,6 +134,8 @@ const get = reads(PERMISSIONS.tripManage, PERMISSIONS.tripDrive)
 
     mayDrive(member, trip);
 
+    if (trip.driverId !== member.userId) await checkReach(member, trip.branchId);
+
     return trip;
   });
 
@@ -147,8 +152,8 @@ const create = writes(PERMISSIONS.tripManage)
   )
   .output(TripWithStops)
   .handler(async ({ input, context: { tx, member } }) => {
-    if ((await placeOf(tx, input.branchId)).kind === 'gate')
-      throw new ORPCError('BAD_REQUEST', { message: 'A trip leaves from a warehouse or a store' });
+    await sellingPlaceOf(tx, input.branchId);
+    await checkReach(member, input.branchId);
 
     if (input.zoneId) await zoneOf(tx, input.zoneId);
 
@@ -165,7 +170,11 @@ const remove = writes(PERMISSIONS.tripManage)
   .handler(async ({ input, context: { tx, member }, errors }) => {
     await lockTrips(tx, member.orgId);
 
-    if ((await lockedTrip(tx, input.id)).status !== 'planned') throw errors.WRONG_STATUS();
+    const trip = await lockedTrip(tx, input.id);
+
+    await checkReach(member, trip.branchId);
+
+    if (trip.status !== 'planned') throw errors.WRONG_STATUS();
 
     await tx.delete(trips).where(eq(trips.id, input.id));
 

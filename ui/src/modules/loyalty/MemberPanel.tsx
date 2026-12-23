@@ -17,22 +17,23 @@ import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
 import { CUSTOMER_TYPE, useCustomer } from '@/contacts/useContacts.ts';
+import { PanelActions } from '~/components/PanelActions.tsx';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
+import { FormError } from '~/components/FormError.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
 import { useLoyaltyRefresh, usePointBalance, usePointMoves } from './useLoyalty.ts';
 import { CURRENCY } from '~/components/currency.ts';
+import { NotLoaded } from '~/components/LoadError.tsx';
 
 export const MemberTitle = ({ contentId }: TRecordSlotProps) => {
   const customer = useCustomer(contentId);
 
   if (customer.isPending) return <Skeleton className="h-4 w-32" />;
 
-  return (
-    <span className="truncate">
-      {customer.data ? customerTitle(customer.data) : customer.error?.message}
-    </span>
-  );
+  if (!customer.data) return <NotLoaded />;
+
+  return <span className="truncate">{customerTitle(customer.data)}</span>;
 };
 
 const Balance = ({ customerId }: { customerId: string }) => {
@@ -122,7 +123,11 @@ const AdjustForm = ({ customerId: contentId }: { customerId: string }) => {
   );
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={() => form.reset()}
         saving={adjust.isPending}
@@ -163,11 +168,7 @@ const AdjustForm = ({ customerId: contentId }: { customerId: string }) => {
             </PanelFormRow>
           )}
         />
-        {adjust.error && (
-          <p role="alert" className="text-xs text-destructive">
-            {adjust.error.message}
-          </p>
-        )}
+        <FormError error={adjust.error} />
         <Moves customerId={contentId} />
       </PanelFormLayout>
     </form>
@@ -189,13 +190,15 @@ export const MemberActions = ({ contentId }: TRecordSlotProps) => {
   const { open } = useOpenRecord();
 
   return (
-    <Button
-      size="sm"
-      variant="secondary"
-      onClick={() => open({ contentType: CUSTOMER_TYPE, contentId })}
-    >
-      <IconExternalLink />
-      {t('open-customer', 'Open customer')}
-    </Button>
+    <PanelActions
+      actions={[
+        {
+          value: 'customer',
+          label: t('open-customer', 'Open customer'),
+          icon: IconExternalLink,
+          onSelect: () => open({ contentType: CUSTOMER_TYPE, contentId }),
+        },
+      ]}
+    />
   );
 };

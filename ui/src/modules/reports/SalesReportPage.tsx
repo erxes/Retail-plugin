@@ -5,12 +5,11 @@ import {
   PageHeader,
   ReportPageContainer,
   Spinner,
-  useMoney,
+  useFormat,
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { downloadCsv } from '~/components/csv.ts';
 import { ReportPeriodPickers, useReportPeriod } from './ReportPeriod.tsx';
-import { CURRENCY } from '~/components/currency.ts';
 import { Kpi, percent, Section } from './ReportSections.tsx';
 import { ProductSalesTable, SalesTable, tugrik, useSalesColumns } from './SalesTables.tsx';
 import {
@@ -20,35 +19,37 @@ import {
   TOP_PRODUCTS,
   useSalesReport,
 } from './useSalesReport.ts';
+import { LoadError } from '~/components/LoadError.tsx';
 
 const Kpis = ({ totals }: { totals: SalesAmounts }) => {
   const { t } = useTranslation('retail');
-  const money = useMoney();
+  const { number } = useFormat();
+  const mnt = (minor: number) => number(tugrik(minor));
   const other = totals.total - totals.cashAmount;
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4">
+    <div className="grid gap-3 @sm:grid-cols-2 @2xl:grid-cols-4 print:grid-cols-4">
       <Kpi
         label={t('sales-total', 'Sales')}
-        value={money(totals.total, CURRENCY)}
+        value={mnt(totals.total)}
         note={t('report-orders', { count: totals.count, defaultValue: '{{count}} orders' })}
       />
       <Kpi
         label={t('average-ticket', 'Average ticket')}
-        value={money(totals.count > 0 ? Math.round(totals.total / totals.count) : 0, CURRENCY)}
+        value={mnt(totals.count > 0 ? totals.total / totals.count : 0)}
         note={t('average-ticket-note', 'Sales divided by orders')}
       />
       <Kpi
         label={t('cash', 'Cash')}
-        value={money(totals.cashAmount, CURRENCY)}
+        value={mnt(totals.cashAmount)}
         note={t('share-of-sales', {
           share: percent(totals.cashAmount, totals.total),
           defaultValue: '{{share}} of sales',
         })}
       />
       <Kpi
-        label={t('card-and-other', 'Card and other')}
-        value={money(other, CURRENCY)}
+        label={t('not-cash', 'Not in cash')}
+        value={mnt(other)}
         note={t('share-of-sales', {
           share: percent(other, totals.total),
           defaultValue: '{{share}} of sales',
@@ -140,7 +141,7 @@ export const SalesReportPage = () => {
         </PageHeader.End>
       </PageHeader>
       <ReportPageContainer onExport={totals?.count ? download : undefined}>
-        <div className="flex flex-col gap-6 p-6 print:p-0">
+        <div className="@container flex flex-col gap-6 p-6 print:p-0">
           <header className="flex flex-wrap items-end justify-between gap-2 border-b pb-3">
             <div>
               <h2 className="text-lg font-bold">{t('sales-report', 'Sales')}</h2>
@@ -153,11 +154,7 @@ export const SalesReportPage = () => {
             </p>
           </header>
           {query.isPending && <Spinner area="lg" />}
-          {query.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {query.error.message}
-            </p>
-          )}
+          {query.isError && <LoadError error={query.error} />}
           {totals?.count === 0 && (
             <p className="text-sm text-muted-foreground">
               {t('sales-empty', 'Nothing was sold in this period.')}

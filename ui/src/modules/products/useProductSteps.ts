@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast, useConfirm, useOpenRecord } from 'erxes-ui';
+import { toast, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
 import { PRODUCT_CATEGORY_TYPE, PRODUCT_TYPE } from './useProducts.ts';
 
@@ -17,7 +18,7 @@ const onError = (error: Error) => toast({ variant: 'destructive', description: e
 
 export const useProductSteps = () => {
   const { t } = useTranslation('retail');
-  const { confirm } = useConfirm();
+  const { askDelete } = useAsk();
   const { dismiss } = useOpenRecord();
   const refresh = useProductsRefresh();
 
@@ -43,16 +44,12 @@ export const useProductSteps = () => {
     archive: (id: string) => setStatus.mutate({ id, status: 'archived' }),
     restore: (id: string) => setStatus.mutate({ id, status: 'active' }),
     remove: (id: string) =>
-      void confirm({ message: t('product-delete-confirm', 'Delete this product?') }).then(() =>
-        remove.mutate({ id }),
-      ),
+      askDelete(t('product-delete-confirm', 'Delete this product?'), () => remove.mutate({ id })),
     removeCategory: (id: string) =>
-      void confirm({
-        message: t(
-          'category-delete-confirm',
-          'Delete this category? Its products keep no category.',
-        ),
-      }).then(() => removeCategory.mutate({ id })),
+      askDelete(
+        t('category-delete-confirm', 'Delete this category? Its products keep no category.'),
+        () => removeCategory.mutate({ id }),
+      ),
     pending: setStatus.isPending || remove.isPending || removeCategory.isPending,
   };
 };

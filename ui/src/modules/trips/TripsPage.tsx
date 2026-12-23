@@ -223,6 +223,7 @@ export const TripsPage = () => {
           fields={useFields()}
           members={memberQueries}
           totalCount={isPending ? undefined : rows.length}
+          totalCapped={hasNextPage}
         />
       </ViewBar>
       <CursorTable

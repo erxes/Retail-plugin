@@ -19,6 +19,7 @@ import {
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { type Voucher, useLoyaltyRefresh } from './useLoyalty.ts';
 import { afterDay } from '~/components/days.ts';
@@ -102,7 +103,11 @@ export const VoucherForm = ({
   );
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel}
         saving={create.isPending}
@@ -142,11 +147,7 @@ export const VoucherForm = ({
         <PanelFormRow label={t('note', 'Note')} icon={IconNotes} htmlFor="voucher-note">
           <Textarea id="voucher-note" {...form.register('note')} />
         </PanelFormRow>
-        {create.error && (
-          <p role="alert" className="text-xs text-destructive">
-            {create.error.message}
-          </p>
-        )}
+        <FormError error={create.error} />
       </PanelFormLayout>
     </form>
   );

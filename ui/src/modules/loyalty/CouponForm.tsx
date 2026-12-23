@@ -21,6 +21,7 @@ import {
 import type { ReactNode } from 'react';
 import { type Control, Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { type Coupon, useLoyaltyRefresh } from './useLoyalty.ts';
 import { afterDay, dayBefore } from '~/components/days.ts';
@@ -202,7 +203,11 @@ export const CouponForm = ({
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
@@ -230,11 +235,7 @@ export const CouponForm = ({
         </PanelFormRow>
         <DiscountRows control={form.control} />
         <LimitRows control={form.control} />
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );

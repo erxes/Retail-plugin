@@ -2,9 +2,9 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import { dayIn, lastDays, LOCAL_ZONE, momentIn } from '#/days.ts';
 import { stockDocuments } from '#/db/schema.ts';
-import { branchesWithin, inPlace } from '#/modules/places/leaves.ts';
-import { listProducts } from '#/modules/products/core.ts';
-import { lotsOf, stockRows } from '#/modules/stock/core.ts';
+import { inScope, type Scope, spotsOf } from '#/modules/places/scope.ts';
+import { atKey } from '#/modules/stock/present.ts';
+import { lotsIn } from '#/modules/stock/core.ts';
 import { flowsOf } from '#/modules/stock/flows.ts';
 
 const EXPIRING_DAYS = 30;
@@ -15,29 +15,35 @@ const TOP = 6;
 
 const DAY_MS = 86_400_000;
 
-/** Core's stock of retail's products, over a place and its gates or every place. */
-export const placeStock = async (tx: Tx, orgId: string, branchId?: string) => {
-  const ids = (await listProducts(orgId, {})).map((product) => product.id);
-  const within = branchId ? new Set(await branchesWithin(tx, branchId)) : undefined;
-
-  const inside = (one: { branchId: string | null }) =>
-    one.branchId !== null && (!within || within.has(one.branchId));
+/** What the scope's places have on hand: every lot, and each product's units at each place. */
+export const placeStock = async (tx: Tx, orgId: string, scope: Scope) => {
+  const lots = await lotsIn(orgId, await spotsOf(tx, scope));
 
   return {
-    rows: (await stockRows(orgId, ids)).filter(inside),
-    lots: (await lotsOf(orgId, ids)).filter(inside),
+    lots,
+    rows: [...Map.groupBy(lots, atKey).values()].flatMap((same) =>
+      same[0]
+        ? [
+            {
+              productId: same[0].productId,
+              branchId: same[0].branchId,
+              units: Math.round(same.reduce((sum, lot) => sum + lot.count, 0) * 1000) / 1000,
+            },
+          ]
+        : [],
+    ),
   };
 };
 
 export type PlaceStock = Awaited<ReturnType<typeof placeStock>>;
 
 const unitsOf = (rows: PlaceStock['rows']) =>
-  rows.reduce((sum, row) => sum + Math.max(row.remainder ?? 0, 0), 0);
+  rows.reduce((sum, row) => sum + Math.max(row.units, 0), 0);
 
 export const stockTotals = ({ rows }: PlaceStock) => ({
   units: unitsOf(rows),
-  inStock: rows.filter((row) => (row.remainder ?? 0) > 0).length,
-  belowZero: rows.filter((row) => (row.remainder ?? 0) < 0).length,
+  inStock: rows.filter((row) => row.units > 0).length,
+  belowZero: rows.filter((row) => row.units < 0).length,
 });
 
 export const stockByBranch = ({ rows }: PlaceStock) =>
@@ -84,10 +90,10 @@ export const expiringLots = ({ lots }: PlaceStock) => {
 };
 
 /** Units in and out each of the last 14 days, from retail's own records. */
-export const movesByDay = async (tx: Tx, zone: string, branchId?: string) => {
+export const movesByDay = async (tx: Tx, zone: string, scope: Scope) => {
   const days = lastDays(zone, CHART_DAYS);
   const from = momentIn(days[0] ?? dayIn(new Date(), zone), 0, zone);
-  const flows = await flowsOf(tx, { from, to: new Date() }, zone, branchId);
+  const flows = await flowsOf(tx, { from, to: new Date() }, zone, scope);
 
   return days.map((day) => {
     const of = flows.filter((flow) => flow.day === day);
@@ -100,7 +106,7 @@ export const movesByDay = async (tx: Tx, zone: string, branchId?: string) => {
   });
 };
 
-export const recentDocuments = (tx: Tx, branchId?: string) =>
+export const recentDocuments = (tx: Tx, scope: Scope) =>
   tx
     .select({
       id: stockDocuments.id,
@@ -110,6 +116,6 @@ export const recentDocuments = (tx: Tx, branchId?: string) =>
       postedAt: sql<Date>`${stockDocuments.postedAt}`.mapWith(stockDocuments.postedAt),
     })
     .from(stockDocuments)
-    .where(and(inPlace(stockDocuments.branchId, branchId), eq(stockDocuments.status, 'posted')))
+    .where(and(inScope(scope, stockDocuments.branchId), eq(stockDocuments.status, 'posted')))
     .orderBy(desc(stockDocuments.postedAt))
     .limit(TOP);

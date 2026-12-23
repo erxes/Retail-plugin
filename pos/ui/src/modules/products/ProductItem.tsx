@@ -1,10 +1,9 @@
 import { IconPlus } from '@tabler/icons-react';
 import { cn } from 'erxes-ui';
 import { useConfig } from '@/hooks/useConfig';
-import { useAddToCart, useStockLimit } from '@/hooks/useStock';
 import { formatNum, symbolOf, toMajor } from '@/lib/money';
 import type { Product } from '@/lib/types';
-import { type Kept, Remainder } from './Remainder';
+import { Remainder } from './Remainder';
 
 const initialsOf = (value: string) =>
   value
@@ -17,18 +16,19 @@ const initialsOf = (value: string) =>
 
 export const ProductItem = ({
   product,
-  kept,
+  left,
   inCart,
+  soldOut,
+  onAdd,
 }: {
   product: Product;
-  kept?: Kept;
+  /** What is free of it, when the till shows stock. */
+  left: number | undefined;
   inCart: number;
+  soldOut: boolean;
+  onAdd: (product: Product) => void;
 }) => {
-  const addToCart = useAddToCart();
   const { currency } = useConfig();
-  const limit = useStockLimit()(product.id);
-  // The stock has no more of it than the cart already holds.
-  const soldOut = limit !== undefined && inCart >= limit;
 
   return (
     <div
@@ -69,7 +69,7 @@ export const ProductItem = ({
               {symbolOf(currency)}
             </span>
           </span>
-          <Remainder kept={kept} />
+          <Remainder left={left} />
         </div>
         <span
           aria-hidden
@@ -81,7 +81,7 @@ export const ProductItem = ({
       <button
         type="button"
         aria-label={`${product.name} — Сагсанд нэмэх`}
-        onClick={() => addToCart(product)}
+        onClick={() => onAdd(product)}
         className="absolute inset-0 cursor-pointer rounded-lg focus-visible:outline-hidden"
       />
     </div>

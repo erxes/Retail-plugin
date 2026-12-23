@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { clientAs, productIn } from '#/test/member.ts';
+import { fakeCore } from '#/test/core.ts';
+import { clientAs, productIn, placeAt } from '#/test/member.ts';
 
 describe('products', () => {
   it('keeps codes and barcodes unique and checks the classification code', async () => {
     const client = clientAs('org-products');
+    await placeAt(client, 'shop');
 
     const cola = await client.products.create({
       code: 'COLA-05',
@@ -57,8 +59,32 @@ describe('products', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  it('saves a product sharing its barcode while the barcode stays, and shows its other barcodes', async () => {
+    const orgId = 'org-products-shared';
+    const client = clientAs(orgId);
+
+    await client.products.create({ code: 'A', name: 'Ус 0.5', barcode: '4870009' });
+
+    const shared = fakeCore().productInCore(orgId, {
+      code: 'B',
+      name: 'Ус 0.5 хайрцаг',
+      barcodes: ['4870009', '4870010'],
+    });
+
+    await expect(
+      client.products.update({ id: shared, code: 'B', name: 'Ус 0.5, 12ш', barcode: '4870009' }),
+    ).resolves.toMatchObject({ barcode: '4870009', moreBarcodes: ['4870010'] });
+    await expect(
+      client.products.update({ id: shared, code: 'B', name: 'Ус', barcode: '4870011' }),
+    ).resolves.toMatchObject({ barcode: '4870011', moreBarcodes: ['4870010'] });
+    await expect(
+      client.products.update({ id: shared, code: 'B', name: 'Ус', barcode: '4870009' }),
+    ).rejects.toMatchObject({ code: 'BARCODE_TAKEN' });
+  });
+
   it('archives a product stock uses and deletes one nothing uses', async () => {
     const client = clientAs('org-products-remove');
+    await placeAt(client, 'shop');
     const stocked = await productIn(client, 'STOCKED');
     const unused = await productIn(client, 'UNUSED');
 
@@ -95,6 +121,7 @@ describe('products', () => {
 describe('product categories', () => {
   it('keeps a category out from under itself, deletes an empty one and frees its products', async () => {
     const client = clientAs('org-categories');
+    await placeAt(client, 'shop');
 
     const drinks = await client.productCategories.create({ code: 'DRINKS', name: 'Ундаа' });
 

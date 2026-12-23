@@ -4,7 +4,8 @@ import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { companies, reps, zones } from '#/db/schema.ts';
-import { placeOf } from '#/modules/places/places.ts';
+import { checkReach } from '#/modules/places/access.ts';
+import { sellingPlaceOf } from '#/modules/places/places.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -59,8 +60,9 @@ const save = writes(PERMISSIONS.b2bManage)
   )
   .output(Rep)
   .handler(async ({ input, context: { tx, member } }) => {
-    if ((await placeOf(tx, input.branchId)).kind === 'gate')
-      throw new ORPCError('BAD_REQUEST', { message: 'A rep sells from a warehouse or a store' });
+    // A rep sells from a warehouse or a store the manager works at.
+    await sellingPlaceOf(tx, input.branchId);
+    await checkReach(member, input.branchId);
 
     await allFound(tx, input.zoneIds, zones, 'zone');
     await allFound(tx, input.supplierIds, companies, 'supplier');

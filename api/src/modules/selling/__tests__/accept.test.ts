@@ -83,7 +83,7 @@ describe('accepting orders', () => {
 
     const { items } = await client.pickLists.list({ orderId: order.id });
 
-    expect(sorted(items.map((list) => [list.gateBranchId, list.linesTotal, list.status]))).toEqual(
+    expect(sorted(items.map((list) => [list.gateId, list.linesTotal, list.status]))).toEqual(
       sorted([
         [at.drinks, 1, 'open'],
         [at.cold, 1, 'open'],
@@ -171,12 +171,12 @@ describe('accepting orders', () => {
     const keeper = clientAs(orgId, [PERMISSIONS.pickWork], 'keeper');
     const mine = (await keeper.pickLists.list({})).items;
     const all = (await client.pickLists.list({ orderId: order.id })).items;
-    const cold = all.find((list) => list.gateBranchId === at.cold);
+    const cold = all.find((list) => list.gateId === at.cold);
     const [drinks] = mine;
 
     if (!drinks || !cold) throw new Error('a list per gate');
 
-    expect(mine.map((list) => list.gateBranchId)).toEqual([at.drinks]);
+    expect(mine.map((list) => list.gateId)).toEqual([at.drinks]);
     expect(drinks).toMatchObject({ orderNumber: order.number, companyName: 'Нараа дэлгүүр' });
     await expect(keeper.pickLists.start({ id: cold.id })).rejects.toMatchObject({
       code: 'FORBIDDEN',

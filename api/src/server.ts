@@ -1,4 +1,10 @@
-import { bearerOf, verifyCoreJob, verifyPluginCall, verifyPluginSession } from '@erxes/plugin-sdk';
+import {
+  bearerOf,
+  verifyCoreJob,
+  verifyCoreTransfer,
+  verifyPluginCall,
+  verifyPluginSession,
+} from '@erxes/plugin-sdk';
 import { pluginOpenApi, pluginRestHandler } from '@erxes/plugin-sdk/openapi';
 
 import { onError, ORPCError } from '@orpc/server';
@@ -13,6 +19,7 @@ import { logger } from '#/logger.ts';
 import { router, webRouter } from '#/router.ts';
 import { posClientRoutes } from '#/modules/pos/client/routes.ts';
 import { portalRoutes } from '#/modules/portal/server.ts';
+import { exportOpening, importOpening, OPENING_STOCK } from '#/modules/stock/opening.ts';
 
 const logFailure = (error: unknown) => {
   if (!(error instanceof ORPCError) || error.status >= 500) logger.error(error);
@@ -100,6 +107,34 @@ export const createApp = (log = logger) => {
     await runJob(job);
     res.sendStatus(204);
   });
+
+  // Core's import and export: a page of opening stock to export, a batch to check or stock.
+  app.post(
+    '/api/transfer/:kind',
+    express.text({ type: '*/*', limit: '20mb' }),
+    async (req, res) => {
+      const body = typeof req.body === 'string' ? req.body : '';
+
+      const request = await verifyCoreTransfer(req.headers.authorization, body, {
+        coreUrl: config.coreUrl,
+        plugin: PLUGIN,
+      }).catch(() => null);
+
+      if (!request || request.type !== OPENING_STOCK) {
+        res.sendStatus(request ? 404 : 401);
+
+        return;
+      }
+
+      if (request.kind === 'export') {
+        res.json(await exportOpening(request));
+
+        return;
+      }
+
+      res.json({ rows: await importOpening(request) });
+    },
+  );
 
   if (config.uiDir) app.use('/ui', express.static(config.uiDir));
 

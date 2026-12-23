@@ -1,18 +1,13 @@
-import { IconArchive, IconArchiveOff, IconTrash } from '@tabler/icons-react';
-import {
-  Badge,
-  Button,
-  Skeleton,
-  Spinner,
-  type TRecordDraftProps,
-  type TRecordSlotProps,
-} from 'erxes-ui';
+import { Badge, Skeleton, Spinner, type TRecordDraftProps, type TRecordSlotProps } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
+import { RecordTitle } from '~/components/RecordTitle.tsx';
+import { PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { PriceListForm } from './PriceListForm.tsx';
 import { usePriceList } from './useOrders.ts';
 import { useSellingSteps } from './useSellingSteps.ts';
+import { LoadError, NotLoaded } from '~/components/LoadError.tsx';
 
 export const PriceListNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <PriceListForm onSaved={(list) => onCreated(list.id)} onCancel={onCancel} />
@@ -24,15 +19,14 @@ export const PriceListTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (list.isPending) return <Skeleton className="h-4 w-32" />;
 
-  if (!list.data) return <span className="truncate">{list.error?.message}</span>;
+  if (!list.data) return list.error ? <NotLoaded /> : <span className="truncate" />;
 
   return (
-    <span className="flex min-w-0 items-center gap-2 truncate">
-      <span className="truncate">{list.data.name}</span>
+    <RecordTitle name={list.data.name}>
       {list.data.status === 'archived' && (
         <Badge variant="secondary">{t('archived', 'Archived')}</Badge>
       )}
-    </span>
+    </RecordTitle>
   );
 };
 
@@ -41,45 +35,29 @@ export const PriceListDetail = ({ contentId }: TRecordSlotProps) => {
 
   if (list.isPending) return <Spinner area="lg" />;
 
-  if (list.isError)
-    return (
-      <p role="alert" className="p-3 text-xs text-destructive">
-        {list.error.message}
-      </p>
-    );
+  if (list.isError) return <LoadError error={list.error} className="p-3" />;
 
   return <PriceListForm key={list.data.updatedAt.toISOString()} list={list.data} />;
 };
 
 export const PriceListActions = ({ contentId }: TRecordSlotProps) => {
-  const { t } = useTranslation('retail');
-  const list = usePriceList(contentId);
+  const list = usePriceList(contentId).data;
   const steps = useSellingSteps();
-  const archived = list.data?.status === 'archived';
-  const canManage = useCan()(PERMISSIONS.priceManage);
+  const { archive, remove } = useRecordActions();
+  const archived = list?.status === 'archived';
 
-  if (!canManage) return null;
+  if (!useCan()(PERMISSIONS.priceManage)) return null;
 
   return (
-    <>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={archived ? t('restore', 'Bring back') : t('archive', 'Archive')}
-        disabled={steps.pending || !list.data}
-        onClick={() => (archived ? steps.restoreList(contentId) : steps.archiveList(contentId))}
-      >
-        {archived ? <IconArchiveOff /> : <IconArchive />}
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={t('delete', 'Delete')}
-        disabled={steps.pending}
-        onClick={() => steps.removeList(contentId)}
-      >
-        <IconTrash />
-      </Button>
-    </>
+    <PanelActions
+      actions={[
+        archive(
+          archived,
+          () => (archived ? steps.restoreList(contentId) : steps.archiveList(contentId)),
+          steps.pending || !list,
+        ),
+        remove(() => steps.removeList(contentId), steps.pending),
+      ]}
+    />
   );
 };

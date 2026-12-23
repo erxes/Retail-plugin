@@ -1,7 +1,7 @@
-// Test goods for an organisation that has retail: a warehouse with two gates, categories,
-// suppliers and shops, products in core's catalog with barcodes and boxes, their opening stock in
-// core (dairy in lots with expiry dates), a wholesale price list and a few buyers. Runs again
-// without making anything twice. `pnpm seed <organisation id>`.
+// Test goods for an organisation that has retail: a warehouse with two gates and its hall,
+// categories, suppliers and shops, products in core's catalog with barcodes and boxes, their
+// opening stock in core (dairy in lots with expiry dates), a wholesale price list, a delivery
+// vehicle and a few buyers. Runs again without making anything twice. `pnpm seed <organisation id>`.
 import type { PluginMember } from '@erxes/plugin-sdk';
 import { createRouterClient } from '@orpc/server';
 import { z } from 'zod';
@@ -91,26 +91,48 @@ const PRODUCTS: [string, string, string, number, number, number | null, number, 
   ['SOAP-90', 'Саван 90г', 'household', 5, 2400, 48, 90, 96, 0],
 ];
 
+const PAYMENT_TYPES = [
+  { type: 'khanbank', title: 'ХасБанк шилжүүлэг' },
+  { type: 'golomt', title: 'Голомт шилжүүлэг' },
+];
+
 const warehouseOf = async () => {
   const [found] = (await client.places.list({ kind: 'warehouse' })).items;
 
-  if (found) {
-    const gates = (await client.places.list({ kind: 'gate' })).items.filter(
-      (gate) => gate.parentBranchId === found.branchId,
-    );
+  const opened = found
+    ? await client.places.get({ branchId: found.branchId })
+    : await client.places.open({
+        kind: 'warehouse',
+        name: 'Мөрөн агуулах',
+        departmentName: 'Бөөний борлуулалт',
+        aimag: 'khovsgol',
+        address: 'Мөрөн сум',
+        gates: [{ name: 'Ундааны хаалга' }, { name: 'Хүнсний хаалга' }],
+      });
 
-    return { branchId: found.branchId, gates: gates.map((gate) => gate.branchId) };
-  }
+  if (opened.paymentTypes.length === 0)
+    await client.places.update({ branchId: opened.branchId, paymentTypes: PAYMENT_TYPES });
 
-  const opened = await client.places.open({
-    kind: 'warehouse',
-    name: 'Мөрөн агуулах',
-    aimag: 'khovsgol',
-    address: 'Мөрөн сум',
-    gates: [{ name: 'Ундааны хаалга' }, { name: 'Хүнсний хаалга' }],
-  });
+  return { branchId: opened.branchId, gates: opened.gates.map((gate) => gate.id) };
+};
 
-  return { branchId: opened.branchId, gates: opened.gates.map((gate) => gate.branchId) };
+/** The warehouse's own hall: a store with tills that asks it for goods. */
+const hallOf = async (sourceBranchId: string) => {
+  const [found] = (await client.places.list({ kind: 'store' })).items;
+
+  if (found) return found.branchId;
+
+  return (
+    await client.places.open({
+      kind: 'store',
+      name: 'Мөрөн заал',
+      departmentName: 'Жижиглэн',
+      aimag: 'khovsgol',
+      address: 'Мөрөн сум, төв зах',
+      withPos: true,
+      sourceBranchId,
+    })
+  ).branchId;
 };
 
 const categoryIds = async () => {
@@ -182,18 +204,37 @@ const productIds = async (
 const DAY_MS = 86_400_000;
 
 const warehouse = await warehouseOf();
-const { known, made } = await productIds(await categoryIds(), await companyIds());
+const hall = await hallOf(warehouse.branchId);
+const companies = await companyIds();
+const { known, made } = await productIds(await categoryIds(), companies);
 
-await inTurn([...warehouse.gates.entries()], async ([gate, gateBranchId]) => {
+await inTurn([...warehouse.gates.entries()], async ([gate, gateId]) => {
   const ids = PRODUCTS.filter((row) => row[8] === gate).flatMap((row) => known.get(row[0]) ?? []);
 
   if (ids.length)
     await client.productPlaces.set({
       warehouseBranchId: warehouse.branchId,
-      gateBranchId,
+      gateId,
       productIds: ids,
     });
 });
+
+if ((await client.vehicles.list({})).items.length === 0)
+  await client.vehicles.create({
+    plate: '02-12 ХӨА',
+    name: 'Porter',
+    capacityKg: 1500,
+    branchId: warehouse.branchId,
+  });
+
+const shop = companies.get(SHOPS[0]?.registerNumber ?? null);
+const stores = (await client.b2bStores.list({ limit: 200 })).items;
+
+if (shop && !stores.some((store) => store.companyId === shop)) {
+  const store = await client.b2bStores.create({ companyId: shop, address: 'Мөрөн, 5-р баг' });
+
+  await client.b2bStores.approve({ id: store.id, creditLimit: 100_000_000, creditDays: 14 });
+}
 
 if (made.length) {
   const opening = await client.stockDocuments.create({
@@ -243,6 +284,6 @@ await inTurn(
   (buyer) => client.customers.create(buyer),
 );
 
-logger.info({ orgId, products: made.length, total: known.size }, 'seeded test goods');
+logger.info({ orgId, hall, products: made.length, total: known.size }, 'seeded test goods');
 
 process.exit(0);

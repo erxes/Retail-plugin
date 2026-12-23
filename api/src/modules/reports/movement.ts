@@ -1,15 +1,17 @@
 import { ORPCError } from '@orpc/server';
 import { z } from 'zod';
 import { addDays, momentIn, TimeZone } from '#/days.ts';
-import { branchesWithin } from '#/modules/places/leaves.ts';
-import { listProducts, lookupProducts } from '#/modules/products/core.ts';
-import { stockAsOf } from '#/modules/stock/core.ts';
+import { scopeOf, spotsOf } from '#/modules/places/scope.ts';
+import { listProducts } from '#/modules/products/catalogCopy.ts';
+import { lookupProducts } from '#/modules/products/core.ts';
+import { lotsIn, stockAsOf } from '#/modules/stock/core.ts';
 import { type Flow, type FlowSource, flowsOf } from '#/modules/stock/flows.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
 const MovementRow = z.object({
   productId: z.string(),
+  /** Empty for a product the catalog no longer has. */
   name: z.string(),
   code: z.string(),
   openingUnits: z.number(),
@@ -51,39 +53,44 @@ export const movement = reads(PERMISSIONS.stockView)
 
     const period = { from: momentIn(from, 0, timeZone), to: momentIn(addDays(to, 1), 0, timeZone) };
 
-    const flows = Map.groupBy(
-      await flowsOf(tx, period, timeZone, branchId),
-      (flow) => flow.productId,
-    );
+    const scope = await scopeOf(member, branchId);
 
-    const branches = branchId ? await branchesWithin(tx, branchId) : undefined;
-    const ids = (await listProducts(member.orgId, {})).map((product) => product.id);
-    const all = [...new Set([...ids, ...flows.keys()])];
+    const flows = Map.groupBy(await flowsOf(tx, period, timeZone, scope), (flow) => flow.productId);
 
-    const [opening, closing, named] = await Promise.all([
-      stockAsOf(member.orgId, all, branches, period.from),
-      stockAsOf(member.orgId, all, branches, period.to),
-      lookupProducts(member.orgId, all),
+    const spots = await spotsOf(tx, scope);
+
+    // The whole catalog, and an archived product that is still there or moved in the period.
+    const all = [
+      ...new Set([
+        ...(await listProducts(member.orgId)).map((product) => product.id),
+        ...(await lotsIn(member.orgId, spots)).map((lot) => lot.productId),
+        ...flows.keys(),
+      ]),
+    ];
+
+    const opening = await stockAsOf(member.orgId, all, spots, period.from);
+    const shown = all.filter((productId) => opening(productId) !== 0 || flows.has(productId));
+
+    const [closing, named] = await Promise.all([
+      stockAsOf(member.orgId, shown, spots, period.to),
+      lookupProducts(member.orgId, shown),
     ]);
 
-    return all
-      .filter((productId) => opening(productId) !== 0 || flows.has(productId))
-      .toSorted()
-      .map((productId) => {
-        const of = flows.get(productId) ?? [];
+    return shown.map((productId) => {
+      const of = flows.get(productId) ?? [];
 
-        return {
-          productId,
-          name: named.get(productId)?.name ?? productId,
-          code: named.get(productId)?.code ?? '',
-          openingUnits: opening(productId),
-          received: sumOf(of, ['receipt']),
-          pos: sumOf(of, ['pos'], -1),
-          orders: sumOf(of, ['orders'], -1),
-          otherOut: sumOf(of, ['issue'], -1),
-          transferred: sumOf(of, ['transfer']),
-          adjusted: sumOf(of, ['adjustment', 'count']),
-          closingUnits: closing(productId),
-        };
-      });
+      return {
+        productId,
+        name: named.get(productId)?.name ?? '',
+        code: named.get(productId)?.code ?? '',
+        openingUnits: opening(productId),
+        received: sumOf(of, ['receipt', 'correction']),
+        pos: sumOf(of, ['pos'], -1),
+        orders: sumOf(of, ['orders'], -1),
+        otherOut: sumOf(of, ['issue'], -1),
+        transferred: sumOf(of, ['transfer']),
+        adjusted: sumOf(of, ['adjustment', 'count']),
+        closingUnits: closing(productId),
+      };
+    });
   });

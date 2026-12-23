@@ -1,8 +1,8 @@
 import { unitQueries } from '@erxes/core-contract/client';
-import { productQueries } from '@/products/productQueries.ts';
-import { Badge, BranchesInline, ProductsInline, useFormat, useOpenRecord } from 'erxes-ui';
+import { Badge, BranchesInline, useFormat, useOpenRecord } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ProductInline } from '~/components/products.tsx';
 import { paths } from '~/layout/paths.ts';
 import { KIND_INFO } from '@/stock/kinds.ts';
 import { STOCK_DOCUMENT_TYPE } from '@/stock/useStockDocuments.ts';
@@ -27,7 +27,7 @@ const Row = ({ onOpen, children }: { onOpen?: () => void; children: ReactNode })
 
 const Product = ({ id }: { id: string }) => (
   <span className="min-w-0 flex-1 truncate font-medium">
-    <ProductsInline productIds={[id]} productQueries={productQueries} />
+    <ProductInline id={id} />
   </span>
 );
 

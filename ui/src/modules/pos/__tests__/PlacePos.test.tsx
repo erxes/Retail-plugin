@@ -1,13 +1,7 @@
-import { StandardRPCJsonSerializer } from '@orpc/client/standard';
-import { HostSessionProvider, setPluginRuntime } from 'erxes-ui';
-import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { z } from 'zod';
-import { PERMISSIONS } from '@retail/api/permissions';
+import { beforeEach, describe, expect, it } from 'vite-plus/test';
 import { PlacePos } from '@/pos/PlacePos.tsx';
-import { click, render } from '~/test/render.ts';
-
-const serializer = new StandardRPCJsonSerializer();
+import { button, renderAsOwner, type Sent, standIn } from '~/test/api.tsx';
+import { click, settle } from '~/test/render.ts';
 
 const WHEN = new Date('2026-12-15T10:00:00Z');
 
@@ -56,11 +50,9 @@ const POS = {
   hasToken: false,
 };
 
-const Call = z.object({ json: z.record(z.string(), z.unknown()) });
-
 /** What the stand-in API holds and what the page sent it, by procedure. */
 let poses: (typeof POS)[] = [];
-let sent: { path: string; input: Record<string, unknown> }[] = [];
+let sent: Sent[] = [];
 
 const answerOf = (path: string, input: Record<string, unknown>) => {
   switch (path) {
@@ -91,67 +83,12 @@ const answerOf = (path: string, input: Record<string, unknown>) => {
 
 beforeEach(() => {
   poses = [];
-  sent = [];
-  setPluginRuntime({
-    session: async () => ({
-      token: 't',
-      expiresAt: '2999-01-01T00:00:00Z',
-      apiUrl: 'http://api.test',
-    }),
-    subscribe: () => () => undefined,
-  });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (request: Request | string, init?: RequestInit) => {
-      const url = new URL(typeof request === 'string' ? request : request.url);
-      const path = url.pathname.replace(/^\/rpc\/retail\//, '').replace(/^\/rpc\//, '');
-
-      const body = init?.body
-        ? Call.parse(
-            JSON.parse(new TextDecoder().decode(z.instanceof(ArrayBuffer).parse(init.body))),
-          )
-        : { json: {} };
-
-      sent.push({ path, input: body.json });
-
-      const [json, meta] = serializer.serialize(answerOf(path, body.json));
-
-      return Response.json({ json, meta });
-    }),
-  );
+  sent = standIn(answerOf);
 });
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setPluginRuntime(null);
-});
-
-const settle = () => act(async () => new Promise((done) => setTimeout(done, 50)));
-
-const SESSION = {
-  user: { id: 'owner', email: 'owner@demo.mn', fullName: 'Owner', username: null, avatarUrl: null },
-  organization: {
-    id: 'org',
-    name: 'Бүтэн Оргил',
-    country: 'MN',
-    currency: 'MNT',
-    currencies: [],
-    timezone: 'Asia/Ulaanbaatar',
-  },
-  permissions: Object.values(PERMISSIONS),
-};
 
 const tab = async () => {
-  await render(
-    <HostSessionProvider session={SESSION}>
-      <PlacePos contentType="retail:place" contentId="branch-1" />
-    </HostSessionProvider>,
-  );
-  await settle();
+  await renderAsOwner(<PlacePos contentType="retail:place" contentId="branch-1" />);
 };
-
-const button = (name: string) =>
-  [...document.querySelectorAll('button')].find((each) => each.textContent?.trim() === name);
 
 describe('a place’s Tills tab', () => {
   it('opens the place’s POS, named after it', async () => {

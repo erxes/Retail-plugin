@@ -36,7 +36,8 @@ export const RecordSplit = ({ children, panel }: { children: ReactNode; panel: R
   return (
     <Resizable.PanelGroup orientation="horizontal" className="min-h-0 flex-auto">
       <Resizable.Panel id="list" minSize={WIDTH.min}>
-        <div className="flex h-full min-w-0 flex-col">{children}</div>
+        {/* A list's empty state is placed in here: never over the record beside it. */}
+        <div className="relative flex h-full min-w-0 flex-col overflow-hidden">{children}</div>
       </Resizable.Panel>
       {panel && (
         <>

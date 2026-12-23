@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { dayIn } from '#/days.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { clientAs, companyIn, productIn } from '#/test/member.ts';
+import { clientAs, companyIn, productIn, placeAt } from '#/test/member.ts';
 
 const HOUR_MS = 3_600_000;
 
@@ -13,6 +13,7 @@ const startOfTomorrow = () =>
 describe('dashboard', () => {
   it('counts today’s visits by the member’s day, and what waits for a look', async () => {
     const client = clientAs('org-dashboard-summary');
+    await placeAt(client, 'shop');
     const store = await companyIn(client, 'Номин 1');
 
     const plan = (at: number) =>
@@ -41,6 +42,7 @@ describe('dashboard', () => {
 
   it('takes every time zone a browser names', async () => {
     const client = clientAs('org-dashboard-zones');
+    await placeAt(client, 'shop');
 
     for (const timeZone of ['Asia/Kolkata', 'Europe/Kyiv', 'Etc/UTC', 'UTC']) {
       await expect(client.dashboard.summary({ timeZone })).resolves.toMatchObject({
@@ -57,6 +59,7 @@ describe('dashboard', () => {
 
   it('sums stock in and out, and shows only what the member may see', async () => {
     const client = clientAs('org-dashboard-stock');
+    await placeAt(client, 'shop');
     const product = await productIn(client, 'COLA');
 
     const receipt = await client.stockDocuments.create({

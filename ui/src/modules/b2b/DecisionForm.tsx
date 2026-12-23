@@ -19,6 +19,7 @@ import {
 import { useState } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { CURRENCY } from '~/components/currency.ts';
 import { orpc } from '~/orpc.ts';
 import { TermsSelect } from './StoreForm.tsx';
@@ -183,7 +184,11 @@ export const DecisionForm = ({ store }: { store: B2bStore }) => {
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={() => form.reset()}
         saving={running.isPending}
@@ -211,11 +216,7 @@ export const DecisionForm = ({ store }: { store: B2bStore }) => {
           </PanelFormRow>
         )}
         {withReason ? <ReasonRow control={form.control} /> : <CreditRows control={form.control} />}
-        {running.error && (
-          <p role="alert" className="text-xs text-destructive">
-            {running.error.message}
-          </p>
-        )}
+        <FormError error={running.error} />
       </PanelFormLayout>
     </form>
   );

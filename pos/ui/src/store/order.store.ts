@@ -22,6 +22,15 @@ export interface Buyer {
 
 export const buyerAtom = atomWithStorage<Buyer | null>('buyer', null);
 
+/** The change of the last cash sale: what the buyer gave and gets back, until the next sale. */
+export interface Change {
+  orderId: string;
+  given: number;
+  back: number;
+}
+
+export const changeAtom = atomWithStorage<Change | null>('lastChange', null);
+
 export const setInitialAtom = atom(null, (_get, set, firstType?: OrderType) => {
   set(cartAtom, []);
   set(cartChangedAtom, false);

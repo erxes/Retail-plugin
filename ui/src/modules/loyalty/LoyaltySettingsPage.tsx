@@ -20,6 +20,7 @@ import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
 import { SaveBar, SettingsCard } from '~/components/settings.tsx';
 import { CURRENCY } from '~/components/currency.ts';
+import { LoadError } from '~/components/LoadError.tsx';
 
 interface RateValues {
   spendPerPoint: string;
@@ -95,6 +96,7 @@ const RatesForm = ({ saved }: { saved: { spendPerPoint: number; pointValue: numb
   return (
     <Form {...form}>
       <form
+        noValidate
         className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6"
         onSubmit={(event) => void save(event)}
       >
@@ -146,11 +148,7 @@ export const LoyaltySettingsPage = () => {
         </PageHeader.Start>
       </PageHeader>
       <ScrollArea className="min-h-0 flex-1">
-        {rules.isError && (
-          <p role="alert" className="p-6 text-sm text-destructive">
-            {rules.error.message}
-          </p>
-        )}
+        {rules.isError && <LoadError error={rules.error} className="p-6" />}
         {rules.isPending && <Spinner area="lg" />}
         {rules.data && <RatesForm saved={rules.data} />}
       </ScrollArea>

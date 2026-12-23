@@ -10,6 +10,7 @@ import {
 } from 'erxes-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { CURRENCY } from '~/components/currency.ts';
 import { orpc } from '~/orpc.ts';
 import { type Trip, useTripsRefresh } from './useTrips.ts';
@@ -51,6 +52,7 @@ export const AddOrders = ({ trip }: { trip: Trip }) => {
 
   return (
     <form
+      noValidate
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
@@ -92,11 +94,7 @@ export const AddOrders = ({ trip }: { trip: Trip }) => {
             ))}
           </ul>
         </PanelSection>
-        {add.error && (
-          <p role="alert" className="text-xs text-destructive">
-            {add.error.message}
-          </p>
-        )}
+        <FormError error={add.error} />
       </PanelFormLayout>
     </form>
   );

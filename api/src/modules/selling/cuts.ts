@@ -31,19 +31,11 @@ const couponOff = async (tx: Tx, couponId: string | null, subtotal: number) => {
 };
 
 /**
- * Lowers lines to what is kept and prices the order again: each line keeps its price and its
+ * Sets lines to these quantities and prices the order again: each line keeps its price and its
  * share of its discount, the coupon and points come off the new subtotal.
  */
-export const cutLines = async (tx: Tx, order: Order, cuts: Cut[]) => {
+export const setQuantities = async (tx: Tx, order: Order, cuts: Cut[]) => {
   const kept = new Map(cuts.map((cut) => [cut.lineId, cut.quantity]));
-
-  for (const cut of cuts) {
-    const line = order.lines.find((one) => one.id === cut.lineId);
-
-    if (!line) throw invalid('A line is not on the order');
-
-    if (cut.quantity > line.quantity) throw invalid('A cut keeps at most what the line has');
-  }
 
   const lines = order.lines.map((line) => {
     const quantity = kept.get(line.id) ?? line.quantity;
@@ -82,4 +74,17 @@ export const cutLines = async (tx: Tx, order: Order, cuts: Cut[]) => {
       vat: vatOf(total),
     })
     .where(eq(orders.id, order.id));
+};
+
+/** Lowers lines to what is kept of them. */
+export const cutLines = async (tx: Tx, order: Order, cuts: Cut[]) => {
+  for (const cut of cuts) {
+    const line = order.lines.find((one) => one.id === cut.lineId);
+
+    if (!line) throw invalid('A line is not on the order');
+
+    if (cut.quantity > line.quantity) throw invalid('A cut keeps at most what the line has');
+  }
+
+  await setQuantities(tx, order, cuts);
 };

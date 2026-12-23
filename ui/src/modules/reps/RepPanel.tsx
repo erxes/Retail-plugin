@@ -13,7 +13,6 @@ import {
   type TRecordDraftProps,
   type TRecordSlotProps,
   toast,
-  useConfirm,
   useMoney,
   useOpenRecord,
 } from 'erxes-ui';
@@ -21,10 +20,12 @@ import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { useCan } from '~/components/useCan.ts';
+import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
 import { RepForm } from './RepForm.tsx';
 import { type Rep, REP_TYPE, useRep, useRepsRefresh } from './useReps.ts';
+import { LoadError } from '~/components/LoadError.tsx';
 
 export const RepNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <RepForm onSaved={(rep) => onCreated(rep.userId)} onCancel={onCancel} />
@@ -71,9 +72,11 @@ export const RepDetail = ({ contentId }: TRecordSlotProps) => {
   if (rep.isPending) return <Spinner area="lg" />;
 
   if (!rep.data)
-    return (
+    return rep.error ? (
+      <LoadError error={rep.error} className="p-3" />
+    ) : (
       <p role="alert" className="p-3 text-xs text-destructive">
-        {rep.error?.message ?? t('no-rep', 'This member is no rep')}
+        {t('no-rep', 'This member is no rep')}
       </p>
     );
 
@@ -89,7 +92,7 @@ export const RepDetail = ({ contentId }: TRecordSlotProps) => {
 
 export const RepActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
-  const { confirm } = useConfirm();
+  const { ask } = useAsk();
   const { dismiss } = useOpenRecord();
   const refresh = useRepsRefresh();
   const manages = useCan()(PERMISSIONS.b2bManage);
@@ -113,9 +116,14 @@ export const RepActions = ({ contentId }: TRecordSlotProps) => {
       aria-label={t('remove-rep', 'Stop being a rep')}
       disabled={remove.isPending}
       onClick={() =>
-        void confirm({
-          message: t('remove-rep-confirm', 'Stop this member being a rep? Their orders stay.'),
-        }).then(() => remove.mutate({ userId: contentId }))
+        ask(
+          {
+            message: t('remove-rep-confirm', 'Stop this member being a rep? Their orders stay.'),
+            act: t('remove-rep', 'Stop being a rep'),
+            destructive: true,
+          },
+          () => remove.mutate({ userId: contentId }),
+        )
       }
     >
       <IconTrash />

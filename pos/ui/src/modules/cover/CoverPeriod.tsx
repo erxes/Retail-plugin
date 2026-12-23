@@ -19,6 +19,19 @@ const at = (day: Date, time: string) => {
   return end;
 };
 
+/**
+ * When a cash-up said to end at a minute ends: as the minute does, or now while it still runs, so
+ * the sale just made is in it.
+ */
+const endOf = (day: Date, time: string) => {
+  const end = at(day, time);
+  const now = new Date();
+
+  end.setSeconds(59, 999);
+
+  return end > now ? now : end;
+};
+
 const periodSchema = (beginAt: Date | null) =>
   z
     .object({
@@ -30,15 +43,13 @@ const periodSchema = (beginAt: Date | null) =>
     .superRefine(({ endDate, time }, context) => {
       if (!TIME.test(time)) return;
 
-      const end = at(endDate, time);
-
-      if (end > new Date())
+      if (at(endDate, time) > new Date())
         context.addIssue({
           code: 'custom',
           path: ['time'],
           message: 'Хаалт дуусах огноо, цаг одоогийн мөчөөс хэтрэхгүй байх ёстой',
         });
-      else if (beginAt && end <= beginAt)
+      else if (beginAt && endOf(endDate, time) <= beginAt)
         context.addIssue({
           code: 'custom',
           path: ['time'],
@@ -90,12 +101,15 @@ const EndFields = ({ control, locked }: { control: Control<Period>; locked: bool
 export const CoverPeriod = ({
   beginAt,
   endAt,
+  first = false,
   locked,
   loading,
   onFetch,
 }: {
   beginAt: Date | null;
   endAt: Date | null;
+  /** The one thing to do on a new cash-up; later it fetches the amounts again. */
+  first?: boolean;
   locked: boolean;
   loading: boolean;
   onFetch: (endAt: Date) => void;
@@ -114,7 +128,7 @@ export const CoverPeriod = ({
   return (
     <form
       onSubmit={(event) =>
-        void form.handleSubmit(({ endDate, time }) => onFetch(at(endDate, time)))(event)
+        void form.handleSubmit(({ endDate, time }) => onFetch(endOf(endDate, time)))(event)
       }
     >
       <PanelSection title="Хугацаа" nested>
@@ -132,13 +146,13 @@ export const CoverPeriod = ({
         {!locked && (
           <Button
             type="submit"
-            variant="outline"
-            size="sm"
+            variant={first ? 'default' : 'outline'}
+            size={first ? 'lg' : 'sm'}
             className="mt-1 w-full"
             disabled={loading}
           >
             {loading ? <Spinner size="sm" /> : <IconRefresh />}
-            Хаалтын дүн татах
+            {first ? 'Хаалтын дүн татах' : 'Дүнг дахин татах'}
           </Button>
         )}
       </PanelSection>

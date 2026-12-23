@@ -1,18 +1,21 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { productPlaces, productTerms } from '#/db/schema.ts';
-import { branchesWithin } from '#/modules/places/leaves.ts';
+import { productTerms } from '#/db/schema.ts';
+import { checkReach } from '#/modules/places/access.ts';
+import { productGates } from '#/modules/places/gateRows.ts';
+import { stockPlaceOf } from '#/modules/places/places.ts';
 import {
-  type CoreProduct,
-  lineProduct,
+  type CatalogProduct,
   listProducts,
-  lookupProducts,
-} from '#/modules/products/core.ts';
+  type ProductFilter,
+} from '#/modules/products/catalogCopy.ts';
+import { lineProduct } from '#/modules/products/core.ts';
 import { termsOf } from '#/modules/products/terms.ts';
 import { repOf } from '#/modules/reps/reps.ts';
 import { pricesOf } from '#/modules/selling/prices.ts';
 import { stockIn } from '#/modules/stock/core.ts';
+import { stockedAt } from '#/modules/stock/present.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -30,12 +33,13 @@ const CatalogRow = z.object({
   unitPrice: z.number().nullable(),
   onHand: z.number(),
   free: z.number(),
-  gateBranchId: z.string().nullable(),
+  /** On its way to the place: a transfer on the road, goods a driver brings back. */
+  coming: z.number(),
+  /** The gate it is picked at in a warehouse; none is the general list. */
+  gateId: z.string().nullable(),
 });
 
-export interface CatalogFilter {
-  categoryId?: string | undefined;
-  search?: string | undefined;
+interface CatalogFilter extends ProductFilter {
   productIds?: string[] | undefined;
   supplierIds?: string[];
 }
@@ -60,41 +64,43 @@ export const catalogProducts = async (tx: Tx, orgId: string, filter: CatalogFilt
     : undefined;
 
   const named = filter.productIds ? new Set(filter.productIds) : undefined;
-  const allowed = (id: string) => (!supplied || supplied.has(id)) && (!named || named.has(id));
-  const narrowed = filter.search || filter.categoryId || (!supplied && !named);
 
-  const found = narrowed
-    ? await listProducts(orgId, filter)
-    : [...(await lookupProducts(orgId, [...(named ?? supplied ?? [])])).values()];
+  return (await listProducts(orgId, filter)).filter(
+    ({ id }) => (!supplied || supplied.has(id)) && (!named || named.has(id)),
+  );
+};
 
-  return found
-    .filter((product) => product.status === 'active' && allowed(product.id))
-    .toSorted((one, other) => one.name.localeCompare(other.name) || one.id.localeCompare(other.id));
+/** The place a catalog sells from, in its organisation. */
+interface CatalogPlace {
+  orgId: string;
+  branchId: string;
+}
+
+/** The products a place has on hand or on their way in first, then the rest. */
+export const stockedFirst = async (
+  tx: Tx,
+  { orgId, branchId }: CatalogPlace,
+  products: CatalogProduct[],
+) => {
+  const here = await stockedAt(tx, orgId, await stockPlaceOf(tx, branchId));
+  const stocked = products.filter((product) => here.has(product.id));
+
+  return { stocked, all: [...stocked, ...products.filter((product) => !here.has(product.id))] };
 };
 
 /**
- * Each product as a place sells it: its price for one unit there now, its stock over the place
- * and its gates (on hand, and free for a sale), its gate and retail's terms.
+ * Each product as a place sells it: its price for one unit there now, its stock at the place's
+ * branch and department (on hand, free for a sale, on its way), its gate and retail's terms.
  */
 export const catalogRows = async (
   tx: Tx,
-  { orgId, branchId }: { orgId: string; branchId: string },
-  products: CoreProduct[],
+  { orgId, branchId }: CatalogPlace,
+  products: CatalogProduct[],
 ) => {
   const ids = products.map((product) => product.id);
   const terms = await termsOf(tx, ids);
-  const stock = await stockIn(orgId, await branchesWithin(tx, branchId), ids);
-
-  const placed = ids.length
-    ? await tx
-        .select({ productId: productPlaces.productId, gateBranchId: productPlaces.gateBranchId })
-        .from(productPlaces)
-        .where(
-          and(eq(productPlaces.warehouseBranchId, branchId), inArray(productPlaces.productId, ids)),
-        )
-    : [];
-
-  const gates = new Map(placed.map((row) => [row.productId, row.gateBranchId]));
+  const stock = await stockIn(orgId, [await stockPlaceOf(tx, branchId)], ids);
+  const gateOf = await productGates(tx, branchId, ids);
 
   const prices = new Map(
     (
@@ -123,7 +129,7 @@ export const catalogRows = async (
       alcohol: terms.get(product.id)?.alcohol ?? false,
       unitPrice: prices.get(product.id) ?? null,
       ...stock(product.id),
-      gateBranchId: gates.get(product.id) ?? null,
+      gateId: gateOf(product.id),
     };
   });
 };
@@ -132,7 +138,7 @@ const list = reads(PERMISSIONS.productView)
   .route({
     method: 'GET',
     summary:
-      'What a place sells: each product’s price, stock and free stock over the place and its gates, and its gate. A brand rep sees their suppliers’ goods only',
+      'What a place sells, the goods it has first: each product’s price, its stock there (on hand, free, on its way) and the gate it is picked at. A brand rep sees their suppliers’ goods only',
   })
   .input(
     z.object({
@@ -140,23 +146,40 @@ const list = reads(PERMISSIONS.productView)
       categoryId: z.string().optional(),
       productIds: z.array(z.string().trim().min(1).max(100)).max(500).optional(),
       search: z.string().trim().max(200).optional(),
+      /** Only the goods the place has on hand or on their way in. */
+      stocked: z
+        .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+        .default(false),
       cursor: z.coerce.number().int().min(0).optional(),
       limit: z.coerce.number().int().min(1).max(500).default(100),
     }),
   )
-  .output(z.object({ items: z.array(CatalogRow), nextCursor: z.number().nullable() }))
+  .output(
+    z.object({
+      items: z.array(CatalogRow),
+      nextCursor: z.number().nullable(),
+      totalCount: z.number(),
+    }),
+  )
   .handler(async ({ input, context: { tx, member } }) => {
+    await checkReach(member, input.branchId);
+
     const offset = input.cursor ?? 0;
     const supplierIds = (await repOf(tx, member.userId))?.supplierIds ?? [];
-    const found = await catalogProducts(tx, member.orgId, { ...input, supplierIds });
+    const place = { orgId: member.orgId, branchId: input.branchId };
+
+    const { stocked, all } = await stockedFirst(
+      tx,
+      place,
+      await catalogProducts(tx, member.orgId, { ...input, supplierIds }),
+    );
+
+    const found = input.stocked ? stocked : all;
 
     return {
-      items: await catalogRows(
-        tx,
-        { orgId: member.orgId, branchId: input.branchId },
-        found.slice(offset, offset + input.limit),
-      ),
+      items: await catalogRows(tx, place, found.slice(offset, offset + input.limit)),
       nextCursor: found.length > offset + input.limit ? offset + input.limit : null,
+      totalCount: found.length,
     };
   });
 

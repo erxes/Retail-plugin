@@ -35,6 +35,8 @@ export const DocumentInput = z.object({
   kind: StockKind,
   branchId: Id,
   toBranchId: Id.nullish(),
+  /** Who a receipt's goods came from: one of retail's companies. */
+  supplierId: Id.nullish().transform((id) => id ?? null),
   documentDate: z.coerce
     .date()
     .nullish()
@@ -45,12 +47,20 @@ export const DocumentInput = z.object({
 
 export type DocumentInput = z.infer<typeof DocumentInput>;
 
-export const documentProblem = ({ kind, branchId, toBranchId, lines }: DocumentInput) => {
+export const documentProblem = ({
+  kind,
+  branchId,
+  toBranchId,
+  supplierId,
+  lines,
+}: DocumentInput) => {
   if (kind === 'transfer' && !toBranchId) return 'A transfer needs the branch it goes to';
 
   if (kind === 'transfer' && toBranchId === branchId) return 'A transfer needs another branch';
 
   if (kind !== 'transfer' && toBranchId) return 'Only a transfer goes to another branch';
+
+  if (kind !== 'receipt' && supplierId) return 'Only a receipt names its supplier';
 
   if (
     new Set(lines.map((line) => `${line.productId}/${line.lotNumber ?? ''}`)).size !== lines.length
@@ -60,7 +70,7 @@ export const documentProblem = ({ kind, branchId, toBranchId, lines }: DocumentI
   if (lines.some((line) => line.expiresAt && !line.lotNumber))
     return 'An expiry date goes with its lot number';
 
-  if (kind === 'adjustment')
+  if (kind === 'adjustment' || kind === 'correction')
     return lines.some((line) => line.quantity === 0) ? 'An act changes stock by more than 0' : null;
 
   if (kind === 'count')

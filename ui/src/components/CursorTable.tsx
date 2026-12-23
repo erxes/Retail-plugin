@@ -1,6 +1,7 @@
 import { Empty, RecordTable, type RecordTableColumnDef, useListFilterParams } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LoadError } from '~/components/LoadError.tsx';
 
 export const CursorTable = <T extends { id: string }>({
   tableId,
@@ -29,14 +30,14 @@ export const CursorTable = <T extends { id: string }>({
   const { t } = useTranslation('retail');
   const { filter, search } = useListFilterParams();
 
-  if (error) return <p className="m-3 text-sm text-destructive">{error.message}</p>;
+  if (error) return <LoadError error={error} className="m-3" />;
 
   return (
     <RecordTable.Provider
       columns={columns}
       data={rows}
       stickyColumns={stickyColumns}
-      className="m-3"
+      className="relative m-3"
       tableId={tableId}
     >
       <RecordTable.CursorProvider dataLength={rows.length} hasNextPage={hasNextPage}>

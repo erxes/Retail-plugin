@@ -1,6 +1,6 @@
 import { ORPCError } from '@orpc/server';
 import { ClientConfig } from '@retail/api/pos-client';
-import { eq } from 'drizzle-orm';
+import { eq, getTableColumns } from 'drizzle-orm';
 import { db } from '#/db/client.ts';
 import { poses } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
@@ -45,18 +45,33 @@ export const pullChanged = async () => {
   );
 };
 
+/** Each POS's config as its last pull made it: every call reads it, and a whole catalog is in it. */
+const read = new Map<string, { pulledAt: number; config: ClientConfig }>();
+
+const { config: _config, ...posColumns } = getTableColumns(poses);
+
 /**
  * The hub's POS with its config, or NOT_FOUND. A config an older hub kept, in a shape this one
  * can't read, is pulled again; offline, the till is told to sync once it is back.
  */
 export const storedPos = async (posId: string) => {
-  const [row] = await db.select().from(poses).where(eq(poses.id, posId));
+  const [row] = await db.select(posColumns).from(poses).where(eq(poses.id, posId));
 
   if (!row) throw new ORPCError('NOT_FOUND', { message: 'This hub has no such POS' });
 
-  const parsed = ClientConfig.safeParse(row.config);
+  const pulledAt = row.pulledAt.getTime();
+  const known = read.get(posId);
 
-  if (parsed.success) return { ...row, config: parsed.data };
+  if (known?.pulledAt === pulledAt) return { ...row, config: known.config };
+
+  const [kept] = await db.select({ config: poses.config }).from(poses).where(eq(poses.id, posId));
+  const parsed = ClientConfig.safeParse(kept?.config);
+
+  if (parsed.success) {
+    read.set(posId, { pulledAt, config: parsed.data });
+
+    return { ...row, config: parsed.data };
+  }
 
   logger.warn({ posId, issues: parsed.error.issues }, 'the kept config is outdated: pulling again');
 

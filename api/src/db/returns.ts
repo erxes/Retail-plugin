@@ -40,6 +40,9 @@ export const returns = table(
     decidedAt: timestamp({ withTimezone: true }),
     receivedBy: text(),
     receivedAt: timestamp({ withTimezone: true }),
+    /** When a keeper counted the goods back in; until then they are on their way back. */
+    checkedBy: text(),
+    checkedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()
@@ -70,6 +73,10 @@ export const returnLines = table(
     reason: text({ enum: RETURN_REASONS }).notNull(),
     restock: boolean().notNull(),
     amount: bigint({ mode: 'number' }).notNull(),
+    /** What the keeper put back for sale, found damaged, or found missing; null until counted. */
+    restocked: numeric({ precision: 18, scale: 3, mode: 'number' }),
+    damaged: numeric({ precision: 18, scale: 3, mode: 'number' }),
+    missing: numeric({ precision: 18, scale: 3, mode: 'number' }),
   },
   (t) => [
     uniqueIndex(RETURN_LINE_KEY).on(t.returnId, t.orderLineId),

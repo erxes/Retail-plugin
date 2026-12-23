@@ -11,9 +11,15 @@ import { orpc, PLUGIN } from '~/orpc.ts';
 
 export type Place = InferClientOutputs<Client>['places']['list']['items'][number];
 
+export type PlaceWithGates = InferClientOutputs<Client>['places']['get'];
+
+export type Gate = PlaceWithGates['gates'][number];
+
 export type PlaceKind = Place['kind'];
 
 export const PLACE_TYPE = `${PLUGIN}:place`;
+
+export const GATE_TYPE = `${PLUGIN}:gate`;
 
 export const KIND_INFO: Record<PlaceKind, { key: string; label: string; icon: Icon }> = {
   warehouse: { key: 'place-warehouse', label: 'Warehouse', icon: IconBuildingWarehouse },
@@ -32,9 +38,34 @@ export const usePlace = (branchId: string) =>
     select: (data) => data.items.find((place) => place.branchId === branchId) ?? null,
   });
 
-/** A place's gates, in their order. */
-export const gatesOf = (places: Place[], branchId: string) =>
-  places.filter((place) => place.parentBranchId === branchId);
+/** A place with its gates in their order, archived ones last. */
+export const usePlaceDetail = (branchId: string) =>
+  useQuery({
+    ...orpc.places.get.queryOptions({ input: { branchId } }),
+    enabled: branchId !== '',
+  });
+
+/** Every warehouse with its gates and the stores it supplies, as the places page draws them. */
+export const useStructure = () =>
+  useQuery(orpc.places.structure.queryOptions({ staleTime: 60_000 }));
+
+/** A gate by its id, and the warehouse it is one of. */
+export const useGate = (gateId: string) => {
+  const structure = useStructure();
+
+  const warehouse = structure.data?.warehouses.find((one) =>
+    one.gates.some((gate) => gate.id === gateId),
+  );
+
+  const detail = usePlaceDetail(warehouse?.branchId ?? '');
+
+  return {
+    warehouseBranchId: warehouse?.branchId,
+    gate: detail.data?.gates.find((one) => one.id === gateId),
+    isPending: structure.isPending || (warehouse !== undefined && detail.isPending),
+    error: structure.error ?? detail.error,
+  };
+};
 
 export const usePlacesRefresh = () => {
   const queryClient = useQueryClient();

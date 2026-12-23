@@ -4,8 +4,9 @@ import { ORPCError } from '@orpc/server';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { core } from '#/core.ts';
-import { catalogProducts, catalogRows } from '#/modules/catalog/catalog.ts';
-import type { CoreProduct } from '#/modules/products/core.ts';
+import { catalogProducts, catalogRows, stockedFirst } from '#/modules/catalog/catalog.ts';
+import type { CatalogProduct } from '#/modules/products/catalogCopy.ts';
+import { lookupProducts } from '#/modules/products/core.ts';
 import { customer, shopErrors, sourceOf, StoreId, storeOf } from './base.ts';
 
 /** Under 20 boxes, or 20 pieces of a product with no pack, is low: the rep app's «Цөөн» too. */
@@ -40,9 +41,9 @@ const availabilityOf = (free: number, packSize: number | null): (typeof AVAILABI
 const shopRows = async (
   tx: Tx,
   { orgId, branchId, licensed }: { orgId: string; branchId: string; licensed: boolean },
-  products: CoreProduct[],
+  products: CatalogProduct[],
 ) =>
-  (await catalogRows(tx, { orgId, branchId }, products)).map((row, index) => ({
+  (await catalogRows(tx, { orgId, branchId }, products)).map((row) => ({
     productId: row.productId,
     code: row.code,
     name: row.name,
@@ -53,7 +54,6 @@ const shopRows = async (
     unitPrice: row.unitPrice,
     availability: availabilityOf(row.free, row.packSize),
     allowed: !row.alcohol || licensed,
-    description: products[index]?.description ?? '',
   }));
 
 const categories = customer
@@ -80,7 +80,7 @@ const catalog = customer
     method: 'GET',
     path: '/me/stores/{storeId}/catalog',
     summary:
-      'What a store may order: each product’s price, whether it is in stock, low or out, and whether the store may buy it (alcohol needs a licence)',
+      'What a store may order, the goods in stock first: each product’s price, whether it is in stock, low or out, and whether the store may buy it (alcohol needs a licence)',
   })
   .errors(shopErrors)
   .input(
@@ -96,17 +96,21 @@ const catalog = customer
     inOrg(async (tx) => {
       const store = await storeOf(tx, shopper, input.storeId);
       const branchId = await sourceOf(tx, store);
-      const found = await catalogProducts(tx, shopper.orgId, input);
+      const place = { orgId: shopper.orgId, branchId };
 
-      const rows = await shopRows(
+      const { all } = await stockedFirst(
         tx,
-        { orgId: shopper.orgId, branchId, licensed: store.alcoholLicensed },
-        found.slice(input.cursor, input.cursor + input.limit),
+        place,
+        await catalogProducts(tx, shopper.orgId, input),
       );
 
       return {
-        items: rows.map(({ description: _description, ...row }) => row),
-        nextCursor: found.length > input.cursor + input.limit ? input.cursor + input.limit : null,
+        items: await shopRows(
+          tx,
+          { ...place, licensed: store.alcoholLicensed },
+          all.slice(input.cursor, input.cursor + input.limit),
+        ),
+        nextCursor: all.length > input.cursor + input.limit ? input.cursor + input.limit : null,
       };
     }),
   );
@@ -134,7 +138,9 @@ const product = customer
 
       if (!row) throw new ORPCError('NOT_FOUND', { message: 'No such product' });
 
-      return row;
+      const named = await lookupProducts(shopper.orgId, [input.productId]);
+
+      return { ...row, description: named.get(input.productId)?.description ?? '' };
     }),
   );
 

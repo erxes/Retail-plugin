@@ -3,18 +3,23 @@ import { PanelFormLayout } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import {
-  Errors,
+  DepartmentRow,
   KeeperRow,
   LocationRows,
   type PlaceValues,
   SellingRows,
   valuesOf,
 } from './placeRows.tsx';
+import { PaymentTypesRows } from './PaymentTypesRows.tsx';
 import { type Place, usePlacesRefresh } from './usePlaces.ts';
 
-/** A place's keeper and, for a store or warehouse, where it stands, its tills, portal and source. */
+/**
+ * A place's department, where it stands, its general list's keeper, its tills, portal and source,
+ * and the accounts it takes transfers to on delivery.
+ */
 export const PlaceSettingsForm = ({ place, before }: { place: Place; before?: ReactNode }) => {
   const { t } = useTranslation('retail');
   const refresh = usePlacesRefresh();
@@ -27,29 +32,33 @@ export const PlaceSettingsForm = ({ place, before }: { place: Place; before?: Re
     update.mutate({
       branchId: place.branchId,
       keeperId: values.keeperId || null,
-      ...(place.kind === 'gate'
-        ? {}
-        : {
-            portalEnabled: values.portalEnabled,
-            sourceBranchId: values.sourceBranchId || null,
-            address: values.address,
-            ...(values.aimag ? { aimag: values.aimag } : {}),
-          }),
+      portalEnabled: values.portalEnabled,
+      sourceBranchId: values.sourceBranchId || null,
+      address: values.address,
+      paymentTypes: values.paymentTypes,
+      ...(values.departmentId ? { departmentId: values.departmentId } : {}),
+      ...(values.aimag ? { aimag: values.aimag } : {}),
     }),
   );
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={() => form.reset()}
         saving={update.isPending}
         saveLabel={t('save', 'Save')}
       >
         {before}
-        {place.kind !== 'gate' && <LocationRows control={form.control} />}
-        <KeeperRow control={form.control} />
-        {place.kind !== 'gate' && <SellingRows control={form.control} branchId={place.branchId} />}
-        <Errors error={update.error} />
+        <DepartmentRow control={form.control} />
+        <LocationRows control={form.control} />
+        {place.kind === 'warehouse' && <KeeperRow control={form.control} />}
+        <SellingRows control={form.control} branchId={place.branchId} />
+        <PaymentTypesRows control={form.control} />
+        <FormError error={update.error} />
       </PanelFormLayout>
     </form>
   );

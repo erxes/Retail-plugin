@@ -9,13 +9,16 @@ import {
   IconLabelFilled,
   IconPackages,
   IconPlus,
+  IconSitemap,
   IconTruck,
   IconUser,
+  IconUsersGroup,
   IconWorld,
 } from '@tabler/icons-react';
 import {
   AppBreadcrumb,
   Button,
+  DisplayMenu,
   Empty,
   ListFilter,
   listFilterQuery,
@@ -26,6 +29,7 @@ import {
   type RecordTableColumnDef,
   RecordTableInlineCell,
   RecordTableTree,
+  useListDisplay,
   useListFilterParams,
   useOpenRecord,
   ViewBar,
@@ -38,7 +42,9 @@ import { BranchCell, head, moreColumn, RowMenu, sticky, TextCell } from '~/compo
 import { useCan } from '~/components/useCan.ts';
 import { paths } from '~/layout/paths.ts';
 import { usePosList } from '@/pos/usePos.ts';
-import { gatesOf, KIND_INFO, type Place, PLACE_TYPE, usePlaces } from './usePlaces.ts';
+import { GATE_TYPE, KIND_INFO, type Place, PLACE_TYPE, usePlaces } from './usePlaces.ts';
+import { LoadError } from '~/components/LoadError.tsx';
+import { PlacesMap } from './PlacesMap.tsx';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
@@ -46,23 +52,16 @@ type Row = Place & { id: string; order: string; hasChildren: boolean };
 
 const pad = (index: number) => String(index + 1).padStart(3, '0');
 
-/** Warehouses and stores in their order, each warehouse's gates folded under it. */
+/** Warehouses and stores in their order; a warehouse's gates are on its panel. */
 const treeOf = (places: Place[]): Row[] =>
   places
     .filter((place) => place.kind !== 'gate')
-    .flatMap((top, index) => {
-      const gates = gatesOf(places, top.branchId);
-
-      return [
-        { ...top, id: top.branchId, order: `${pad(index)}/`, hasChildren: gates.length > 0 },
-        ...gates.map((gate, at) => ({
-          ...gate,
-          id: gate.branchId,
-          order: `${pad(index)}/${pad(at)}/`,
-          hasChildren: false,
-        })),
-      ];
-    });
+    .map((top, index) => ({
+      ...top,
+      id: top.branchId,
+      order: `${pad(index)}/`,
+      hasChildren: false,
+    }));
 
 const filterUrl = createSerializer(listFilterQuery);
 
@@ -98,7 +97,7 @@ const PlaceMenu = ({ row }: { row: Row }) => {
             value: 'gate',
             icon: IconDoorEnter,
             label: t('add-gate', 'Add a gate'),
-            onSelect: () => openNew(PLACE_TYPE, { kind: 'gate', warehouseBranchId: row.branchId }),
+            onSelect: () => openNew(GATE_TYPE, { warehouseBranchId: row.branchId }),
           },
         {
           value: 'stock',
@@ -173,8 +172,16 @@ const columnsOf = (t: Translate, open: (row: Row) => void): RecordTableColumnDef
     cell: ({ row }) => <TextCell muted>{row.original.code}</TextCell>,
   },
   {
+    id: 'department',
+    header: head(IconUsersGroup, t('department', 'Department')),
+    size: 180,
+    cell: ({ row }) => (
+      <TextCell muted={!row.original.departmentName}>{row.original.departmentName ?? '—'}</TextCell>
+    ),
+  },
+  {
     id: 'keeper',
-    header: head(IconUser, t('keeper', 'Keeper')),
+    header: head(IconUser, t('general-keeper', 'Keeper of the general list')),
     size: 200,
     cell: ({ row }) => (
       <RecordTableInlineCell>
@@ -228,6 +235,9 @@ const PlacesTable = ({ rows }: { rows: Row[] }) => {
   );
 };
 
+/** The places page's displays: the structure drawn as a map, or the table. */
+const PLACES_DISPLAY = 'retail-places';
+
 export const PlacesPage = () => {
   const { t } = useTranslation('retail');
   const { openNew } = useOpenRecord();
@@ -235,6 +245,13 @@ export const PlacesPage = () => {
   const { data, isPending, error } = usePlaces();
   const manages = useCan()(PERMISSIONS.placeManage);
   const needle = search?.toLowerCase();
+
+  const displays = [
+    { key: 'map', label: t('places-structure', 'Structure'), icon: IconSitemap },
+    'table',
+  ] as const;
+
+  const [display] = useListDisplay(PLACES_DISPLAY, displays);
 
   const rows = treeOf(data?.items ?? []).filter(
     (row) =>
@@ -266,10 +283,13 @@ export const PlacesPage = () => {
           fields={[]}
           members={memberQueries}
           totalCount={isPending ? undefined : rows.length}
-        />
+        >
+          <DisplayMenu list={PLACES_DISPLAY} displays={displays} />
+        </ListFilter>
       </ViewBar>
-      {error && <p className="m-3 text-sm text-destructive">{error.message}</p>}
-      {!error && <PlacesTable rows={rows} />}
+      {error && <LoadError error={error} className="m-3" />}
+      {!error && display === 'map' && rows.length > 0 && <PlacesMap />}
+      {!error && display !== 'map' && <PlacesTable rows={rows} />}
       {!isPending && !error && rows.length === 0 && (
         <Empty>
           <Empty.Header>
@@ -277,7 +297,7 @@ export const PlacesPage = () => {
             <Empty.Description>
               {t(
                 'places-empty-hint',
-                'Open a warehouse with its gates, or a store with its tills; each is a branch in core.',
+                'Open a warehouse or store at a branch and the department whose stock it keeps; a warehouse’s gates are retail’s own.',
               )}
             </Empty.Description>
           </Empty.Header>

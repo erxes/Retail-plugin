@@ -6,34 +6,7 @@ import { answerCategories } from './categories.ts';
 import { type Catalog, answerProducts, productInCore } from './catalog.ts';
 import { newStock } from './stock.ts';
 import { answerStock } from './stockReads.ts';
-
-const NewUnit = z.object({
-  name: z.string(),
-  code: z.string().optional(),
-  parentId: z.string().optional(),
-});
-
-interface Unit {
-  id: string;
-  name: string;
-  code: string | null;
-  parentId: string | null;
-}
-
-const unitOf = (unit: Unit) => ({
-  ...unit,
-  kind: 'branch',
-  typeId: 'branch',
-  path: `/${unit.id}/`,
-  supervisorId: null,
-  description: null,
-  address: null,
-  phone: null,
-  email: null,
-  createdAt: new Date(0).toISOString(),
-  updatedAt: new Date(0).toISOString(),
-  memberIds: [],
-});
+import { answerUnits, type Unit } from './units.ts';
 
 const userOf = (id: string, fullName: string) => ({
   id,
@@ -92,6 +65,8 @@ const perOrg = <T>(make: () => T) => {
 const makeFake = () => {
   const units = new Map<string, Unit>();
   const members = new Map<string, string>();
+  /** The branches a member's lists keep to; one not named has no limit. */
+  const restrictions = new Map<string, string[]>();
   const catalogOf = perOrg((): Catalog => ({ products: new Map(), categories: new Map() }));
   const stockOf = perOrg(newStock);
   const real = realFetch;
@@ -108,7 +83,6 @@ const makeFake = () => {
     if (kept) return kept;
 
     const { pathname } = new URL(request.url);
-    const one = /^\/core\/v1\/units\/([^/]+)$/.exec(pathname)?.[1];
     const user = /^\/core\/v1\/users\/([^/]+)$/.exec(pathname)?.[1];
     const attached = /^\/core\/v1\/portals\/([^/]+)\/plugins\/([^/]+)$/.exec(pathname);
 
@@ -134,27 +108,7 @@ const makeFake = () => {
         createdAt: new Date(0).toISOString(),
       });
 
-    if (pathname === '/core/v1/units' && request.method === 'POST') {
-      const input = NewUnit.parse(await request.json());
-
-      const unit = {
-        id: randomUUID(),
-        name: input.name,
-        code: input.code ?? null,
-        parentId: input.parentId ?? null,
-      };
-
-      units.set(unit.id, unit);
-
-      return Response.json(unitOf(unit), { status: 201 });
-    }
-
-    if (pathname === '/core/v1/units')
-      return Response.json({ data: [...units.values()].map(unitOf) });
-
-    const unit = one ? units.get(decodeURIComponent(one)) : undefined;
-
-    return unit ? Response.json(unitOf(unit)) : notFound('No such unit');
+    return answerUnits({ units, restrictions }, request);
   };
 
   // Set, not stubbed: a test that stubs fetch itself and unstubs it after comes back to core.
@@ -165,13 +119,31 @@ const makeFake = () => {
   };
 
   return {
-    /** A branch someone already made in core's Settings › Structure. */
-    branch: (name: string) => {
-      const unit = { id: randomUUID(), name, code: null, parentId: null };
+    /** A branch someone already made in core's Settings › Structure, by a test's own id or new. */
+    branch: (name: string, id: string = randomUUID()) => {
+      const unit = { id, kind: 'branch' as const, name, code: null, parentId: null };
 
       units.set(unit.id, unit);
 
       return unit.id;
+    },
+    /** A department someone already made in core's Settings › Structure. */
+    department: (name: string) => {
+      const unit = {
+        id: randomUUID(),
+        kind: 'department' as const,
+        name,
+        code: null,
+        parentId: null,
+      };
+
+      units.set(unit.id, unit);
+
+      return unit.id;
+    },
+    /** A member whose lists keep to some branches, as core's team restrictions have it. */
+    restrict: (userId: string, branchIds: string[]) => {
+      restrictions.set(userId, branchIds);
     },
     /** A product someone made in core's own Products page, which retail doesn't use yet. */
     productInCore: (orgId: string, input: Parameters<typeof productInCore>[1]) =>

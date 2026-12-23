@@ -14,7 +14,7 @@ import {
   PanelFormLayout,
   PanelFormRow,
   Select,
-  toAmountInput,
+  useMoney,
 } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import {
@@ -23,6 +23,7 @@ import {
   type FieldPath,
   type FieldValues,
   useForm,
+  type UseFormReturn,
 } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { orpc } from '~/orpc.ts';
@@ -34,13 +35,7 @@ import {
   useCreditRefresh,
 } from './useCredit.ts';
 import { CURRENCY } from '~/components/currency.ts';
-
-const ErrorLine = ({ error }: { error: Error | null }) =>
-  error && (
-    <p role="alert" className="text-xs text-destructive">
-      {error.message}
-    </p>
-  );
+import { FormError } from '~/components/FormError.tsx';
 
 const DateRow = <T extends FieldValues>({
   control,
@@ -117,6 +112,46 @@ const emptyRepayment = (): RepayValues => ({
   note: '',
 });
 
+/** How much came in: up to what is owed beyond the transfers waiting to be matched. */
+const RepayAmountRow = ({
+  form,
+  account,
+}: {
+  form: UseFormReturn<RepayValues>;
+  account: CreditAccount;
+}) => {
+  const { t } = useTranslation('retail');
+  const money = useMoney();
+  // What waits to be matched is paid already: it is not taken a second time.
+  const open = Math.max(0, account.balance - account.waiting);
+
+  return (
+    <PanelFormRow
+      label={t('amount', 'Amount')}
+      icon={IconReceipt2}
+      htmlFor="repay-amount"
+      error={form.formState.errors.amount && t('required', 'Required')}
+      hint={
+        account.waiting > 0
+          ? t('repay-besides-waiting', {
+              amount: money(open, CURRENCY),
+              defaultValue: 'Besides the transfer above: up to {{amount}}',
+            })
+          : undefined
+      }
+    >
+      <Input
+        id="repay-amount"
+        type="number"
+        min={0}
+        step={amountStep(CURRENCY)}
+        className="text-right"
+        {...form.register('amount', { validate: (value) => Number(value) > 0 })}
+      />
+    </PanelFormRow>
+  );
+};
+
 export const RepayForm = ({
   account,
   before,
@@ -149,32 +184,19 @@ export const RepayForm = ({
     }),
   );
 
-  const owed = account.balance > 0 ? toAmountInput(account.balance, CURRENCY) : undefined;
-
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={() => form.reset(emptyRepayment())}
         saving={repay.isPending}
         saveLabel={t('take-repayment', 'Take repayment')}
       >
         {before}
-        <PanelFormRow
-          label={t('amount', 'Amount')}
-          icon={IconReceipt2}
-          htmlFor="repay-amount"
-          error={form.formState.errors.amount && t('required', 'Required')}
-        >
-          <Input
-            id="repay-amount"
-            type="number"
-            min={0}
-            max={owed}
-            step={amountStep(CURRENCY)}
-            className="text-right"
-            {...form.register('amount', { validate: (value) => Number(value) > 0 })}
-          />
-        </PanelFormRow>
+        <RepayAmountRow form={form} account={account} />
         <Controller
           control={form.control}
           name="method"
@@ -193,7 +215,7 @@ export const RepayForm = ({
         <PanelFormRow label={t('note', 'Note')} icon={IconNotes} htmlFor="repay-note">
           <Input id="repay-note" {...form.register('note')} />
         </PanelFormRow>
-        <ErrorLine error={repay.error} />
+        <FormError error={repay.error} />
         {after}
       </PanelFormLayout>
     </form>
@@ -234,7 +256,11 @@ export const AdjustForm = ({ account }: { account: CreditAccount }) => {
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={() => form.reset(EMPTY_ADJUSTMENT)}
         saving={adjust.isPending}
@@ -273,7 +299,7 @@ export const AdjustForm = ({ account }: { account: CreditAccount }) => {
             {...form.register('note', { validate: (value) => value.trim() !== '' })}
           />
         </PanelFormRow>
-        <ErrorLine error={adjust.error} />
+        <FormError error={adjust.error} />
       </PanelFormLayout>
     </form>
   );

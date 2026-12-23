@@ -14,6 +14,7 @@ import {
 import { activeCompanyOf } from '#/modules/contacts/companies.ts';
 import { callsCore } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
+import { catalogChanged } from './catalogCopy.ts';
 import { BOX, type CoreProduct, catalogOf, lookupProducts } from './core.ts';
 import { notFound } from './products.ts';
 import { Product, retailProduct, termsOf } from './terms.ts';
@@ -140,6 +141,7 @@ const create = callsCore(PERMISSIONS.productManage)
       .create(coreFields(input))
       .catch(fromCore(() => errors.CODE_TAKEN()));
 
+    catalogChanged(member.orgId);
     await inOrg((tx) => saveTerms(tx, member.orgId, created.id, input));
 
     return retailProduct(created, termsFields(input));
@@ -159,12 +161,18 @@ const update = callsCore(PERMISSIONS.productManage)
 
     if (supplierId) await inOrg((tx) => activeCompanyOf(tx, supplierId));
 
-    if (await barcodeTaken(member.orgId, fields.barcode, id)) throw errors.BARCODE_TAKEN();
+    // Only a new barcode must be free: products that already share one (from an old catalog) still
+    // save their other changes.
+    const newBarcode = fields.barcode !== (before.barcodes[0] ?? null);
+
+    if (newBarcode && (await barcodeTaken(member.orgId, fields.barcode, id)))
+      throw errors.BARCODE_TAKEN();
 
     const updated = await catalogOf(member.orgId)
       .update({ id, ...coreFields(fields, before) })
       .catch(fromCore(() => errors.CODE_TAKEN()));
 
+    catalogChanged(member.orgId);
     await inOrg((tx) => saveTerms(tx, member.orgId, id, fields));
 
     return retailProduct(updated, termsFields(fields));
@@ -182,6 +190,8 @@ const setStatus = callsCore(PERMISSIONS.productManage)
         ? products.archive({ id: input.id })
         : products.restore({ id: input.id })
     ).catch(passCoreError('products'));
+
+    catalogChanged(member.orgId);
 
     const terms = await inOrg((tx) => termsOf(tx, [input.id]));
 
@@ -215,6 +225,7 @@ const remove = callsCore(PERMISSIONS.productManage)
       .use({ ids: [input.id], used: false })
       .catch(passCoreError('products'));
 
+    catalogChanged(member.orgId);
     await inOrg(async (tx) => {
       await tx.delete(productPlaces).where(eq(productPlaces.productId, input.id));
       await tx.delete(productTerms).where(eq(productTerms.productId, input.id));

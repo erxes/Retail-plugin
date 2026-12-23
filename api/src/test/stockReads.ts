@@ -1,5 +1,5 @@
 import type { Catalog } from './catalog.ts';
-import { balanceOf, type Move, replace, type Stock } from './stock.ts';
+import { balanceOf, type Move, type Place, replace, type Stock } from './stock.ts';
 
 // Core's stock reads for tests: places' balances, lots, moves and their sums, from the moves
 // the fake keeps.
@@ -10,15 +10,29 @@ const idsOf = (url: URL, key: string) =>
 const allMoves = (stock: Stock) => [...stock.docs.values()].flatMap((doc) => doc.moves);
 
 const placesOf = (moves: Move[]) => [
-  ...new Map(moves.map((move) => [`${move.productId}/${move.branchId ?? ''}`, move])).values(),
+  ...new Map(
+    moves.map((move) => [
+      `${move.productId}/${move.branchId ?? ''}/${move.departmentId ?? ''}`,
+      move,
+    ]),
+  ).values(),
 ];
 
+/** A value a query asks for: left out is any, `_` is none. */
+const matches = (asked: string | null, value: string | null) =>
+  !asked || (asked === '_' ? value === null : value === asked);
+
+/** A query's place: a branch or department left out is any, `_` is none. */
 const branchIs = (url: URL) => {
   const branchId = url.searchParams.get('branchId');
+  const departmentId = url.searchParams.get('departmentId');
 
-  return (move: { branchId: string | null }) =>
-    !branchId || (branchId === '_' ? move.branchId === null : move.branchId === branchId);
+  return (move: Place) =>
+    matches(branchId, move.branchId) && matches(departmentId, move.departmentId);
 };
+
+const placeKey = (move: { productId: string } & Place) =>
+  `${move.productId}/${move.branchId ?? ''}/${move.departmentId ?? ''}`;
 
 const inventories = (stock: Stock, url: URL) => {
   const ids = new Set(idsOf(url, 'productIds'));
@@ -28,8 +42,8 @@ const inventories = (stock: Stock, url: URL) => {
     data: placesOf(moves).map((place) => ({
       productId: place.productId,
       branchId: place.branchId,
-      departmentId: null,
-      ...balanceOf(stock, moves, place.productId, place.branchId),
+      departmentId: place.departmentId,
+      ...balanceOf(stock, moves, place.productId, place),
       updatedAt: new Date().toISOString(),
     })),
   });
@@ -38,12 +52,7 @@ const inventories = (stock: Stock, url: URL) => {
 const shownMove = (stock: Stock, move: Move) => {
   const lot = move.lotId ? stock.lots.get(move.lotId) : undefined;
 
-  return {
-    ...move,
-    departmentId: null,
-    lotNumber: lot?.number ?? null,
-    expiresOn: lot?.expiresOn ?? null,
-  };
+  return { ...move, lotNumber: lot?.number ?? null, expiresOn: lot?.expiresOn ?? null };
 };
 
 const list = (stock: Stock, url: URL) => {
@@ -83,10 +92,7 @@ const balances = (stock: Stock, url: URL) => {
     (move) => (ids.size === 0 || ids.has(move.productId)) && branchIs(url)(move),
   );
 
-  const byLot = Map.groupBy(
-    moves,
-    (move) => `${move.productId}/${move.branchId ?? ''}/${move.lotId ?? ''}`,
-  );
+  const byLot = Map.groupBy(moves, (move) => `${placeKey(move)}/${move.lotId ?? ''}`);
 
   return Response.json({
     data: [...byLot.values()]
@@ -100,7 +106,7 @@ const balances = (stock: Stock, url: URL) => {
               {
                 productId: first.productId,
                 branchId: first.branchId,
-                departmentId: null,
+                departmentId: first.departmentId,
                 lotId: first.lotId,
                 lotNumber: lot?.number ?? null,
                 expiresOn: lot?.expiresOn ?? null,
@@ -127,14 +133,12 @@ const totals = (stock: Stock, url: URL) => {
 
   return Response.json({
     data: placesOf(moves).map((place) => {
-      const here = moves.filter(
-        (move) => move.productId === place.productId && move.branchId === place.branchId,
-      );
+      const here = moves.filter((move) => placeKey(move) === placeKey(place));
 
       return {
         productId: place.productId,
         branchId: place.branchId,
-        departmentId: null,
+        departmentId: place.departmentId,
         count: here.reduce((sum, move) => sum + move.count, 0),
         soonIn: here.reduce((sum, move) => sum + move.soonIn, 0),
         soonOut: here.reduce((sum, move) => sum + move.soonOut, 0),

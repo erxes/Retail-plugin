@@ -8,11 +8,18 @@ import { ORPCError } from '@orpc/server';
 import { and, count, desc, eq, gt, ilike, isNotNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { b2bStores, companies, creditMoves, STORE_STATUSES } from '#/db/schema.ts';
+import {
+  b2bStores,
+  companies,
+  creditMoves,
+  orderPayments,
+  orders,
+  STORE_STATUSES,
+} from '#/db/schema.ts';
 import { reads } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { standingExprs } from './ledger.ts';
+import { isWaiting, standingExprs } from './ledger.ts';
 
 const Account = z.object({
   companyId: z.string(),
@@ -25,6 +32,8 @@ const Account = z.object({
   balance: z.number(),
   overdue: z.number(),
   available: z.number(),
+  /** Transfers its drivers wrote down that wait to be matched to the account. */
+  waiting: z.number(),
   lastMovedAt: z.date().nullable(),
 });
 
@@ -39,6 +48,18 @@ const accountsOf = (tx: Tx, at: Date) => {
       })
       .from(creditMoves)
       .groupBy(creditMoves.companyId),
+  );
+
+  const waiting = tx.$with('retail_transfers_waiting').as(
+    tx
+      .select({
+        companyId: orders.companyId,
+        amount: sql<number>`sum(${orderPayments.amount})`.as('waiting'),
+      })
+      .from(orderPayments)
+      .innerJoin(orders, eq(orders.id, orderPayments.orderId))
+      .where(isWaiting)
+      .groupBy(orders.companyId),
   );
 
   const balance = sql<number>`coalesce(${standing.balance}, 0)`;
@@ -56,6 +77,7 @@ const accountsOf = (tx: Tx, at: Date) => {
     balance: balance.mapWith(Number),
     overdue: overdue.mapWith(Number),
     available: sql<number>`${limit} - ${balance}`.mapWith(Number),
+    waiting: sql<number>`coalesce(${waiting.amount}, 0)`.mapWith(Number),
     lastMovedAt: sql<Date | null>`${standing.lastMovedAt}`.mapWith(creditMoves.occurredAt),
   };
 
@@ -69,10 +91,11 @@ const accountsOf = (tx: Tx, at: Date) => {
 
   const query = () =>
     tx
-      .with(standing)
+      .with(standing, waiting)
       .select(columns)
       .from(companies)
       .leftJoin(standing, eq(standing.companyId, companies.id))
+      .leftJoin(waiting, eq(waiting.companyId, companies.id))
       .leftJoin(b2bStores, eq(b2bStores.companyId, companies.id));
 
   return {

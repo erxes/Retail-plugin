@@ -5,27 +5,35 @@ import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { orders, pickLines, pickLists } from '#/db/schema.ts';
 import { publishEvent } from '#/events.ts';
-import { cutLines } from '#/modules/selling/cuts.ts';
+import { setQuantities } from '#/modules/selling/cuts.ts';
 import { orderWithLines } from '#/modules/selling/rows.ts';
 import { syncOrder } from '#/modules/selling/sync.ts';
 import { writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { keptGates, PickListWithLines, pickListWithLines } from './lists.ts';
+import { checkWorks, PickListWithLines, pickListWithLines } from './lists.ts';
 
 const pickErrors = {
   DONE: { status: 409, message: 'This pick list is done' },
   NOT_PICKED: { status: 409, message: 'Pick every line, even as 0, before finishing' },
+  NOT_DONE: { status: 409, message: 'Only a finished pick list is opened again' },
+  LEFT: {
+    status: 409,
+    message: 'The order has left the warehouse: its goods come back on a return',
+  },
 };
 
 const Id = z.object({ id: z.string() });
 
 /** The list, locked; a keeper works only at the gates they keep. */
-const workable = async (tx: Tx, member: Pick<PluginMember, 'userId' | 'can'>, id: string) => {
+const lockedList = async (
+  tx: Tx,
+  member: Pick<PluginMember, 'orgId' | 'userId' | 'can'>,
+  id: string,
+) => {
   const [list] = await tx
     .select({
       status: pickLists.status,
       orderId: pickLists.orderId,
-      gateBranchId: pickLists.gateBranchId,
       pickerId: pickLists.pickerId,
       startedAt: pickLists.startedAt,
       orderStatus: orders.status,
@@ -37,10 +45,14 @@ const workable = async (tx: Tx, member: Pick<PluginMember, 'userId' | 'can'>, id
 
   if (!list) throw new ORPCError('NOT_FOUND', { message: 'No such pick list' });
 
-  const gates = await keptGates(tx, member);
+  await checkWorks(tx, member, id);
 
-  if (gates && !gates.includes(list.gateBranchId))
-    throw new ORPCError('FORBIDDEN', { message: 'Only the gate’s keeper picks its lists' });
+  return list;
+};
+
+/** A list still to pick, locked. */
+const workable = async (...asked: Parameters<typeof lockedList>) => {
+  const list = await lockedList(...asked);
 
   if (list.status === 'done' || list.orderStatus !== 'accepted')
     throw new ORPCError('DONE', pickErrors.DONE);
@@ -94,31 +106,27 @@ const pick = writes(PERMISSIONS.pickWork, PERMISSIONS.orderAccept)
     return pickListWithLines(tx, input.id);
   });
 
-const cutShort = async (tx: Tx, member: PluginMember, listId: string, orderId: string) => {
+/**
+ * The order at what its list picked: a short line cuts it, one picked in full after the list was
+ * opened again brings it back. A cut tells the shop and who took the order.
+ */
+const keepPicked = async (tx: Tx, member: PluginMember, listId: string, orderId: string) => {
   const picked = (await pickListWithLines(tx, listId)).lines;
   const short = picked.filter((line) => (line.pickedQuantity ?? 0) < line.quantity);
   const order = await orderWithLines(tx, orderId);
+  const ordered = new Map(order.lines.map((line) => [line.id, line.quantity]));
 
-  if (short.length === 0) return order;
+  const changed = picked
+    .map((line) => ({ lineId: line.orderLineId, quantity: line.pickedQuantity ?? 0 }))
+    .filter((line) => ordered.get(line.lineId) !== line.quantity);
 
-  await cutLines(
-    tx,
-    order,
-    short.flatMap((line) => {
-      const ordered = order.lines.find((one) => one.id === line.orderLineId);
+  if (changed.length === 0) return order;
 
-      return ordered
-        ? [
-            {
-              lineId: ordered.id,
-              quantity: ordered.quantity - line.quantity + (line.pickedQuantity ?? 0),
-            },
-          ]
-        : [];
-    }),
-  );
+  await setQuantities(tx, order, changed);
 
   const cut = await orderWithLines(tx, orderId);
+
+  if (short.length === 0) return cut;
 
   await publishEvent(tx, member.orgId, {
     type: 'retail.order.cut',
@@ -138,7 +146,7 @@ const cutShort = async (tx: Tx, member: PluginMember, listId: string, orderId: s
     notify: cut.createdBy.includes(':')
       ? null
       : { userIds: [cut.createdBy], title: `Order ${cut.number} was cut at picking` },
-    dedupeKey: `${listId}:cut`,
+    dedupeKey: `${listId}:cut:${cut.updatedAt.getTime()}`,
     actorUserId: member.userId,
   });
 
@@ -172,7 +180,7 @@ const finish = writes(PERMISSIONS.pickWork, PERMISSIONS.orderAccept)
       })
       .where(eq(pickLists.id, input.id));
 
-    const order = await cutShort(tx, member, input.id, list.orderId);
+    const order = await keepPicked(tx, member, input.id, list.orderId);
 
     const open = await tx
       .select({ id: pickLists.id })
@@ -187,4 +195,28 @@ const finish = writes(PERMISSIONS.pickWork, PERMISSIONS.orderAccept)
     return pickListWithLines(tx, input.id);
   });
 
-export const pickingProcedures = { start, pick, finish };
+const reopen = writes(PERMISSIONS.pickWork, PERMISSIONS.orderAccept)
+  .route({
+    summary:
+      'Open a finished pick list again, to set right what was picked while the order is still in the warehouse; the order is not ready until it is finished once more',
+  })
+  .errors(pickErrors)
+  .input(Id)
+  .output(PickListWithLines)
+  .handler(async ({ input, context: { tx, member }, errors }) => {
+    const list = await lockedList(tx, member, input.id);
+
+    if (list.orderStatus !== 'accepted') throw errors.LEFT();
+
+    if (list.status !== 'done') throw errors.NOT_DONE();
+
+    await tx
+      .update(pickLists)
+      .set({ status: 'picking', doneAt: null })
+      .where(eq(pickLists.id, input.id));
+    await tx.update(orders).set({ readyAt: null }).where(eq(orders.id, list.orderId));
+
+    return pickListWithLines(tx, input.id);
+  });
+
+export const pickingProcedures = { start, pick, finish, reopen };

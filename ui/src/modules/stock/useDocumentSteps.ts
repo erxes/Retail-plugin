@@ -1,14 +1,15 @@
 import { isDefinedError } from '@orpc/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast, useConfirm, useOpenRecord } from 'erxes-ui';
+import { toast, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
 import { STOCK_DOCUMENT_TYPE } from './useStockDocuments.ts';
 
 export const useDocumentSteps = () => {
   const { t } = useTranslation('retail');
   const queryClient = useQueryClient();
-  const { confirm } = useConfirm();
+  const { ask, askDelete } = useAsk();
   const { dismiss } = useOpenRecord();
 
   const refresh = () =>
@@ -50,13 +51,18 @@ export const useDocumentSteps = () => {
 
   return {
     post: (id: string) =>
-      void confirm({
-        message: t('post-confirm', 'Post it? A posted document changes stock and stays as it is.'),
-      }).then(() => post.mutate({ id })),
-    remove: (id: string) =>
-      void confirm({ message: t('delete-confirm', 'Delete this draft?') }).then(() =>
-        remove.mutate({ id }),
+      ask(
+        {
+          message: t(
+            'post-confirm',
+            'Post it? A posted document changes stock and stays as it is.',
+          ),
+          act: t('post', 'Post'),
+        },
+        () => post.mutate({ id }),
       ),
+    remove: (id: string) =>
+      askDelete(t('delete-confirm', 'Delete this draft?'), () => remove.mutate({ id })),
     pending: post.isPending || remove.isPending,
   };
 };

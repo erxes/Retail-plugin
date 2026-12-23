@@ -26,7 +26,7 @@ const listsAt = (branchId: string, at: Date) =>
  */
 export const pricesOf = async (
   tx: Tx,
-  shelfOf: Map<string, CoreProduct>,
+  shelfOf: Map<string, Pick<CoreProduct, 'name' | 'price'>>,
   branchId: string,
   lines: Asked[],
   at = new Date(),

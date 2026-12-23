@@ -12,7 +12,11 @@ export const TripStatusBadge = ({ status }: { status: Trip['status'] }) => {
 const PERCENT = 100;
 
 /** What a trip's orders weigh against what its vehicle carries: red once past it. */
-export const LoadMeter = ({ trip }: { trip: Pick<Trip, 'loadGrams' | 'capacityKg'> }) => {
+export const LoadMeter = ({
+  trip,
+}: {
+  trip: Pick<Trip, 'loadGrams' | 'capacityKg' | 'unweighedLines'>;
+}) => {
   const { t } = useTranslation('retail');
   const { number } = useFormat();
   const kg = trip.loadGrams / GRAMS_PER_KG;
@@ -22,12 +26,25 @@ export const LoadMeter = ({ trip }: { trip: Pick<Trip, 'loadGrams' | 'capacityKg
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span className={cn('text-xs tabular-nums', over && 'text-destructive')}>
-        {t('load-of', {
-          load: number(Math.round(kg)),
-          capacity: number(trip.capacityKg),
-          defaultValue: '{{load}} / {{capacity}} kg',
-        })}
+        {trip.unweighedLines > 0 && trip.loadGrams === 0
+          ? t('load-unknown', {
+              capacity: number(trip.capacityKg),
+              defaultValue: 'Weight unknown / {{capacity}} kg',
+            })
+          : t('load-of', {
+              load: number(Math.round(kg)),
+              capacity: number(trip.capacityKg),
+              defaultValue: '{{load}} / {{capacity}} kg',
+            })}
       </span>
+      {trip.unweighedLines > 0 && (
+        <span className="text-xs text-warning-text">
+          {t('load-unweighed', {
+            count: trip.unweighedLines,
+            defaultValue: '{{count}} lines have no weight in the catalog',
+          })}
+        </span>
+      )}
       <div className="h-1.5 rounded-full bg-muted">
         <div
           className={cn('h-full w-(--bar) rounded-full', over ? 'bg-destructive' : 'bg-primary')}

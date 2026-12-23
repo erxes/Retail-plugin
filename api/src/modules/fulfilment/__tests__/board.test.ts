@@ -35,7 +35,10 @@ describe('the warehouse board', () => {
 
     await client.orders.ship({ id: shipped.id });
     await client.orders.ship({ id: delivered.id });
-    await client.orders.deliver({ id: delivered.id });
+    await client.orders.deliver({
+      id: delivered.id,
+      payments: [{ method: 'cash', amount: delivered.total }],
+    });
     await client.credit.adjust({
       companyId: shop,
       amount: 120_000_000,
@@ -45,10 +48,17 @@ describe('the warehouse board', () => {
 
     const board = await client.fulfilment.board({ branchId: at.branchId });
 
-    expect(board).toMatchObject({ draft: 2, accepted: 1, ready: 1, shipped: 1, delivered: 1 });
+    expect(board).toMatchObject({
+      draft: 2,
+      accepted: 1,
+      ready: 1,
+      shipped: 1,
+      delivered: 1,
+      trips: [],
+    });
     expect(board.gates).toEqual([
-      { gateBranchId: at.drinks, name: 'Ундаа', total: 1, done: 1 },
-      { gateBranchId: at.cold, name: 'Хөргүүр', total: 1, done: 0 },
+      { gateId: at.drinks, name: 'Ундаа', keeperId: 'keeper', total: 1, done: 1, linesLeft: 0 },
+      { gateId: at.cold, name: 'Хөргүүр', keeperId: null, total: 1, done: 0, linesLeft: 1 },
     ]);
     expect(board.alerts.toSorted((a, b) => a.title.localeCompare(b.title))).toEqual(
       [

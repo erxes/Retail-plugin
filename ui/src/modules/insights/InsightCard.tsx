@@ -1,6 +1,5 @@
 import { unitQueries } from '@erxes/core-contract/client';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
-import { productQueries } from '@/products/productQueries.ts';
 import { IconChevronRight, IconX } from '@tabler/icons-react';
 import {
   Badge,
@@ -9,7 +8,6 @@ import {
   CompaniesInline,
   cn,
   IconTip,
-  ProductsInline,
   useFormat,
   useMoney,
   useOpenRecord,
@@ -19,6 +17,7 @@ import { Link } from 'react-router-dom';
 import { CREDIT_ACCOUNT_TYPE } from '@/credit/useCredit.ts';
 import { PRODUCT_TYPE } from '@/products/useProducts.ts';
 import { CURRENCY } from '~/components/currency.ts';
+import { ProductById } from '~/components/products.tsx';
 import { Sparkline } from './Sparkline.tsx';
 import { type Insight, useDismissInsight } from './useInsights.ts';
 import { useTold } from './useTold.ts';
@@ -54,6 +53,7 @@ const SEVERITY: Record<
   },
 };
 
+/** What it is about, in full: the product, the store, and the place it happens at. */
 const Subject = ({ insight }: { insight: Insight }) => {
   const { open } = useOpenRecord();
   const { productId, branchId, companyId } = insight;
@@ -61,27 +61,27 @@ const Subject = ({ insight }: { insight: Insight }) => {
   if (!productId && !branchId && !companyId) return null;
 
   return (
-    <div className="flex min-w-0 items-center gap-2 text-xs">
+    <div className="flex min-w-0 flex-col items-start gap-0.5 text-xs">
       {productId && (
         <button
           type="button"
-          className="min-w-0 truncate font-medium hover:underline"
+          className="max-w-full hover:underline"
           onClick={() => open({ contentType: PRODUCT_TYPE, contentId: productId })}
         >
-          <ProductsInline productIds={[productId]} productQueries={productQueries} />
+          <ProductById id={productId} />
         </button>
       )}
       {companyId && (
         <button
           type="button"
-          className="min-w-0 truncate font-medium hover:underline"
+          className="max-w-full truncate font-medium hover:underline"
           onClick={() => open({ contentType: CREDIT_ACCOUNT_TYPE, contentId: companyId })}
         >
           <CompaniesInline companyIds={[companyId]} contacts={contactSearchQueries} />
         </button>
       )}
       {branchId && (
-        <span className="max-w-40 truncate text-muted-foreground">
+        <span className="max-w-full truncate text-muted-foreground">
           <BranchesInline units={unitQueries} branchIds={[branchId]} />
         </span>
       )}
@@ -105,7 +105,7 @@ export const InsightCard = ({ insight, asOf }: { insight: Insight; asOf: number 
         <span className={cn('flex size-8 items-center justify-center rounded-md', severity.icon)}>
           <KindIcon className="size-4" />
         </span>
-        <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{told.title}</h3>
+        <h3 className="min-w-0 flex-1 text-sm font-medium">{told.title}</h3>
         <Badge variant={severity.badge}>{t(severity.key, severity.label)}</Badge>
         <IconTip label={hide}>
           <Button
@@ -119,7 +119,8 @@ export const InsightCard = ({ insight, asOf }: { insight: Insight; asOf: number 
           </Button>
         </IconTip>
       </header>
-      <div className="flex items-end justify-between gap-4">
+      <Subject insight={insight} />
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <span className="text-2xl font-semibold tabular-nums">{told.value}</span>
         {insight.series.some((value) => value > 0) && (
           <Sparkline
@@ -131,16 +132,13 @@ export const InsightCard = ({ insight, asOf }: { insight: Insight; asOf: number 
         )}
       </div>
       <p className="text-xs text-muted-foreground">{told.note}</p>
-      <footer className="mt-auto flex items-center justify-between gap-2">
-        <Subject insight={insight} />
-        <Link
-          to={told.to}
-          className="ml-auto flex shrink-0 items-center gap-1 text-xs text-primary-text hover:underline"
-        >
-          {told.action}
-          <IconChevronRight className="size-3" />
-        </Link>
-      </footer>
+      <Link
+        to={told.to}
+        className="mt-auto flex items-center gap-1 self-end text-xs text-primary-text hover:underline"
+      >
+        {told.action}
+        <IconChevronRight className="size-3" />
+      </Link>
     </article>
   );
 };

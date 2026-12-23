@@ -8,12 +8,10 @@ import {
   IconClockPause,
   IconMapPin,
   IconNote,
-  IconTrash,
   IconUser,
 } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Button,
   Checkbox,
   CompaniesInline,
   MemberInline,
@@ -28,6 +26,7 @@ import {
   useMeId,
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { orpc } from '~/orpc.ts';
 import { type StoreVisit, useVisit, VisitStatusBadge } from './useVisits.tsx';
@@ -35,6 +34,7 @@ import { useVisitSteps } from './useVisitSteps.ts';
 import { VisitForm } from './VisitForm.tsx';
 import { PERMISSIONS } from '@retail/api/permissions';
 import { useCan } from '~/components/useCan.ts';
+import { LoadError, NotLoaded } from '~/components/LoadError.tsx';
 
 export const VisitNew = ({ onCreated, onCancel }: TRecordDraftProps) => (
   <VisitForm onSaved={(visit) => onCreated(visit.id)} onCancel={onCancel} />
@@ -45,7 +45,7 @@ export const VisitTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (visit.isPending) return <Skeleton className="h-4 w-32" />;
 
-  if (!visit.data) return <span className="truncate">{visit.error?.message}</span>;
+  if (!visit.data) return visit.error ? <NotLoaded /> : <span className="truncate" />;
 
   return (
     <span className="truncate">
@@ -154,12 +154,7 @@ export const VisitDetail = ({ contentId }: TRecordSlotProps) => {
 
   if (visit.isPending) return <Spinner area="lg" />;
 
-  if (visit.isError)
-    return (
-      <p role="alert" className="p-3 text-xs text-destructive">
-        {visit.error.message}
-      </p>
-    );
+  if (visit.isError) return <LoadError error={visit.error} className="p-3" />;
 
   if (manages && visit.data.status === 'planned')
     return (
@@ -180,51 +175,45 @@ export const VisitDetail = ({ contentId }: TRecordSlotProps) => {
 
 export const VisitActions = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
-  const visit = useVisit(contentId);
+  const visit = useVisit(contentId).data;
   const steps = useVisitSteps();
-  const manage = useCan()(PERMISSIONS.visitManage);
-  const works = useWorks(visit.data?.assignedTo);
-
-  if (works && visit.data?.status === 'in_progress')
-    return (
-      <Button size="sm" disabled={steps.pending} onClick={() => steps.complete(contentId)}>
-        <IconCircleCheck />
-        {t('complete-visit', 'Complete')}
-      </Button>
-    );
-
-  if (visit.data?.status !== 'planned') return null;
+  const { remove } = useRecordActions();
+  const manages = useCan()(PERMISSIONS.visitManage);
+  const works = useWorks(visit?.assignedTo);
+  const planned = visit?.status === 'planned';
+  const disabled = steps.pending;
 
   return (
-    <>
-      {works && (
-        <Button size="sm" disabled={steps.pending} onClick={() => steps.checkIn(contentId)}>
-          <IconMapPin />
-          {t('check-in', 'Check in')}
-        </Button>
-      )}
-      {manage && (
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={steps.pending}
-          onClick={() => steps.miss(contentId)}
-        >
-          <IconClockPause />
-          {t('mark-missed', 'Missed')}
-        </Button>
-      )}
-      {manage && (
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={t('delete', 'Delete')}
-          disabled={steps.pending}
-          onClick={() => steps.remove(contentId)}
-        >
-          <IconTrash />
-        </Button>
-      )}
-    </>
+    <PanelActions
+      actions={[
+        works &&
+          visit?.status === 'in_progress' && {
+            value: 'complete',
+            label: t('complete-visit', 'Complete'),
+            icon: IconCircleCheck,
+            tone: 'next',
+            disabled,
+            onSelect: () => steps.complete(contentId),
+          },
+        works &&
+          planned && {
+            value: 'check-in',
+            label: t('check-in', 'Check in'),
+            icon: IconMapPin,
+            tone: 'next',
+            disabled,
+            onSelect: () => steps.checkIn(contentId),
+          },
+        manages &&
+          planned && {
+            value: 'missed',
+            label: t('mark-missed', 'Missed'),
+            icon: IconClockPause,
+            disabled,
+            onSelect: () => steps.miss(contentId),
+          },
+        manages && planned && remove(() => steps.remove(contentId), disabled),
+      ]}
+    />
   );
 };

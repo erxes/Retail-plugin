@@ -1,7 +1,5 @@
-import { IconArchive, IconArchiveOff, IconTrash } from '@tabler/icons-react';
 import {
   Badge,
-  Button,
   companyTitle,
   customerTitle,
   PanelField,
@@ -14,10 +12,13 @@ import {
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS } from '@retail/api/permissions';
+import { RecordTitle } from '~/components/RecordTitle.tsx';
+import { PanelActions, useRecordActions } from '~/components/PanelActions.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { CompanyForm, CustomerForm } from './ContactForms.tsx';
 import { type ContactKind, useContactSteps } from './useContactSteps.ts';
 import { useCompany, useCustomer } from './useContacts.ts';
+import { LoadError, NotLoaded } from '~/components/LoadError.tsx';
 
 const RecordSection = ({ record }: { record: { createdAt: Date; updatedAt: Date } }) => {
   const { t } = useTranslation('retail');
@@ -35,20 +36,15 @@ const RecordSection = ({ record }: { record: { createdAt: Date; updatedAt: Date 
   );
 };
 
-const Failed = ({ error }: { error: Error }) => (
-  <p role="alert" className="p-3 text-xs text-destructive">
-    {error.message}
-  </p>
-);
+const Failed = ({ error }: { error: Error }) => <LoadError error={error} className="p-3" />;
 
 const ContactTitle = ({ name, archived }: { name: string; archived: boolean }) => {
   const { t } = useTranslation('retail');
 
   return (
-    <span className="flex min-w-0 items-center gap-2 truncate">
-      <span className="truncate">{name}</span>
+    <RecordTitle name={name}>
       {archived && <Badge variant="secondary">{t('archived', 'Archived')}</Badge>}
-    </span>
+    </RecordTitle>
   );
 };
 
@@ -63,33 +59,22 @@ const ContactActions = ({
   archived: boolean;
   loaded: boolean;
 }) => {
-  const { t } = useTranslation('retail');
   const steps = useContactSteps();
-  const canManage = useCan()(PERMISSIONS.contactManage);
+  const { archive, remove } = useRecordActions();
 
-  if (!canManage) return null;
+  if (!useCan()(PERMISSIONS.contactManage)) return null;
 
   return (
-    <>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={archived ? t('restore', 'Bring back') : t('archive', 'Archive')}
-        disabled={steps.pending || !loaded}
-        onClick={() => (archived ? steps.restore(kind, id) : steps.archive(kind, id))}
-      >
-        {archived ? <IconArchiveOff /> : <IconArchive />}
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={t('delete', 'Delete')}
-        disabled={steps.pending}
-        onClick={() => steps.remove(kind, id)}
-      >
-        <IconTrash />
-      </Button>
-    </>
+    <PanelActions
+      actions={[
+        archive(
+          archived,
+          () => (archived ? steps.restore(kind, id) : steps.archive(kind, id)),
+          steps.pending || !loaded,
+        ),
+        remove(() => steps.remove(kind, id), steps.pending),
+      ]}
+    />
   );
 };
 
@@ -102,7 +87,7 @@ export const CustomerTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (customer.isPending) return <Skeleton className="h-4 w-32" />;
 
-  if (!customer.data) return <span className="truncate">{customer.error?.message}</span>;
+  if (!customer.data) return customer.error ? <NotLoaded /> : <span className="truncate" />;
 
   return (
     <ContactTitle
@@ -150,7 +135,7 @@ export const CompanyTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (company.isPending) return <Skeleton className="h-4 w-32" />;
 
-  if (!company.data) return <span className="truncate">{company.error?.message}</span>;
+  if (!company.data) return company.error ? <NotLoaded /> : <span className="truncate" />;
 
   return (
     <ContactTitle name={companyTitle(company.data)} archived={company.data.status === 'archived'} />

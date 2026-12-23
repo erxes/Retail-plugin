@@ -13,17 +13,11 @@ import { Input, PanelFormLayout, PanelFormRow, SelectCompany, Textarea } from 'e
 import type { ReactNode } from 'react';
 import { type Control, Controller, useForm, type UseFormRegister } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { contactSearchQueries } from './contactQueries.ts';
 import type { Company, Customer } from './useContacts.ts';
 import { useContactsRefresh } from './useContactSteps.ts';
-
-const ErrorLine = ({ error }: { error: Error | null }) =>
-  error && (
-    <p role="alert" className="text-xs text-destructive">
-      {error.message}
-    </p>
-  );
 
 const pickedId = (value: string | string[] | null | undefined) =>
   typeof value === 'string' ? value : '';
@@ -135,7 +129,11 @@ export const CustomerForm = ({
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
@@ -143,7 +141,7 @@ export const CustomerForm = ({
       >
         {before}
         <CustomerRows control={form.control} register={form.register} />
-        <ErrorLine error={error} />
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );
@@ -197,7 +195,11 @@ export const CompanyForm = ({
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
@@ -240,7 +242,7 @@ export const CompanyForm = ({
         <PanelFormRow label={t('note', 'Note')} icon={IconNotes} htmlFor="company-note">
           <Textarea id="company-note" {...form.register('note')} />
         </PanelFormRow>
-        <ErrorLine error={error} />
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );

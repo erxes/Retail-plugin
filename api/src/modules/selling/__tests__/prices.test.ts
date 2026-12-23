@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { clientAs, productIn } from '#/test/member.ts';
+import { clientAs, productIn, placeAt } from '#/test/member.ts';
 
 const DAY = 86_400_000;
 
 describe('price lists', () => {
   it('prices a line at the lowest price for its branch, quantity and date', async () => {
     const client = clientAs('org-prices');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
     const water = await productIn(client, 'water');
 
@@ -66,6 +67,7 @@ describe('price lists', () => {
 
   it('refuses a line with no price', async () => {
     const client = clientAs('org-no-price');
+    await placeAt(client, 'store');
     const water = await productIn(client, 'water');
 
     await expect(
@@ -79,6 +81,7 @@ describe('price lists', () => {
 
   it('prices fractional quantities to the minor unit', async () => {
     const client = clientAs('org-fraction');
+    await placeAt(client, 'store');
     const cheese = await productIn(client, 'cheese', 32990);
 
     const order = await client.orders.create({
@@ -92,6 +95,7 @@ describe('price lists', () => {
 
   it('refuses two prices for one quantity and a product that does not exist', async () => {
     const client = clientAs('org-price-checks');
+    await placeAt(client, 'store');
     const cola = await productIn(client, 'cola', 3000);
 
     await expect(
@@ -118,6 +122,7 @@ describe('price lists', () => {
 
   it('lets only who manages prices change a price list', async () => {
     const owner = clientAs('org-price-perm');
+    await placeAt(owner, 'store');
     const cashier = clientAs('org-price-perm', [PERMISSIONS.orderView, PERMISSIONS.orderSell]);
     const list = await owner.priceLists.create({ name: 'Үндсэн', items: [] });
 

@@ -48,6 +48,27 @@ const parsedJson = (text: string): unknown => {
   }
 };
 
+const RuleGroup = z.looseObject({
+  rules: z.array(z.looseObject({ path: z.string().optional() })).default([]),
+});
+
+/**
+ * A list's filter split for a list of core's products that retail keeps something of (a gate):
+ * the category goes to core's catalog, every other rule to retail's own filter.
+ */
+export const catalogFilterOf = (filter: string | undefined) => {
+  const parsed = RuleGroup.safeParse(filter ? parsedJson(filter) : undefined);
+
+  if (!parsed.success) return { categoryId: undefined, filter };
+
+  const rest = parsed.data.rules.filter((rule) => rule.path !== 'subject.categoryId');
+
+  return {
+    categoryId: askedOf(filter).categoryId,
+    filter: rest.length ? JSON.stringify({ ...parsed.data, rules: rest }) : undefined,
+  };
+};
+
 export const useProducts = () => {
   const { filter, search } = useListFilterParams();
 
@@ -62,6 +83,10 @@ export const useProducts = () => {
 
 export const useProduct = (id: string) =>
   useQuery(orpc.products.get.queryOptions({ input: { id } }));
+
+/** Where a product is picked in each warehouse the member works at. */
+export const useProductWhere = (productId: string) =>
+  useQuery(orpc.productPlaces.where.queryOptions({ input: { productId } }));
 
 export const useCategories = () =>
   useQuery(orpc.productCategories.list.queryOptions({ input: {}, staleTime: 60_000 }));

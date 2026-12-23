@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
-import { toast, useConfirm, useOpenRecord } from 'erxes-ui';
+import { toast, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
 import { ORDER_TYPE, PRICE_LIST_TYPE, useSellingRefresh } from './useOrders.ts';
 
@@ -8,7 +9,7 @@ const onError = (error: Error) => toast({ variant: 'destructive', description: e
 
 export const useSellingSteps = () => {
   const { t } = useTranslation('retail');
-  const { confirm } = useConfirm();
+  const { ask, askDelete } = useAsk();
   const { dismiss } = useOpenRecord();
   const refresh = useSellingRefresh();
   const moved = { onSuccess: refresh, onError };
@@ -28,30 +29,43 @@ export const useSellingSteps = () => {
   const listStatus = useMutation(orpc.priceLists.setStatus.mutationOptions(moved));
   const removeList = useMutation(orpc.priceLists.remove.mutationOptions(leaves(PRICE_LIST_TYPE)));
 
-  const asking = (message: string, run: () => void) => () => void confirm({ message }).then(run);
-
   return {
     ship: (id: string) =>
-      asking(
-        t('order-ship-confirm', 'Hand this order over? Its goods leave stock and it is billed.'),
+      ask(
+        {
+          message: t(
+            'order-ship-confirm',
+            'Hand this order over? Its goods leave stock and it is billed.',
+          ),
+          act: t('hand-over', 'Hand over'),
+        },
         () => ship.mutate({ id }),
-      )(),
+      ),
     cancel: (id: string) =>
-      asking(t('order-cancel-confirm', 'Cancel this order? What it holds is free again.'), () =>
-        cancel.mutate({ id }),
-      )(),
+      ask(
+        {
+          message: t('order-cancel-confirm', 'Cancel this order? What it holds is free again.'),
+          act: t('cancel-order', 'Cancel order'),
+          destructive: true,
+        },
+        () => cancel.mutate({ id }),
+      ),
     takeBack: (id: string) =>
-      asking(t('order-return-confirm', 'Take this order back? Its goods return to stock.'), () =>
-        takeBack.mutate({ id }),
-      )(),
+      ask(
+        {
+          message: t('order-return-confirm', 'Take this order back? Its goods return to stock.'),
+          act: t('take-back', 'Take back'),
+        },
+        () => takeBack.mutate({ id }),
+      ),
     remove: (id: string) =>
-      asking(t('order-delete-confirm', 'Delete this draft order?'), () => remove.mutate({ id }))(),
+      askDelete(t('order-delete-confirm', 'Delete this draft order?'), () => remove.mutate({ id })),
     archiveList: (id: string) => listStatus.mutate({ id, status: 'archived' }),
     restoreList: (id: string) => listStatus.mutate({ id, status: 'active' }),
     removeList: (id: string) =>
-      asking(t('price-list-delete-confirm', 'Delete this price list?'), () =>
+      askDelete(t('price-list-delete-confirm', 'Delete this price list?'), () =>
         removeList.mutate({ id }),
-      )(),
+      ),
     pending:
       ship.isPending ||
       cancel.isPending ||

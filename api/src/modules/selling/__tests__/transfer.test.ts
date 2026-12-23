@@ -7,7 +7,7 @@ import { pickAll, stockedWarehouse } from '#/test/warehouse.ts';
 fakeCore();
 
 describe('transfers', () => {
-  it('leave the warehouse’s gates when shipped and come in at the store when delivered', async () => {
+  it('leave the warehouse when shipped, ride as coming, and come in once the store receives them', async () => {
     const orgId = 'org-transfer';
     const manager = clientAs(orgId);
     const at = await stockedWarehouse(manager);
@@ -16,6 +16,7 @@ describe('transfers', () => {
       kind: 'store',
       aimag: 'khovsgol',
       name: 'Танхим',
+      departmentName: 'Жижиглэн',
       sourceBranchId: at.branchId,
     });
 
@@ -50,18 +51,53 @@ describe('transfers', () => {
     const shipped = await manager.orders.ship({ id: asked.id });
 
     expect(shipped).toMatchObject({ status: 'shipped', paidAt: null, creditAmount: 0 });
-    await expect(balanceOf(manager, at.water, at.drinks)).resolves.toMatchObject({ quantity: 2 });
+    await expect(balanceOf(manager, at.water, at.branchId)).resolves.toMatchObject({
+      quantity: 2,
+    });
+    // On the road: the store sees it coming and sells none of it yet.
     await expect(balanceOf(manager, at.water, store.branchId)).resolves.toMatchObject({
       quantity: 0,
+      free: 0,
+      coming: 4,
     });
-    await expect(manager.orders.deliver({ id: asked.id, collected: 1 })).rejects.toMatchObject({
-      status: 400,
+    await expect(
+      manager.orders.deliver({ id: asked.id, payments: [{ method: 'cash', amount: 1 }] }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(manager.orders.receive({ id: 'nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
     });
 
-    await manager.orders.deliver({ id: asked.id });
-
+    await expect(hall.orders.receive({ id: asked.id })).resolves.toMatchObject({
+      status: 'delivered',
+      deliveredBy: 'hall',
+      lines: [{ quantity: 4, receivedQuantity: 4 }],
+    });
     await expect(balanceOf(manager, at.water, store.branchId)).resolves.toMatchObject({
       quantity: 4,
+      coming: 0,
+    });
+    await expect(hall.orders.receive({ id: asked.id })).rejects.toMatchObject({
+      code: 'WRONG_STATUS',
+    });
+
+    // One of two is lost on the road: the store gets one, the warehouse does not get it back.
+    const short = await hall.orders.create({
+      ...ask,
+      lines: [{ productId: at.water, quantity: 2 }],
+    });
+
+    await manager.orders.accept({ id: short.id });
+    await pickAll(manager, short.id);
+    await manager.orders.ship({ id: short.id });
+    await hall.orders.receive({
+      id: short.id,
+      lines: [{ lineId: short.lines[0]?.id ?? '', quantity: 1 }],
+    });
+    await expect(balanceOf(manager, at.water, store.branchId)).resolves.toMatchObject({
+      quantity: 5,
+    });
+    await expect(balanceOf(manager, at.water, at.branchId)).resolves.toMatchObject({
+      quantity: 0,
     });
     await expect(manager.receipts.list({ referenceId: asked.id })).resolves.toMatchObject({
       data: [],
@@ -71,7 +107,7 @@ describe('transfers', () => {
     });
   });
 
-  it('come into a warehouse at its gates', async () => {
+  it('come into another warehouse, in the lots they left in', async () => {
     const manager = clientAs('org-transfer-in');
     const from = await stockedWarehouse(manager);
 
@@ -79,14 +115,15 @@ describe('transfers', () => {
       kind: 'warehouse',
       aimag: 'ovorkhangai',
       name: 'Хархорин',
+      departmentName: 'Хархорин бөөний',
       gates: [{ name: 'Ундаа' }],
     });
 
-    const [gate = ''] = to.gates.map((one) => one.branchId);
+    const [gate = ''] = to.gates.map((one) => one.id);
 
     await manager.productPlaces.set({
       warehouseBranchId: to.branchId,
-      gateBranchId: gate,
+      gateId: gate,
       productIds: [from.milk],
     });
 
@@ -100,10 +137,14 @@ describe('transfers', () => {
     await manager.orders.accept({ id: asked.id });
     await pickAll(manager, asked.id);
     await manager.orders.ship({ id: asked.id });
-    await manager.orders.deliver({ id: asked.id });
+    await manager.orders.receive({ id: asked.id });
 
-    await expect(balanceOf(manager, from.milk, gate)).resolves.toMatchObject({ quantity: 5 });
-    await expect(balanceOf(manager, from.milk, from.cold)).resolves.toMatchObject({ quantity: 15 });
+    await expect(balanceOf(manager, from.milk, to.branchId)).resolves.toMatchObject({
+      quantity: 5,
+    });
+    await expect(balanceOf(manager, from.milk, from.branchId)).resolves.toMatchObject({
+      quantity: 15,
+    });
   });
 });
 
@@ -152,6 +193,7 @@ describe('the till', () => {
       kind: 'store',
       aimag: 'khovsgol',
       name: 'Дэлгүүр',
+      departmentName: 'Жижиглэн',
     });
 
     const cola = await productIn(client, 'cola', 300_000);

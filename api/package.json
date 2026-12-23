@@ -18,13 +18,13 @@
     "./pos-client": "./src/modules/pos/client/contract.ts"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=../.env --import ./src/telemetry.ts --watch-path=src src/main.ts",
+    "dev": "node --import ./src/env.ts --import ./src/telemetry.ts --watch-path=src src/main.ts",
     "build": "vp pack src/main.ts src/telemetry.ts --format esm --sourcemap --no-dts",
     "start": "node --enable-source-maps --import ./dist/telemetry.mjs dist/main.mjs",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file-if-exists=../.env src/migrate.ts",
+    "db:migrate": "node --import ./src/env.ts src/migrate.ts",
     "db:check": "drizzle-kit check",
-    "seed": "node --env-file-if-exists=../.env src/seed.ts"
+    "seed": "node --import ./src/env.ts src/seed.ts"
   },
   "dependencies": {
     "@erxes/core-contract": "0.1.0-v2.70",

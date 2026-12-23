@@ -30,12 +30,13 @@ import { CursorTable } from '~/components/CursorTable.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { paths } from '~/layout/paths.ts';
 import { orpc } from '~/orpc.ts';
-import { gatesOf, type Place, usePlace, usePlaces, usePlacesRefresh } from './usePlaces.ts';
+import { type Gate, usePlace, usePlaceDetail, usePlacesRefresh } from './usePlaces.ts';
+import { catalogFilterOf, useCategories } from '@/products/useProducts.ts';
 
 interface Row {
   id: string;
   productId: string;
-  gateBranchId: string | null;
+  gateId: string | null;
 }
 
 const UNPLACED = 'unplaced';
@@ -47,24 +48,29 @@ const usePlacement = (warehouseBranchId: string) => {
 
   return useInfiniteQuery(
     orpc.productPlaces.list.infiniteOptions({
-      input: (cursor: number | undefined) => ({ warehouseBranchId, cursor, search, filter }),
+      input: (cursor: number | undefined) => ({
+        warehouseBranchId,
+        cursor,
+        search,
+        ...catalogFilterOf(filter),
+      }),
       initialPageParam: undefined,
       getNextPageParam: (page) => page.nextCursor ?? undefined,
     }),
   );
 };
 
-const GateCell = ({ id, gates }: { id: string | null; gates: Place[] }) => {
+const GateCell = ({ id, gates }: { id: string | null; gates: Gate[] }) => {
   const { t } = useTranslation('retail');
 
   return (
     <RecordTableInlineCell variant={id ? 'default' : 'muted'}>
-      {gates.find((gate) => gate.branchId === id)?.name ?? t('unplaced', 'Unplaced')}
+      {gates.find((gate) => gate.id === id)?.name ?? t('unplaced', 'Unplaced')}
     </RecordTableInlineCell>
   );
 };
 
-const columnsOf = (t: ReturnType<typeof useTranslation<'retail'>>['t'], gates: Place[]) =>
+const columnsOf = (t: ReturnType<typeof useTranslation<'retail'>>['t'], gates: Gate[]) =>
   [
     RecordTable.checkboxColumnOf<Row>(),
     {
@@ -77,12 +83,15 @@ const columnsOf = (t: ReturnType<typeof useTranslation<'retail'>>['t'], gates: P
       id: 'gate',
       header: head(IconDoorEnter, t('gate', 'Gate')),
       size: 220,
-      cell: ({ row }) => <GateCell id={row.original.gateBranchId} gates={gates} />,
+      cell: ({ row }) => <GateCell id={row.original.gateId} gates={gates} />,
     },
   ] satisfies RecordTableColumnDef<Row>[];
 
-/** The bar under a selection: move the picked products to a gate, or off every gate. */
-const MoveBar = ({ warehouseBranchId, gates }: { warehouseBranchId: string; gates: Place[] }) => {
+/**
+ * The bar under a selection: move the picked products to a gate, or onto the general list. Their
+ * stock stays where it is; lists made from now on go to the new gate.
+ */
+const MoveBar = ({ warehouseBranchId, gates }: { warehouseBranchId: string; gates: Gate[] }) => {
   const { t } = useTranslation('retail');
   const refresh = usePlacesRefresh();
   const { table } = RecordTable.useRecordTable();
@@ -115,7 +124,7 @@ const MoveBar = ({ warehouseBranchId, gates }: { warehouseBranchId: string; gate
           onValueChange={(next) =>
             move.mutate({
               warehouseBranchId,
-              gateBranchId: next === UNPLACED || typeof next !== 'string' ? null : next,
+              gateId: next === UNPLACED || typeof next !== 'string' ? null : next,
               productIds: picked,
             })
           }
@@ -124,11 +133,13 @@ const MoveBar = ({ warehouseBranchId, gates }: { warehouseBranchId: string; gate
             <Select.Value placeholder={t('move-to-gate', 'Move to a gate')} />
           </Select.Trigger>
           <Select.Content>
-            {gates.map((gate) => (
-              <Select.Item key={gate.branchId} value={gate.branchId}>
-                {gate.name}
-              </Select.Item>
-            ))}
+            {gates
+              .filter((gate) => !gate.archivedAt)
+              .map((gate) => (
+                <Select.Item key={gate.id} value={gate.id}>
+                  {gate.name}
+                </Select.Item>
+              ))}
             <Select.Item value={UNPLACED}>{t('unplaced', 'Unplaced')}</Select.Item>
           </Select.Content>
         </Select>
@@ -137,18 +148,26 @@ const MoveBar = ({ warehouseBranchId, gates }: { warehouseBranchId: string; gate
   );
 };
 
-const usePlacementFields = (warehouseBranchId: string, gates: Place[]): TListFilterField[] => {
+const usePlacementFields = (gates: Gate[]): TListFilterField[] => {
   const { t } = useTranslation('retail');
+  const categories = useCategories().data?.data ?? [];
 
   return [
     {
-      path: 'subject.gateBranchId',
+      path: 'subject.categoryId',
+      label: t('category', 'Category'),
+      type: 'select',
+      icon: IconCategory,
+      options: categories.map((category) => ({ value: category.id, label: category.name })),
+    },
+    {
+      path: 'subject.gateId',
       label: t('gate', 'Gate'),
       type: 'select',
       icon: IconDoorEnter,
       options: [
-        ...gates.map((gate) => ({ value: gate.branchId, label: gate.name })),
-        { value: warehouseBranchId, label: t('unplaced', 'Unplaced') },
+        ...gates.map((gate) => ({ value: gate.id, label: gate.name })),
+        { value: UNPLACED, label: t('unplaced', 'Unplaced') },
       ],
     },
   ];
@@ -158,17 +177,17 @@ export const PlacementPage = () => {
   const { t } = useTranslation('retail');
   const warehouseBranchId = useParams().branchId ?? '';
   const warehouse = usePlace(warehouseBranchId).data;
-  const gates = gatesOf(usePlaces().data?.items ?? [], warehouseBranchId);
+  const gates = usePlaceDetail(warehouseBranchId).data?.gates ?? [];
   const moves = useCan()(PERMISSIONS.placeManage);
   const { data, isPending, error, hasNextPage, fetchNextPage } = usePlacement(warehouseBranchId);
 
   const rows: Row[] = (data?.pages.flatMap((page) => page.items) ?? []).map((row) => ({
     id: row.productId,
     productId: row.productId,
-    gateBranchId: row.gateBranchId,
+    gateId: row.gateId,
   }));
 
-  const fields = usePlacementFields(warehouseBranchId, gates);
+  const fields = usePlacementFields(gates);
 
   return (
     <PageContainer>
@@ -192,7 +211,7 @@ export const PlacementPage = () => {
           id="retail-placement"
           fields={fields}
           members={memberQueries}
-          totalCount={isPending ? undefined : rows.length}
+          totalCount={data?.pages[0]?.totalCount}
         />
       </ViewBar>
       <CursorTable
@@ -211,7 +230,7 @@ export const PlacementPage = () => {
               <Empty.Description>
                 {t(
                   'placement-empty-hint',
-                  'Products of the catalog show here with the gate they sit at.',
+                  'Products of the catalog show here with the gate they are picked at.',
                 )}
               </Empty.Description>
             </Empty.Header>

@@ -1,13 +1,14 @@
 import {
-  IconGavel,
-  IconMap2,
-  IconSettings,
-  IconStar,
+  IconArrowBackUp,
   IconBuildingStore,
   IconCategory,
-  IconPackage,
   IconFileInvoice,
+  IconGavel,
+  IconMap2,
   IconMapPin,
+  IconPackage,
+  IconSettings,
+  IconStar,
 } from '@tabler/icons-react';
 import type { IUIConfig } from 'erxes-ui';
 import { lazy } from 'react';
@@ -46,6 +47,10 @@ const Title = lazy(async () => ({ default: (await panel()).StockDocumentTitle })
 const Detail = lazy(async () => ({ default: (await panel()).StockDocumentDetail }));
 const Actions = lazy(async () => ({ default: (await panel()).StockDocumentActions }));
 const New = lazy(async () => ({ default: (await panel()).StockDocumentNew }));
+
+const CorrectReceipt = lazy(async () => ({
+  default: (await import('@/stock/CorrectReceipt.tsx')).CorrectReceipt,
+}));
 
 const visitPanel = () => import('@/visits/VisitPanel.tsx');
 const VisitTitle = lazy(async () => ({ default: (await visitPanel()).VisitTitle }));
@@ -114,6 +119,9 @@ export const CONFIG: IUIConfig = {
       Detail,
       Actions,
       New,
+      tabs: [
+        { value: 'correct', label: 'Set right', icon: IconArrowBackUp, component: CorrectReceipt },
+      ],
     },
     {
       contentType: STORE_VISIT_TYPE,

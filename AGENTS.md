@@ -7,55 +7,98 @@ distributor with one big warehouse split into gates, store halls with tills, and
 shops), from the erxes Retail product strategy (Phase 1 MVP). Retail owns what they sell with, each module with its own tables and
 logic, as sales and core have theirs; branches stay core's units.
 
-- Places (`api/src/modules/places`): a warehouse, a store or a gate, each a core branch with a row
-  in `retail_places`; a gate is a branch under its warehouse. `places.open` («Агуулах нээх») opens
-  a new one where it stands, its aimag and address, and makes its branch and gates in core
-  (`units:write`). The map page counts warehouses and stores per aimag. A product sits at
-  one gate per warehouse (`retail_product_places`). Stock lives at leaf places: a gate, a store, or
-  a warehouse's unplaced goods; a warehouse's stock is its own plus its gates' (`leaves.ts`). Goods
-  coming into a warehouse (a receipt, a transfer in, a return) land at each product's gate
-  (`planOf` in `post.ts`).
+- Places (`api/src/modules/places`): a warehouse or a store is a core branch with a row in
+  `retail_places` naming what it is for and the department whose stock it keeps there: core keys
+  stock by branch and department, and so does every retail read and move (`stockPlaceOf`, the
+  `Spot` of `stock/core.ts`). `places.open` («Агуулах нээх») opens one at a branch and department
+  core has, or makes them (`units:write`); sent again it finishes what stopped halfway. A gate is
+  retail's own (`retail_gates`): a warehouse's picking zone and its keeper, holding no stock; a
+  product is picked at one gate per warehouse (`retail_product_places.gateId`), or at none: the
+  warehouse's general list, which its keeper (`retail_places.keeperId`) picks. Moving a product to
+  another gate moves no stock; lists made from then on go there. A member works at the branches
+  core's team restrictions give them (`units.restrictions`, `access.ts`): every procedure that
+  names a place checks it, and lists, boards and reports keep to them (`scope.ts`); a transfer may
+  ask any warehouse for a place the member works at. `places.convertGates` measures a warehouse
+  set up with gates as branches (`places.get` counts them as `oldGates`) and, once nothing is open
+  there, makes them retail's and moves their stock once to the warehouse's department, in its lots. The map page counts warehouses and
+  stores per aimag, opening on Mongolia at once. The places page draws them as a map too
+  (`places.structure`): each warehouse's gates with their products and keepers, its general
+  list, and the stores it supplies.
 - Products and categories are core's (core's decision 63): `api/src/modules/products` reads and
   writes core's catalog, a box as the `box` sub-unit, and keeps what only retail knows in
   `retail_product_terms`: the main supplier (a brand rep's scope), alcohol, city tax and the
   eBarimt classification code. An order line keeps its product as the order named it (name, code,
   barcode, unit, box, grams). erxes-ui's product pickers read them through
-  `ui/src/modules/products/productQueries.ts`.
+  `ui/src/modules/products/productQueries.ts`. The API keeps each organisation's active catalog
+  whole in memory (`catalogCopy.ts`): core lists 100 a call and searches one field, so every list
+  and search here reads the copy, brought up to date by what changed since. A search takes every
+  word of a name or code, or a whole barcode; `catalog.list` answers what the place has first
+  (`stocked` for that alone). Retail edits a product's main barcode, which must
+  be free only when it changes (`BARCODE_TAKEN`); the card lists its other barcodes
+  (`moreBarcodes`, kept in core) and its gate in each warehouse (`productPlaces.where`).
 - Customers and companies (`api/src/modules/contacts`): suppliers, stores and buyers. erxes-ui's
   contact pickers read them through `ui/src/modules/contacts/contactQueries.ts`. Store visits,
   B2B stores and orders check the company or customer exists.
 - Stock is core's: every record that moves goods is one core stock document, sent whole with
   `stockMoves.replace` and a version from the database clock (`stock/send.ts`). Stock documents
-  (receipt, issue, transfer, write-off act, count) stay retail's records: posting one sends it,
-  refused as 409 `INSUFFICIENT_STOCK` past what is free, and a transfer brings in the lots core
-  took. Balances, lots and moves are read from core (`stock/core.ts`); core keeps no cost.
+  (receipt, issue, transfer, write-off act, count, correction) stay retail's records, keeping the
+  departments of their places as they were: posting one sends it, refused as 409
+  `INSUFFICIENT_STOCK` past what is free, and a transfer brings in every lot core took, page by
+  page. A posted receipt is set right by `stockDocuments.correct`: a correction document of its
+  own, posted at once, that never takes off goods sold or held. Opening stock comes from a file
+  through core's import, from the balances page (`stock/opening.ts`, manifest `transfer`): a check changes nothing, each
+  row says why it fails, and a batch sent again stocks nothing twice. Balances, lots and moves are
+  read from core (`stock/core.ts`), by place, never by asking for each product (`lotsIn`,
+  `stock/present.ts`: what a place has, holds or expects); core keeps no cost. A receipt may name
+  its supplier (`supplierId`).
 - Orders (`api/src/modules/selling`): a till's (`pos`), a rep's or the office's (`rep`), a shop's
   own (`portal`), or a place asking a warehouse for goods (`transfer`, to `toBranchId`). `branchId`
-  is where the goods leave from. A draft holds its goods at their gates; `orders.accept` checks
-  free stock (409 `SHORTAGE`) and credit (400 `CREDIT_REFUSED`), cuts or drops lines and makes one
-  pick list per gate; once every list is done the order is ready (`readyAt`); shipped, its goods
-  leave at what was picked and a sale is billed: `paidAt`, the eBarimt receipt, the charge of its
-  total to the shop's credit (`credit`: due after the store's credit days; `cod`: due the delivery
-  day) and earned points; delivered, the cash taken pays the debt back and refused lines come back
-  as a received return; a transfer comes in at its destination. Cancelled and returned give back
-  what it held or took. `syncOrder` (`sync.ts`) brings the points and credit an order has to
-  what its status wants, and sends its core stock document (`<kind>_order`) once the transaction
-  commits: its holds as `soonOut` at their gates, taken goods as `count` (less what returns
-  brought back), a delivered transfer's arrivals at its destination; the `stock.send` job sends
-  it again while core is down. Running it twice changes nothing. `checkout` sells and delivers in one step, for scripts;
-  the payments must come to the total. A shop's delivery day is the next one its zone delivers,
-  ordering by 18:00 the day before (`delivery.ts`). A line's `gateBranchId` is its pick list's
-  gate, else its product's, else the place itself. `orders.create` takes the app's `clientKey`:
+  is where the goods leave from; the order keeps its places' departments as they were. A draft
+  holds its goods at its place; `orders.accept` checks what is free there (409 `SHORTAGE`) and
+  credit (400 `CREDIT_REFUSED`), cuts or drops lines and makes a pick list per gate its goods are
+  at, and one general list for those at none; once every list is done the order is ready
+  (`readyAt`); shipped, its goods leave at what was picked and a sale is billed: `paidAt`, the
+  eBarimt receipt, the charge of its total to the shop's credit (`credit`: due after the store's
+  credit days; `cod`: due the delivery day) and earned points. Delivered, it is paid as at a till
+  (`payments/take.ts`): cash the driver takes, transfers to the place's accounts
+  (`retail_places.paymentTypes`, pending until matched by `payments.confirm`), the customer's
+  points as a discount once, and what the shop leaves on credit within its limit; cash and
+  confirmed transfers pay the debt back once, nothing moves to credit by itself, and cash on
+  delivery is paid whole unless a manager hands it over short. A transfer still waiting is not
+  taken again as a repayment: `credit.repay` refuses past what is owed less what waits (409
+  `TRANSFER_WAITING`), and `payments.reject` puts away one that never came. Refused lines settle at once as a
+  received return; their goods ride back (`soonIn`) until a keeper counts them in
+  (`returns.checkIn`: for sale, damaged, missing). A transfer rides as coming at its destination
+  until a member there receives it (`orders.receive`), counted: it comes in in the lots it left
+  in, less is lost on the way. Cancelled and returned give back what it held or took.
+  `syncOrder` (`sync.ts`) brings the points and credit an order has to what its status wants, and
+  sends its core stock document (`<kind>_order`) once the transaction commits; the `stock.send`
+  job sends it again while core is down. Running it twice changes nothing. `checkout` sells and
+  delivers in one step, for scripts; the payments must come to the total. A shop's delivery day
+  is the next one its zone delivers, ordering by 18:00 the day before (`delivery.ts`). A line's
+  `gateId` is its pick list's gate, else its product's, else none. `orders.create` takes the app's `clientKey`:
   sent again by the same member, it answers the order it made. Only a store licensed for alcohol
-  buys it (`totals.ts`).
+  buys it (`totals.ts`). The web lists every kind of order in one list: `orders.list` filters by
+  kind (`subject.kind`) and step (`subject.step`, `ORDER_STEP` in `rows.ts`: an accepted order
+  waiting, being picked or ready, as Today counts it), and `at` keeps to the orders leaving a place
+  or coming to it.
 - Trips (`api/src/modules/trips`): a vehicle (plate, capacity, usual driver, home warehouse) makes
   trips from a warehouse on a day; a trip's stops are accepted orders in route order, each order
   on one trip. Its load is Σ quantity × the product's grams against the vehicle's capacity.
   `trips.autofill` puts a day's orders on no trip into their zone's trip with the most room, the
   zones and their orders biggest first, opening a trip on a free vehicle (the zone's own first).
   Loading ships every stop through `shipOrder` and refuses (409 `NOT_READY`) while one is not
-  picked; a stop is delivered through `deliverOrder`, which stamps it; finishing waits for every
-  order on it to leave the road. Planning takes `lockTrips`. A counter pickup refuses an order on
+  picked; a stop is delivered through `deliverOrder`, which stamps it; a transfer's stop is handed
+  over unpaid. A stop that could not deliver (`trips.fail`, with why) leaves its order billed once
+  and out of stock with the driver until a keeper takes it back (`trips.takeBack`) or another trip
+  takes it out again; `orders.reschedule` puts it off to the zone's next day, a fee only by who
+  keeps credit. Finishing waits for every stop to be delivered, or failed and handed on (a stop's
+  `open`). A trip says the cash its driver took and still has (`cashTaken`, `cashLeft`) and how
+  many of its lines have no weight. The driver's cash is counted in by someone else
+  (`trips.handover`, once per `clientKey`), a shortfall written off only by who keeps credit; the
+  trip is settled once it owes no cash and no goods (`trips/settle.ts`), at its finish when there
+  is none.
+  `trips.loadingList` and the order's delivery note print from the web. Planning takes `lockTrips`. A counter pickup refuses an order on
   a trip, a cancelled order leaves its planned trip, and a driver (`retail.trip.drive`) works and
   reads only the trips and orders they drive. A zone names its usual vehicle (`vehicleId`).
 - The shop portal (`api/src/modules/portal`, `/portal/v1`): a customer signed in to a connected
@@ -66,27 +109,36 @@ logic, as sales and core have theirs; branches stay core's units.
   follows its orders onto their truck (`view.ts` names the branch and the driver through core,
   the driver only with `users:read`), cancels its drafts, reads issued receipts, and its account
   and invoices, what it pays going to the first due first.
-- Pick lists (`api/src/modules/fulfilment`): a keeper works the lists of the gates they keep, a
-  manager every list; finishing with a short line cuts the order to what was picked, prices it
-  again and publishes `retail.order.cut` to the shop and the order's creator. `fulfilment.board`
-  feeds the warehouse app's board: orders per step (picking once a list started), gates, and
-  alerts for shortages, overdue debt and trips loaded past their vehicle.
+- Pick lists (`api/src/modules/fulfilment`): a keeper works the lists of the gates they keep and
+  the general lists of the warehouses whose keeper they are, a manager every list of the places
+  they work at; a list keeps its gate as it was. Finishing with a short line cuts the order to what
+  was picked, prices it again and publishes `retail.order.cut` to the shop and the order's
+  creator. A finished list is opened again to set it right (`pickLists.reopen`) until its order
+  leaves; finishing it once more brings the order to what was picked, up or down. `fulfilment.board` feeds the web's Today page and the warehouse app's board: orders per
+  step (`ORDER_STEP`; each count opens those orders of the place), each gate's lists and lines left, the day's trips and how
+  ready they are, what each driver owes in cash and goods, and alerts for shortages, overdue debt,
+  transfers to match, trips loaded past their vehicle, goods not back, cash to take in and cash
+  short.
+- Complaints and questions (`api/src/modules/notes`): a driver, a keeper or a rep writes to the
+  office about an order they work on, or a shop; who accepts orders answers. Who sees orders reads
+  every one of their places', others their own. They show on Today, the order and the staff app.
 - Reps (`api/src/modules/reps`): a member's rep row names the place their orders leave from, their
   zones and, for a brand rep, the suppliers whose goods they sell; `catalog.list` keeps a brand
-  rep to those. `reps.today` and `reps.stores` feed the rep app; `me.get` says who is asking.
+  rep to those. `reps.today` and `reps.stores` feed the rep app; `me.get` says who is asking, the
+  gates they keep and the places they work at.
 - Prices (`prices.ts`): a line's unit price is the lowest of the product's shelf price and what
   active price lists give it in the branch now, from its quantity up. The VAT (10%) is inside the
   total. Every amount is in minor units, 1/100 MNT.
 - POS (`api/src/modules/pos`, `pos/`): a warehouse's or store's tills sell through the POS hub in
   the place (`pos/AGENTS.md`), offline too. A place has one POS, opened with it (`places.open`
   `withPos`) or from its Tills tab: its cashiers and admins, payment types, gateways, eBarimt and
-  checks (`pos.*`); a warehouse's till sells from each product's gate. Whether a place has tills
+  checks (`pos.*`); a till sells what is free at its place, the count orders see. Whether a place has tills
   is whether it has a POS: `retail_places.pos_enabled` stays, unused. The hub sets up with a
   token and a cashier signs in with
   a till password (`tillCredentials`, the web's only: they hand over a credential). The hub calls
-  `/pos-client` with its token: the config (the store's products with shelf prices and price list
-  tiers, so it prices as retail does), its revision (a fingerprint of what the config reads), the
-  store's free stock, buyers among retail's contacts, QPay invoices through core, and its paid
+  `/pos-client` with its token: the config (every product on sale, with its box, all its barcodes,
+  shelf prices and price list tiers, so it prices as retail does), its revision (a fingerprint of
+  what the config reads), the free stock of the goods the store has (one it leaves out has none), buyers among retail's contacts, QPay invoices through core, and its paid
   orders, each a delivered `pos` order at the store whose goods leave its stock, given back on a
   return; their eBarimt receipts come from the till and are recorded, not issued again. Cash-ups
   (`posCovers`) come from the till; the office can send one back to be counted again.
@@ -111,19 +163,30 @@ logic, as sales and core have theirs; branches stay core's units.
   checklist: planned, checked in, ticked, done; or missed.
 - `dashboard.summary` (`api/src/modules/dashboard`) feeds the dashboard page and the sidebar's
   counts.
-- `insights.list` (`api/src/modules/insights`) lists what needs a look: goods selling out within
-  a week, lots expiring, stock that stopped selling, a reason behind most returns and overdue
-  debt; `insights.dismiss` puts one away for a week. `insights.analytics` feeds the page's
-  charts: 28 days of sales by day and hour, ABC classes and days of stock left. The dashboard
-  is today's work; the insights page is the analysis.
+- `insights.list` (`api/src/modules/insights`) lists what needs a look: goods still on sale that
+  sell out within a week, lots expiring, stock that stopped selling, a reason behind most returns
+  and overdue debt; `insights.dismiss` puts one away for a week. `insights.analytics` feeds the
+  page's charts: 28 days of sales by day and hour, ABC classes and days of stock left. The
+  dashboard is today's work; the insights page is the analysis.
 - `reports.sales` sums billed sales (shipped, or paid at the till) per day, branch, seller and
   product for the sales report.
 - `reports.movement` (`api/src/modules/reports`) gives each product's opening, received, out by
   source (POS, delivered orders, other), transfers (transfer orders too), acts and closing for a
   period, in units: opening and closing from core, what moved between from retail's own records
   (`stock/flows.ts`); the page downloads it as a CSV Excel opens.
-- `ui/src/modules/home/catalog.ts` lists the strategy's plugins in the order Gem works, the phase
-  Gem puts each to work in, and which modules are built.
+- The web opens on Today, at the first warehouse the member works at. Its sidebar
+  (`ui/src/layout/RetailSidebar.tsx`) groups the pages by the work: every day (Today, orders,
+  trips, returns, stock documents, cash-ups), watch and report, and set up once (places, catalog,
+  people, prices). A read that fails shows `LoadError`: a dropped connection in the member's
+  words, and Try again. The API words its refusals in English; `ui/src/i18n/refusals.ts` gives a
+  Mongolian member each in theirs (`i18n/mn/refusals.json`: a new refusal needs its line there).
+  A quantity is typed and shown in boxes and the pieces over them, with what they come to
+  (`components/quantity.tsx`), and a product by its full name, or as removed when the catalog no
+  longer has it, never by its id (`components/products.tsx`). A record's panel has room in its
+  header for the name, one button with words (the next step) and a "⋯" menu with the rest
+  (`components/PanelActions.tsx`): core gives the actions all the room they ask for, and more
+  buttons push the name and Close off a laptop's screen. Pages that draw cards lay them out by
+  their own width (`@container`), as an open record takes a third of the page.
 
 An erxes plugin for the new core (Postgres). `api/` is the API: Express 5,
 oRPC and Drizzle. `ui/` is the Module Federation remote web loads. Read the

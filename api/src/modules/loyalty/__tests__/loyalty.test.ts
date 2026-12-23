@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { PERMISSIONS } from '#/permissions.ts';
-import { clientAs, productIn } from '#/test/member.ts';
+import { clientAs, productIn, placeAt } from '#/test/member.ts';
 
 const DAY_MS = 86_400_000;
 
@@ -13,6 +13,7 @@ const sale = (
 describe('coupons', () => {
   it('takes a percent or an amount off, only in its window and above its minimum', async () => {
     const client = clientAs('org-coupons-rules');
+    await placeAt(client, 'shop');
     const water = await productIn(client, 'WATER', 1000);
 
     await expect(
@@ -73,6 +74,7 @@ describe('coupons', () => {
 
   it('counts uses by orders that hold it, up to its limit', async () => {
     const client = clientAs('org-coupons-limit');
+    await placeAt(client, 'shop');
     const water = await productIn(client, 'WATER', 1000);
 
     const once = await client.coupons.create({
@@ -111,6 +113,7 @@ describe('coupons', () => {
 
   it('changes a coupon, keeping its code unique', async () => {
     const client = clientAs('org-coupons-edit');
+    await placeAt(client, 'shop');
     const one = await client.coupons.create({ code: 'ONE', kind: 'amount', value: 100 });
 
     await client.coupons.create({ code: 'TWO', kind: 'amount', value: 100 });
@@ -145,6 +148,7 @@ describe('coupons', () => {
 describe('gift vouchers', () => {
   it('pays part or all of an order once, for its customer, before it expires', async () => {
     const client = clientAs('org-vouchers');
+    await placeAt(client, 'shop');
     const water = await productIn(client, 'WATER', 1000);
     const { id: bold } = await client.customers.create({ firstName: 'Болд' });
     const { id: saraa } = await client.customers.create({ firstName: 'Сараа' });
@@ -216,6 +220,7 @@ describe('gift vouchers', () => {
 describe('points', () => {
   it('earns on paid orders, spends what the customer has and adjusts by hand', async () => {
     const client = clientAs('org-points');
+    await placeAt(client, 'shop');
     const water = await productIn(client, 'WATER', 1000);
     const { id: customerId } = await client.customers.create({ firstName: 'Дорж' });
 
@@ -273,6 +278,7 @@ describe('points', () => {
 
   it('checks permissions and keeps organisations apart', async () => {
     const owner = clientAs('org-points-access');
+    await placeAt(owner, 'shop');
     const { id: customerId } = await owner.customers.create({ firstName: 'Оюун' });
     const cashier = clientAs('org-points-access', [PERMISSIONS.orderView]);
 
@@ -288,6 +294,7 @@ describe('points', () => {
     });
 
     const stranger = clientAs('org-points-stranger');
+    await placeAt(stranger, 'shop');
 
     await expect(stranger.points.balance({ customerId })).resolves.toMatchObject({ balance: 0 });
     await expect(

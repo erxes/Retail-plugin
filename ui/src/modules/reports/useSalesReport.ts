@@ -3,7 +3,7 @@ import type { InferClientOutputs } from '@orpc/client';
 import { useQuery } from '@tanstack/react-query';
 import { localTimeZone, memberName, useFormat, useMembersById, useUnits } from 'erxes-ui';
 import type { Client } from '@retail/api';
-import { productQueries } from '@/products/productQueries.ts';
+import { useGoneProduct, useProductsNamed } from '~/components/products.tsx';
 import { orpc } from '~/orpc.ts';
 
 type Report = InferClientOutputs<Client>['reports']['sales'];
@@ -19,7 +19,7 @@ const named = <T extends SalesAmounts>(
   keyOf: (row: T) => string,
   nameOf: (key: string) => string | undefined,
 ): SalesRow[] =>
-  (rows ?? []).map((row) => ({ ...row, key: keyOf(row), label: nameOf(keyOf(row)) ?? keyOf(row) }));
+  (rows ?? []).map((row) => ({ ...row, key: keyOf(row), label: nameOf(keyOf(row)) ?? '—' }));
 
 export const useSalesReport = (from: string, to: string, branchId: string | undefined) => {
   const format = useFormat();
@@ -38,8 +38,8 @@ export const useSalesReport = (from: string, to: string, branchId: string | unde
   );
 
   const ids = report.data?.products.slice(0, TOP_PRODUCTS).map((row) => row.productId) ?? [];
-  const catalog = useQuery({ ...productQueries.byIds(ids), enabled: ids.length > 0 });
-  const byId = new Map(catalog.data?.data.map((product) => [product.id, product]));
+  const { byId, loading } = useProductsNamed(ids);
+  const gone = useGoneProduct();
 
   const member = (id: string) => {
     const found = members.get(id);
@@ -63,7 +63,7 @@ export const useSalesReport = (from: string, to: string, branchId: string | unde
     cashiers: named(report.data?.cashiers, (row) => row.createdBy, member),
     products: (report.data?.products.slice(0, TOP_PRODUCTS) ?? []).map((row) => ({
       ...row,
-      name: byId.get(row.productId)?.name ?? row.productId,
+      name: byId.get(row.productId)?.name ?? (loading ? '…' : gone),
       code: byId.get(row.productId)?.code ?? '',
     })),
   };

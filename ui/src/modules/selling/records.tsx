@@ -1,13 +1,29 @@
-import { IconChecklist, IconReceipt, IconTags, IconTruckDelivery } from '@tabler/icons-react';
+import {
+  IconChecklist,
+  IconReceipt,
+  IconRoute,
+  IconTags,
+  IconTruckDelivery,
+} from '@tabler/icons-react';
 import type { TPanelRecordType } from 'erxes-ui';
 import { lazy } from 'react';
 import { paths } from '~/layout/paths.ts';
-import { ACCEPT_TAB, DELIVERY_TAB, ORDER_TYPE, PRICE_LIST_TYPE } from './useOrders.ts';
+import {
+  ACCEPT_TAB,
+  ATTEMPTS_TAB,
+  DELIVERY_TAB,
+  ORDER_TYPE,
+  PRICE_LIST_TYPE,
+} from './useOrders.ts';
 
 const orderPanel = () => import('./OrderPanel.tsx');
 
 const orderSlot = <K extends keyof Awaited<ReturnType<typeof orderPanel>>>(name: K) =>
   lazy(async () => ({ default: (await orderPanel())[name] }));
+
+const OrderAttempts = lazy(async () => ({
+  default: (await import('./OrderAttempts.tsx')).OrderAttempts,
+}));
 
 const listPanel = () => import('./PriceListPanel.tsx');
 
@@ -37,6 +53,7 @@ export const sellingRecordTypes: TPanelRecordType[] = [
         icon: IconTruckDelivery,
         component: orderSlot('OrderDelivery'),
       },
+      { value: ATTEMPTS_TAB, label: 'Trips', icon: IconRoute, component: OrderAttempts },
     ],
   },
   {

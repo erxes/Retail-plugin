@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useActiveOrder } from '@/hooks/useActiveOrder';
 import { useConfig } from '@/hooks/useConfig';
 import { checkoutDialogOpenAtom, currentPaymentTypeAtom } from '@/store/ui.store';
+import { ChangeDue } from './ChangeDue';
 import { GatewayEntry } from './GatewayEntry';
 import { GATEWAY_PREFIX, paymentLabel } from './labels';
 import { PaymentDetail } from './PaymentDetail';
@@ -19,8 +20,9 @@ const EntryOf = ({ type }: { type: string }) => {
   return <PaymentEntry />;
 };
 
-const Paid = ({ onPrint }: { onPrint: () => void }) => (
-  <div className="flex flex-col items-center gap-3 py-16 text-center">
+const Paid = ({ orderId, onPrint }: { orderId: string | undefined; onPrint: () => void }) => (
+  <div className="flex flex-col items-center gap-3 py-10 text-center">
+    <ChangeDue orderId={orderId} />
     <span className="flex size-14 items-center justify-center rounded-full bg-success/10 text-success-text">
       <IconCircleCheck className="size-7" />
     </span>
@@ -35,7 +37,15 @@ const Paid = ({ onPrint }: { onPrint: () => void }) => (
   </div>
 );
 
-const PaymentSection = ({ isPaid, onPrint }: { isPaid: boolean; onPrint: () => void }) => {
+const PaymentSection = ({
+  orderId,
+  isPaid,
+  onPrint,
+}: {
+  orderId: string | undefined;
+  isPaid: boolean;
+  onPrint: () => void;
+}) => {
   const [type, setType] = useAtom(currentPaymentTypeAtom);
   const { config } = useConfig();
   const term = isPaid ? null : type;
@@ -70,7 +80,7 @@ const PaymentSection = ({ isPaid, onPrint }: { isPaid: boolean; onPrint: () => v
       <ScrollArea className="md:min-h-0 md:flex-1" fitWidth>
         <div className="p-6">
           {isPaid ? (
-            <Paid onPrint={onPrint} />
+            <Paid orderId={orderId} onPrint={onPrint} />
           ) : term ? (
             <EntryOf key={term} type={term} />
           ) : (
@@ -85,7 +95,7 @@ const PaymentSection = ({ isPaid, onPrint }: { isPaid: boolean; onPrint: () => v
 export const CheckoutDialog = () => {
   const [open, setOpen] = useAtom(checkoutDialogOpenAtom);
   const [ebarimtOpen, setEbarimtOpen] = useState(false);
-  const { paidUp } = useActiveOrder();
+  const { order, paidUp } = useActiveOrder();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -94,7 +104,11 @@ export const CheckoutDialog = () => {
         className="h-155 max-h-[calc(100dvh-2rem)] w-240 max-w-[calc(100vw-2rem)]"
       >
         <div className="flex size-full flex-col overflow-y-auto rounded-lg border bg-background shadow-lg md:flex-row md:overflow-hidden">
-          <PaymentSection isPaid={paidUp} onPrint={() => setEbarimtOpen(true)} />
+          <PaymentSection
+            orderId={order?.id}
+            isPaid={paidUp}
+            onPrint={() => setEbarimtOpen(true)}
+          />
           <aside className="flex flex-none flex-col border-t bg-muted md:w-80 md:border-t-0 md:border-l">
             <PaymentDetail ebarimtOpen={ebarimtOpen} onEbarimtOpen={setEbarimtOpen} />
           </aside>

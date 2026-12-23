@@ -6,10 +6,10 @@ export const Order = createSelectSchema(orders)
   .omit({ orgId: true, confirmedAt: true })
   .extend({ companyName: z.string().nullable() });
 
-/** A line with its product as the order named it, and the gate its goods leave from. */
+/** A line with its product as the order named it, and the gate it is picked at, if any. */
 export const OrderLine = createSelectSchema(orderLines)
   .omit({ orgId: true, orderId: true })
-  .extend({ gateBranchId: z.string() });
+  .extend({ gateId: z.string().nullable(), gateName: z.string().nullable() });
 
 export const OrderWithLines = Order.extend({
   couponCode: z.string().nullable(),

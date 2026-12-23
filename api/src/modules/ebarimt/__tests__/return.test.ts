@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { type Client, clientAs } from '#/test/member.ts';
+import { type Client, clientAs, placeAt } from '#/test/member.ts';
 import { fakeNetwork, POSAPI, productsIn, puts, receiptsOf, soldOnce } from './posapi.ts';
 
 const returned = async (client: Client, orderId: string, orderLineId: string, quantity: number) => {
@@ -20,6 +20,7 @@ describe('eBarimt receipts for returned goods', () => {
 
   it('returns the receipt of an order taken back', async () => {
     const client = clientAs('org-ebarimt-return');
+    await placeAt(client, 'store');
     const { water } = await productsIn(client);
     const { sent } = fakeNetwork();
 
@@ -47,6 +48,7 @@ describe('eBarimt receipts for returned goods', () => {
 
   it('replaces the receipt with one for what the buyer keeps after a partial return', async () => {
     const client = clientAs('org-ebarimt-partial');
+    await placeAt(client, 'store');
     const { beer, water } = await productsIn(client);
     const { sent } = fakeNetwork();
 
@@ -92,6 +94,7 @@ describe('eBarimt receipts for returned goods', () => {
 
   it('sends what is left of a weighed line to the gram', async () => {
     const client = clientAs('org-ebarimt-weighed');
+    await placeAt(client, 'store');
     const cheese = await client.products.create({ code: 'cheese', name: 'Бяслаг', price: 10000 });
     const { sent } = fakeNetwork();
 
@@ -113,6 +116,7 @@ describe('eBarimt receipts for returned goods', () => {
 
   it('cancels the receipt of an order returned before it was issued', async () => {
     const client = clientAs('org-ebarimt-early-return');
+    await placeAt(client, 'store');
     const { water } = await productsIn(client);
     const { state } = fakeNetwork({ posApi: 'down' });
 

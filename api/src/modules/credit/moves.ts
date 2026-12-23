@@ -147,6 +147,8 @@ const remove = writes(PERMISSIONS.creditManage)
 
     if (move.reason === 'return') throw refused('A return’s refund goes with its return');
 
+    if (move.paymentId) throw refused('What was paid on delivery goes with its order');
+
     await lockCredit(tx, move.companyId);
 
     if (move.amount > 0 && (await standingOf(tx, move.companyId)).balance - move.amount < 0)

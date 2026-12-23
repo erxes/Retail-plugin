@@ -17,7 +17,6 @@ import {
   Spinner,
   toast,
   type TRecordSlotProps,
-  useConfirm,
   useFormat,
   useMoney,
   useOpenRecord,
@@ -28,9 +27,12 @@ import { PERMISSIONS } from '@retail/api/permissions';
 import { useTermsText } from '@/b2b/useB2b.tsx';
 import { COMPANY_TYPE } from '@/contacts/useContacts.ts';
 import { ORDER_TYPE } from '@/selling/useOrders.ts';
+import { PanelActions } from '~/components/PanelActions.tsx';
 import { useCan } from '~/components/useCan.ts';
+import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
 import { AdjustForm, RepayForm } from './CreditForms.tsx';
+import { WaitingTransfers } from './WaitingTransfers.tsx';
 import {
   type CreditAccount,
   type CreditMove,
@@ -40,13 +42,16 @@ import {
   useCreditRefresh,
 } from './useCredit.ts';
 import { CURRENCY } from '~/components/currency.ts';
+import { LoadError, NotLoaded } from '~/components/LoadError.tsx';
 
 export const AccountTitle = ({ contentId }: TRecordSlotProps) => {
   const account = useCreditAccount(contentId);
 
   if (account.isPending) return <Skeleton className="h-4 w-32" />;
 
-  return <span className="truncate">{account.data?.primaryName ?? account.error?.message}</span>;
+  if (!account.data) return <NotLoaded />;
+
+  return <span className="truncate">{account.data.primaryName}</span>;
 };
 
 const Amount = ({ value, warn }: { value: number; warn?: boolean }) => (
@@ -88,7 +93,7 @@ const Standing = ({ account }: { account: CreditAccount }) => {
 
 const useRemoveMove = () => {
   const { t } = useTranslation('retail');
-  const { confirm } = useConfirm();
+  const { askDelete } = useAsk();
   const refresh = useCreditRefresh();
 
   const remove = useMutation(
@@ -99,9 +104,7 @@ const useRemoveMove = () => {
   );
 
   return (id: string) =>
-    void confirm({ message: t('credit-move-delete-confirm', 'Delete this move?') }).then(() =>
-      remove.mutate({ id }),
-    );
+    askDelete(t('credit-move-delete-confirm', 'Delete this move?'), () => remove.mutate({ id }));
 };
 
 const MoveLine = ({ move, onRemove }: { move: CreditMove; onRemove?: () => void }) => {
@@ -163,7 +166,9 @@ const Moves = ({ companyId }: { companyId: string }) => {
             key={move.id}
             move={move}
             onRemove={
-              canManage && (move.reason === 'repayment' || move.reason === 'adjustment')
+              canManage &&
+              !move.paymentId &&
+              (move.reason === 'repayment' || move.reason === 'adjustment')
                 ? () => remove(move.id)
                 : undefined
             }
@@ -186,11 +191,7 @@ const useLoaded = (companyId: string): { account?: CreditAccount; fallback: Reac
 
   if (account.isError)
     return {
-      fallback: (
-        <p role="alert" className="p-3 text-xs text-destructive">
-          {account.error.message}
-        </p>
-      ),
+      fallback: <LoadError error={account.error} className="p-3" />,
     };
 
   return { account: account.data, fallback: null };
@@ -206,6 +207,7 @@ export const AccountDetail = ({ contentId }: TRecordSlotProps) => {
     return (
       <div className="flex flex-col gap-2 p-2">
         <Standing account={account} />
+        <WaitingTransfers companyId={contentId} />
         <Moves companyId={contentId} />
       </div>
     );
@@ -213,7 +215,12 @@ export const AccountDetail = ({ contentId }: TRecordSlotProps) => {
   return (
     <RepayForm
       account={account}
-      before={<Standing account={account} />}
+      before={
+        <>
+          <Standing account={account} />
+          <WaitingTransfers companyId={contentId} />
+        </>
+      }
       after={<Moves companyId={contentId} />}
     />
   );
@@ -241,13 +248,15 @@ export const AccountActions = ({ contentId }: TRecordSlotProps) => {
   const { open } = useOpenRecord();
 
   return (
-    <Button
-      size="sm"
-      variant="secondary"
-      onClick={() => open({ contentType: COMPANY_TYPE, contentId })}
-    >
-      <IconExternalLink />
-      {t('open-company', 'Open company')}
-    </Button>
+    <PanelActions
+      actions={[
+        {
+          value: 'company',
+          label: t('open-company', 'Open company'),
+          icon: IconExternalLink,
+          onSelect: () => open({ contentType: COMPANY_TYPE, contentId }),
+        },
+      ]}
+    />
   );
 };

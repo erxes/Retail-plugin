@@ -7,8 +7,10 @@ import {
   b2bStores,
   companies,
   orderLines,
+  orderPayments,
   orders,
   pickLists,
+  tripHandovers,
   tripStops,
   trips,
   vehicles,
@@ -42,6 +44,15 @@ const tripRow = {
     sql`select count(*) from ${tripStops} stop join ${orders} on ${orders.id} = stop.order_id where stop.trip_id = ${trips.id} and ${orders.readyAt} is not null`,
   ),
   loadGrams: tripLoad(trips.id),
+  unweighedLines: counted(
+    sql`select count(*) from ${tripStops} stop join ${orderLines} line on line.order_id = stop.order_id where stop.trip_id = ${trips.id} and coalesce(line.weight_grams, 0) = 0`,
+  ),
+  cashTaken: counted(
+    sql`select coalesce(sum(paid.amount), 0) from ${orderPayments} paid where paid.trip_id = ${trips.id} and paid.method = 'cash'`,
+  ),
+  cashLeft: counted(
+    sql`select coalesce((select sum(paid.amount) from ${orderPayments} paid where paid.trip_id = ${trips.id} and paid.method = 'cash'), 0) - coalesce((select sum(handed.amount) from ${tripHandovers} handed where handed.trip_id = ${trips.id}), 0)`,
+  ),
   packages: counted(
     sql`select coalesce(sum(list.packages), 0) from ${tripStops} stop join ${pickLists} list on list.order_id = stop.order_id where stop.trip_id = ${trips.id}`,
   ),
@@ -54,14 +65,28 @@ export const Trip = createSelectSchema(trips).omit({ orgId: true }).extend({
   stopsCount: z.number(),
   readyCount: z.number(),
   loadGrams: z.number(),
+  /** Lines of goods with no weight in the catalog: the load is at least `loadGrams`. */
+  unweighedLines: z.number(),
+  /** The cash its stops took, and what of it the driver has not handed over yet. */
+  cashTaken: z.number(),
+  cashLeft: z.number(),
   packages: z.number(),
 });
 
 export const tripRows = (tx: Tx) =>
   tx.select(tripRow).from(trips).innerJoin(vehicles, eq(vehicles.id, trips.vehicleId));
 
+/** A stop its trip waits for: neither delivered, nor failed and its goods back or sent out again. */
+export const STOP_OPEN = sql<boolean>`(${tripStops.deliveredAt} is null and not (
+  ${tripStops.failedAt} is not null and (
+    ${tripStops.backAt} is not null
+    or exists (select 1 from ${tripStops} later where later.order_id = ${tripStops.orderId} and later.created_at > ${tripStops.createdAt})
+  )
+))`;
+
 const stopRow = {
   ...stopColumns,
+  open: STOP_OPEN,
   orderNumber: orders.number,
   companyId: orders.companyId,
   companyName: companies.primaryName,
@@ -80,6 +105,8 @@ const stopRow = {
 const OrderRow = createSelectSchema(orders);
 
 export const TripStop = createSelectSchema(tripStops).omit({ orgId: true }).extend({
+  /** Its trip does not end before it is delivered, or its goods are back or sent out again. */
+  open: z.boolean(),
   orderNumber: z.string(),
   companyId: z.string().nullable(),
   companyName: z.string().nullable(),

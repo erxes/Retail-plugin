@@ -3,6 +3,7 @@ import type { Icon } from '@tabler/icons-react';
 import { Board, type BoardMove, cn } from 'erxes-ui';
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useErrorText } from './LoadError.tsx';
 
 export const withStatus = (filter: string | undefined, status: string | undefined) => {
   if (!status) return filter;
@@ -34,6 +35,7 @@ export const StatusColumn = <T extends { id: string }>({
   query: UseInfiniteQueryResult<InfiniteData<Page<T>>>;
   Card: ComponentType<{ item: T }>;
 }) => {
+  const errorText = useErrorText();
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
@@ -44,7 +46,7 @@ export const StatusColumn = <T extends { id: string }>({
       count={query.isPending ? '·' : `${items.length}${query.hasNextPage ? '+' : ''}`}
       subtitle={hint}
       loading={query.isPending}
-      error={query.error?.message}
+      error={query.error ? errorText(query.error) : undefined}
       empty={empty}
       pages={query}
     >

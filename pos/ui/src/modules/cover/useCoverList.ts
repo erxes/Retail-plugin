@@ -4,7 +4,7 @@ import { toast } from 'erxes-ui';
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { orpc } from '@/lib/orpc';
 import { parseDateRange } from '@/modules/filters/dateRange';
-import { COVER_STATUSES } from './CoverStatus';
+import { COVER_STATUSES, isOnItsWay } from './CoverStatus';
 
 export const coverFilters = {
   created: parseAsString,
@@ -13,6 +13,8 @@ export const coverFilters = {
 
 const DEFAULT_DAYS = 15;
 const PER_PAGE = 50;
+
+const SENT_CHECK_MS = 5000;
 
 const useSentBack = () => {
   const queryClient = useQueryClient();
@@ -25,7 +27,7 @@ const useSentBack = () => {
       if (reopened) {
         toast({
           variant: 'warning',
-          description: `Оффисоос ${reopened} хаалт буцаагдлаа: засаад дахин баталгаажуулна уу`,
+          description: `Оффисоос ${reopened} хаалт буцаагдлаа: засаад дахин дуусгана уу`,
         });
         await queryClient.invalidateQueries({ queryKey: orpc.covers.list.key() });
       }
@@ -53,6 +55,9 @@ export const useCoverList = () => {
       initialPageParam: 1,
       getNextPageParam: (last, pages) => (last.length === PER_PAGE ? pages.length + 1 : undefined),
       placeholderData: (previous) => previous,
+      // It goes to the office by itself: the list says so once it has.
+      refetchInterval: ({ state }) =>
+        state.data?.pages.flat().some(isOnItsWay) ? SENT_CHECK_MS : false,
     }),
   );
 

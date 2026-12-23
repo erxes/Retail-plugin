@@ -1,14 +1,16 @@
-import { productQueries } from '@/products/productQueries.ts';
-import { IconPlus, IconTrash } from '@tabler/icons-react';
-import { Button, DatePicker, Input, PanelSection, SelectProduct } from 'erxes-ui';
+import { IconPlus } from '@tabler/icons-react';
+import { Button, DatePicker, Input, PanelSection } from 'erxes-ui';
 import {
   Controller,
   useFieldArray,
   useForm,
   type UseFormRegisterReturn,
   type UseFormReturn,
+  useWatch,
 } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { LineProduct, useProductsNamed } from '~/components/products.tsx';
+import { QuantityInput, useUnitWord } from '~/components/quantity.tsx';
 
 interface LineValues {
   productId: string;
@@ -51,9 +53,14 @@ export const useLinesForm = (
     },
   });
 
+/** A line left as it came is no line; one half filled is not saved without a word. */
+const isEmpty = (line: LineValues | undefined) =>
+  !line ||
+  (!line.productId && line.quantity === '' && line.unitCost === '' && !line.lotNumber.trim());
+
 export const linesInput = ({ lines }: LinesValues) =>
   lines
-    .filter((line) => line.productId)
+    .filter((line) => !isEmpty(line))
     .map((line) => ({
       productId: line.productId,
       quantity: Number(line.quantity),
@@ -103,54 +110,51 @@ const quantityValid = (rule: QuantityRule, value: number | '') =>
 
 interface EditorProps {
   form: UseFormReturn<LinesValues>;
+  /** The place the goods are at: the picker says what is free there. */
+  placeId: string;
   quantityLabel: string;
   quantityRule: QuantityRule;
   withCost: boolean;
   withLot: boolean;
 }
 
-const ProductRow = ({
+/** How many, counted as the product is, and what one of its unit cost. */
+const LineNumbers = ({
   index,
   form: { control },
   quantityLabel,
   quantityRule,
   withCost,
-  onRemove,
-}: Omit<EditorProps, 'withLot'> & { index: number; onRemove: () => void }) => {
+}: Omit<EditorProps, 'withLot' | 'placeId'> & { index: number }) => {
   const { t } = useTranslation('retail');
+  const wordOf = useUnitWord();
+  const productId = useWatch({ control, name: `lines.${index}.productId` });
+  const counted = useProductsNamed([productId]).byId.get(productId);
+
+  const costLabel = t('cost-of-one', {
+    unit: wordOf(counted?.unit ?? 'pcs'),
+    defaultValue: 'Cost of 1 {{unit}}, ₮',
+  });
 
   return (
-    <div className="flex items-center gap-2">
-      <Controller
-        control={control}
-        name={`lines.${index}.productId`}
-        render={({ field: product }) => (
-          <SelectProduct.Field
-            products={productQueries}
-            value={product.value}
-            onValueChange={(value) => product.onChange(typeof value === 'string' ? value : '')}
-            placeholder={t('pick-product', 'Pick a product')}
-            className="min-w-0 flex-1"
-          />
-        )}
-      />
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <Controller
         control={control}
         name={`lines.${index}.quantity`}
         rules={{
           validate: (value, { lines }) =>
-            !lines[index]?.productId || quantityValid(quantityRule, value),
+            isEmpty(lines[index]) || quantityValid(quantityRule, value),
         }}
-        render={({ field: quantity, fieldState }) => (
-          <Input.Number
-            scale={3}
-            min={quantityRule === 'nonZero' ? undefined : 0}
-            aria-invalid={fieldState.invalid}
-            aria-label={quantityLabel}
-            placeholder={quantityLabel}
-            className="w-24 text-right"
-            value={quantity.value === '' ? undefined : quantity.value}
-            onChange={(next) => quantity.onChange(next ?? '')}
+        render={({ field, fieldState }) => (
+          <QuantityInput
+            // The boxes and pieces typed belong to the product they were typed for.
+            key={productId}
+            value={field.value}
+            onChange={field.onChange}
+            counted={counted}
+            label={quantityLabel}
+            invalid={fieldState.invalid}
+            negative={quantityRule === 'nonZero'}
           />
         )}
       />
@@ -161,24 +165,15 @@ const ProductRow = ({
           render={({ field: cost }) => (
             <Input.Number
               min={0}
-              aria-label={t('unit-cost', 'Unit cost')}
-              placeholder={t('unit-cost', 'Unit cost')}
-              className="w-28 text-right"
+              aria-label={costLabel}
+              placeholder={costLabel}
+              className="w-40 text-right"
               value={cost.value === '' ? undefined : cost.value}
               onChange={(next) => cost.onChange(next ?? '')}
             />
           )}
         />
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={t('remove-line', 'Remove the product')}
-        onClick={onRemove}
-      >
-        <IconTrash />
-      </Button>
     </div>
   );
 };
@@ -190,10 +185,24 @@ export const LinesEditor = (props: EditorProps) => {
 
   return (
     <PanelSection title={t('products', 'Products')}>
-      <div className="flex flex-col gap-3">
+      <ul className="flex flex-col gap-2">
         {fields.map((field, index) => (
-          <div key={field.id} className="flex flex-col gap-1">
-            <ProductRow {...props} index={index} onRemove={() => remove(index)} />
+          <li key={field.id} className="flex flex-col gap-2 rounded-lg border p-2">
+            <Controller
+              control={control}
+              name={`lines.${index}.productId`}
+              rules={{ validate: (value, { lines }) => value !== '' || isEmpty(lines[index]) }}
+              render={({ field: product, fieldState }) => (
+                <LineProduct
+                  value={product.value}
+                  onValueChange={product.onChange}
+                  placeId={props.placeId}
+                  invalid={fieldState.invalid}
+                  onRemove={() => remove(index)}
+                />
+              )}
+            />
+            <LineNumbers {...props} index={index} />
             {props.withLot && (
               <Controller
                 control={control}
@@ -203,18 +212,18 @@ export const LinesEditor = (props: EditorProps) => {
                 )}
               />
             )}
-          </div>
+          </li>
         ))}
-        <Button
-          type="button"
-          variant="secondary"
-          className="self-start"
-          onClick={() => append(EMPTY_LINE)}
-        >
-          <IconPlus />
-          {t('add-product', 'Add a product')}
-        </Button>
-      </div>
+      </ul>
+      <Button
+        type="button"
+        variant="secondary"
+        className="mt-2 self-start"
+        onClick={() => append(EMPTY_LINE)}
+      >
+        <IconPlus />
+        {t('add-product', 'Add a product')}
+      </Button>
     </PanelSection>
   );
 };

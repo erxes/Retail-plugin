@@ -1,7 +1,8 @@
 import type { BUYER_KINDS } from '@retail/api/pos-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast, useConfirm, useOpenRecord } from 'erxes-ui';
+import { toast, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
+import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
 import { COMPANY_TYPE, type ContactStatus, CUSTOMER_TYPE } from './useContacts.ts';
 
@@ -21,7 +22,7 @@ const onError = (error: Error) => toast({ variant: 'destructive', description: e
 
 export const useContactSteps = () => {
   const { t } = useTranslation('retail');
-  const { confirm } = useConfirm();
+  const { askDelete } = useAsk();
   const { dismiss } = useOpenRecord();
   const refresh = useContactsRefresh();
 
@@ -49,13 +50,11 @@ export const useContactSteps = () => {
       : companyStatus.mutate({ id, status });
 
   const confirmRemove = (kind: ContactKind, id: string) =>
-    void confirm({
-      message:
-        kind === 'customer'
-          ? t('customer-delete-confirm', 'Delete this customer?')
-          : t('company-delete-confirm', 'Delete this company?'),
-    }).then(() =>
-      kind === 'customer' ? removeCustomer.mutate({ id }) : removeCompany.mutate({ id }),
+    askDelete(
+      kind === 'customer'
+        ? t('customer-delete-confirm', 'Delete this customer?')
+        : t('company-delete-confirm', 'Delete this company?'),
+      () => (kind === 'customer' ? removeCustomer.mutate({ id }) : removeCompany.mutate({ id })),
     );
 
   return {

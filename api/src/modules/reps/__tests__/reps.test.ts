@@ -23,6 +23,7 @@ describe('reps', () => {
       kind: 'warehouse',
       aimag: 'khovsgol',
       name: 'Агуулах',
+      departmentName: 'Бөөний',
       gates: [{ name: 'Хаалга', keeperId: `user-${orgId}` }],
     });
 
@@ -41,8 +42,8 @@ describe('reps', () => {
 
     expect(rep).toMatchObject({ userId: 'rep-1', zoneIds: [zone.id], supplierIds: [brand] });
     await expect(
-      manager.reps.save({ userId: 'rep-1', branchId: warehouse.gates[0]?.branchId ?? '' }),
-    ).rejects.toMatchObject({ status: 400 });
+      manager.reps.save({ userId: 'rep-1', branchId: warehouse.gates[0]?.id ?? '' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(
       manager.reps.save({ userId: 'rep-2', branchId: warehouse.branchId, zoneIds: ['nowhere'] }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -56,10 +57,12 @@ describe('reps', () => {
       permissions: REP,
       rep: { userId: 'rep-1', branchId: warehouse.branchId },
       keeperOf: [],
+      gates: [],
+      placeIds: null,
     });
     await expect(manager.me.get({})).resolves.toMatchObject({
       rep: null,
-      keeperOf: [warehouse.gates[0]?.branchId],
+      gates: [{ id: warehouse.gates[0]?.id, warehouseBranchId: warehouse.branchId }],
     });
     await expect(
       clientAs(orgId, REP, 'rep-1').reps.save({ userId: 'rep-1', branchId: warehouse.branchId }),
@@ -74,7 +77,14 @@ describe('reps', () => {
   it('gives a rep their day: orders, visits in planned order and the month against the target', async () => {
     const orgId = 'org-rep-day';
     const manager = clientAs(orgId);
-    const store = await manager.places.open({ kind: 'store', aimag: 'khovsgol', name: 'Агуулах' });
+
+    const store = await manager.places.open({
+      kind: 'store',
+      aimag: 'khovsgol',
+      name: 'Агуулах',
+      departmentName: 'Жижиглэн',
+    });
+
     const zone = await manager.zones.create({ code: 'Z1', name: 'Төв' });
     const first = await storeIn(manager, 'Хүслэн маркет', { zoneId: zone.id });
     const second = await storeIn(manager, 'Од мини маркет', { zoneId: zone.id });
@@ -157,7 +167,13 @@ describe('reps', () => {
     const manager = clientAs(orgId);
     const north = await manager.zones.create({ code: 'N', name: 'Хойд' });
     const south = await manager.zones.create({ code: 'S', name: 'Өмнөд' });
-    const store = await manager.places.open({ kind: 'store', aimag: 'khovsgol', name: 'Агуулах' });
+
+    const store = await manager.places.open({
+      kind: 'store',
+      aimag: 'khovsgol',
+      name: 'Агуулах',
+      departmentName: 'Жижиглэн',
+    });
 
     const near = await storeIn(manager, 'Ойрхон', {
       zoneId: north.id,

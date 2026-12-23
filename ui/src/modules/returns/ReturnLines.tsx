@@ -1,9 +1,8 @@
-import { Input, PanelSection, ProductsInline, Select, useMoney } from 'erxes-ui';
+import { PanelSection, Select, useMoney } from 'erxes-ui';
 import type { InferClientInputs } from '@orpc/client';
 import type { Client } from '@retail/api';
 import { type Control, Controller, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { productQueries } from '@/products/productQueries.ts';
 import {
   type Return,
   type ReturnableLine,
@@ -13,6 +12,8 @@ import {
   useReturnLabels,
 } from './useReturns.ts';
 import { CURRENCY } from '~/components/currency.ts';
+import { ProductName, useProductsNamed } from '~/components/products.tsx';
+import { QuantityInput, useQuantityText } from '~/components/quantity.tsx';
 
 type ReturnInput = InferClientInputs<Client>['returns']['create'];
 
@@ -65,7 +66,7 @@ const ReasonSelect = ({
         if (reason) onChange(reason);
       }}
     >
-      <Select.Trigger aria-label={t('reason', 'Reason')} className="w-32">
+      <Select.Trigger aria-label={t('reason', 'Reason')} className="w-44">
         <Select.Value>{reasons[value]}</Select.Value>
       </Select.Trigger>
       <Select.Content>
@@ -89,38 +90,39 @@ const EditorRow = ({
   line: ReturnableLine;
 }) => {
   const { t } = useTranslation('retail');
+  const quantityText = useQuantityText();
+  const { byId, loading } = useProductsNamed([line.productId]);
+  const product = byId.get(line.productId);
+  const counted = product ?? { unit: 'pcs', packSize: null };
   const left = line.quantity - line.returned;
   const reason = useWatch({ control, name: `lines.${index}.reason` });
 
   return (
-    <li className="flex flex-col gap-2 py-2">
-      <div className="flex items-center gap-2 text-xs">
-        <ProductsInline
-          productIds={[line.productId]}
-          productQueries={productQueries}
-          className="min-w-0 flex-1"
-        />
-        <span className="text-muted-foreground tabular-nums">
-          {t('left-of', '{{left}} of {{quantity}} left', { left, quantity: line.quantity })}
+    <li className="flex flex-col gap-2 rounded-lg border p-2">
+      <div className="flex items-start justify-between gap-2 text-xs">
+        <ProductName name={product?.name} code={product?.code} loading={loading} />
+        <span className="shrink-0 text-muted-foreground tabular-nums">
+          {t('left-to-return', {
+            left: quantityText(left, counted),
+            defaultValue: '{{left}} may come back',
+          })}
         </span>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Controller
           control={control}
           name={`lines.${index}.quantity`}
           rules={{ max: left }}
           render={({ field, fieldState }) => (
-            <Input.Number
-              scale={3}
-              min={0}
-              max={left}
+            <QuantityInput
+              // Boxes and pieces are told apart once the product is known.
+              key={product?.id}
+              value={field.value}
+              onChange={field.onChange}
+              counted={counted}
+              label={t('quantity', 'Quantity')}
               disabled={left <= 0}
-              aria-label={t('quantity', 'Quantity')}
-              aria-invalid={fieldState.invalid}
-              placeholder="0"
-              className="w-24 text-right"
-              value={field.value === '' ? undefined : field.value}
-              onChange={(next) => field.onChange(next ?? '')}
+              invalid={fieldState.invalid}
             />
           )}
         />
@@ -157,7 +159,7 @@ export const ReturnLinesEditor = ({
 
   return (
     <PanelSection title={t('goods-back', 'Goods coming back')}>
-      <ul className="flex flex-col divide-y">
+      <ul className="flex flex-col gap-2">
         {returnable.map((line, index) => (
           <EditorRow key={line.orderLineId} control={control} index={index} line={line} />
         ))}
@@ -174,14 +176,20 @@ export const ReturnLinesView = ({ value }: { value: Return }) => {
   const { t } = useTranslation('retail');
   const money = useMoney();
   const { reasons } = useReturnLabels();
+  const quantityText = useQuantityText();
+  const { byId, loading } = useProductsNamed(value.lines.map((line) => line.productId));
 
   return (
     <PanelSection title={t('goods-back', 'Goods coming back')}>
       <ul className="flex flex-col divide-y text-xs">
         {value.lines.map((line) => (
-          <li key={line.id} className="flex items-center gap-3 py-2">
+          <li key={line.id} className="flex items-start gap-3 py-2">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <ProductsInline productIds={[line.productId]} productQueries={productQueries} />
+              <ProductName
+                name={byId.get(line.productId)?.name}
+                code={byId.get(line.productId)?.code}
+                loading={loading}
+              />
               <span className="text-muted-foreground">
                 {reasons[line.reason]} ·{' '}
                 {line.restock
@@ -189,7 +197,12 @@ export const ReturnLinesView = ({ value }: { value: Return }) => {
                   : t('stays-out-of-stock', 'Not stocked again')}
               </span>
             </div>
-            <span className="text-muted-foreground tabular-nums">{line.quantity}</span>
+            <span className="shrink-0 text-muted-foreground tabular-nums">
+              {quantityText(
+                line.quantity,
+                byId.get(line.productId) ?? { unit: 'pcs', packSize: null },
+              )}
+            </span>
             <span className="w-28 text-right font-medium tabular-nums">
               {money(line.amount, CURRENCY)}
             </span>

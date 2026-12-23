@@ -3,14 +3,8 @@ import { PLUGIN } from '#/config.ts';
 import { core } from '#/core.ts';
 import { allPages } from '#/paging.ts';
 import { freeOf, stockRows } from './core.ts';
+import { type At, atKey as keyOf } from './present.ts';
 import type { StockDoc } from './send.ts';
-
-interface At {
-  branchId: string;
-  productId: string;
-}
-
-const keyOf = ({ branchId, productId }: At) => `${branchId}/${productId}`;
 
 /** What core holds for one of retail's documents now, by place: its reservations. */
 const heldBy = async (orgId: string, doc: StockDoc) => {
@@ -24,7 +18,11 @@ const heldBy = async (orgId: string, doc: StockDoc) => {
   const held = new Map<string, number>();
 
   for (const move of moves) {
-    const key = keyOf({ branchId: move.branchId ?? '', productId: move.productId });
+    const key = keyOf({
+      branchId: move.branchId,
+      departmentId: move.departmentId,
+      productId: move.productId,
+    });
 
     held.set(key, (held.get(key) ?? 0) + move.soonOut);
   }
@@ -33,21 +31,28 @@ const heldBy = async (orgId: string, doc: StockDoc) => {
 };
 
 /**
- * What is on hand and free of products at branches, as core counts them: free is on hand less
+ * What is on hand and free of products at places, as core counts them: free is on hand less
  * what open documents hold and expired or held lots. A document's own holds count as its own.
  */
-export const freeAt = async (orgId: string, pairs: At[], own?: StockDoc) => {
-  if (pairs.length === 0) return () => ({ onHand: 0, free: 0 });
+export const freeAt = async (orgId: string, ats: At[], own?: StockDoc) => {
+  if (ats.length === 0) return () => ({ onHand: 0, free: 0 });
 
   const rows = await stockRows(
     orgId,
-    pairs.map((pair) => pair.productId),
+    ats.map((at) => at.productId),
   );
 
   const held = own ? await heldBy(orgId, own) : new Map<string, number>();
 
   const byPlace = new Map(
-    rows.map((row) => [keyOf({ branchId: row.branchId ?? '', productId: row.productId }), row]),
+    rows.map((row) => [
+      keyOf({
+        branchId: row.branchId ?? null,
+        departmentId: row.departmentId ?? null,
+        productId: row.productId,
+      }),
+      row,
+    ]),
   );
 
   return (at: At) => {

@@ -56,16 +56,16 @@ export const Figure = ({
       <span className={cn('flex size-8 items-center justify-center rounded-md', TONES[tone].icon)}>
         <FigureIcon className="size-4" />
       </span>
-      <span className="flex-1 truncate text-xs font-medium text-muted-foreground">{title}</span>
+      <span className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">{title}</span>
       <IconChevronRight className="size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
     </div>
-    <div className="flex items-end justify-between gap-3">
+    <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
       <span className={cn('text-2xl font-semibold tabular-nums', TONES[tone].value)}>{value}</span>
       {trend}
     </div>
-    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+    <span className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground">
       {delta && <Delta {...delta} />}
-      <span className="truncate">{note}</span>
+      <span className="min-w-0">{note}</span>
     </span>
   </Link>
 );

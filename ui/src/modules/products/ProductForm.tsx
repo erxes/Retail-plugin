@@ -24,6 +24,7 @@ import {
 import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { SupplyRows, supplyInput, supplyOf } from './SupplyRows.tsx';
 import { productQueries } from './productQueries.ts';
@@ -116,7 +117,13 @@ const TaxRows = ({ control }: { control: Control<ProductValues> }) => {
 const pickedId = (value: string | string[] | null | undefined) =>
   typeof value === 'string' ? value : '';
 
-const NameRows = ({ control }: { control: Control<ProductValues> }) => {
+const NameRows = ({
+  control,
+  moreBarcodes = [],
+}: {
+  control: Control<ProductValues>;
+  moreBarcodes?: string[];
+}) => {
   const { t } = useTranslation('retail');
 
   const text = (name: 'code' | 'name', label: string, icon: typeof IconHash) => (
@@ -142,7 +149,19 @@ const NameRows = ({ control }: { control: Control<ProductValues> }) => {
     <>
       {text('name', t('name', 'Name'), IconLabel)}
       {text('code', t('code', 'Code'), IconHash)}
-      <PanelFormRow label={t('barcode', 'Barcode')} icon={IconBarcode} htmlFor="product-barcode">
+      <PanelFormRow
+        label={t('barcode', 'Barcode')}
+        icon={IconBarcode}
+        htmlFor="product-barcode"
+        hint={
+          moreBarcodes.length
+            ? t('more-barcodes', {
+                list: moreBarcodes.join(', '),
+                defaultValue: 'Also sold under {{list}}',
+              })
+            : undefined
+        }
+      >
         <Controller
           control={control}
           name="barcode"
@@ -271,21 +290,21 @@ export const ProductForm = ({
   );
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
         saveLabel={product ? t('save', 'Save') : t('add-product', 'Add product')}
       >
         {before}
-        <NameRows control={form.control} />
+        <NameRows control={form.control} moreBarcodes={product?.moreBarcodes} />
         <SaleRows control={form.control} />
         <SupplyRows control={form.control} />
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );

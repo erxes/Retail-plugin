@@ -1,6 +1,5 @@
 import {
   type Icon,
-  IconCircleCheck,
   IconCloudUpload,
   IconPencil,
   IconPrinter,
@@ -13,51 +12,34 @@ import { orpc } from '@/lib/orpc';
 import type { Cover } from '@/lib/types';
 import { onError } from '@/lib/onError';
 
-type Sure = 'confirm' | 'delete';
-
-const SURE_TEXT: Record<Sure, { title: string; description: string; ok: string; done: string }> = {
-  confirm: {
-    title: 'Хаалтыг баталгаажуулах уу?',
-    description: 'Баталгаажуулсан хаалтыг дахин өөрчлөх боломжгүй.',
-    ok: 'Баталгаажуулах',
-    done: 'Хаалт баталгаажлаа',
-  },
-  delete: {
-    title: 'Хаалтыг устгах уу?',
-    description: 'Энэ үйлдлийг буцаах боломжгүй. Хаалт бүрмөсөн устгагдана.',
-    ok: 'Устгах',
-    done: 'Хаалт устлаа',
-  },
-};
-
-const useSure = (cover: Cover) => {
+/** Takes a cash-up off, once the cashier says yes. */
+const useRemove = (cover: Cover) => {
   const queryClient = useQueryClient();
   const { confirm } = useConfirm();
 
-  const options = (sure: Sure) => ({
-    onSuccess: async () => {
-      toast({ variant: 'success', description: SURE_TEXT[sure].done });
-      await queryClient.invalidateQueries({ queryKey: orpc.covers.key() });
-    },
-    onError: ({ message }: Error) => onError(message),
-  });
-
-  const confirmCover = useMutation(orpc.covers.confirm.mutationOptions(options('confirm')));
-  const remove = useMutation(orpc.covers.remove.mutationOptions(options('delete')));
-
-  return (sure: Sure) =>
-    void confirm({
-      message: SURE_TEXT[sure].title,
-      options: {
-        description: SURE_TEXT[sure].description,
-        okLabel: SURE_TEXT[sure].ok,
-        cancelLabel: 'Болих',
-        variants: { ok: sure === 'delete' ? 'destructive' : 'default' },
+  const remove = useMutation(
+    orpc.covers.remove.mutationOptions({
+      onSuccess: async () => {
+        toast({ variant: 'success', description: 'Хаалт устлаа' });
+        await queryClient.invalidateQueries({ queryKey: orpc.covers.key() });
       },
-    }).then(() => (sure === 'delete' ? remove : confirmCover).mutate({ id: cover.id }));
+      onError: ({ message }) => onError(message),
+    }),
+  );
+
+  return () =>
+    void confirm({
+      message: 'Хаалтыг устгах уу?',
+      options: {
+        description: 'Энэ үйлдлийг буцаах боломжгүй. Хаалт бүрмөсөн устгагдана.',
+        okLabel: 'Устгах',
+        cancelLabel: 'Болих',
+        variants: { ok: 'destructive' },
+      },
+    }).then(() => remove.mutate({ id: cover.id }));
 };
 
-type Action = 'print' | 'edit' | 'resend' | Sure;
+type Action = 'print' | 'edit' | 'resend' | 'delete';
 
 const ActionList = ({
   cover,
@@ -70,19 +52,9 @@ const ActionList = ({
 }) => {
   const confirmed = cover.status === 'confirm';
 
-  const waiting = cover.details.some((detail) =>
-    detail.terminalResults.some((result) => result.response === undefined),
-  );
-
   const items: { action: Action; icon: Icon; label: string; disabled: boolean }[] = [
     { action: 'print', icon: IconPrinter, label: 'Хэвлэх', disabled: !confirmed },
-    { action: 'edit', icon: IconPencil, label: 'Өөрчлөх', disabled: confirmed },
-    {
-      action: 'confirm',
-      icon: IconCircleCheck,
-      label: cover.status === 'reconf' ? 'Дахин баталгаажуулах' : 'Баталгаажуулах',
-      disabled: confirmed || waiting,
-    },
+    { action: 'edit', icon: IconPencil, label: 'Үргэлжлүүлэх, дуусгах', disabled: confirmed },
     {
       action: 'resend',
       icon: IconCloudUpload,
@@ -129,7 +101,7 @@ export const CoverItemAction = ({
 }) => {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const askSure = useSure(cover);
+  const remove = useRemove(cover);
 
   const resend = useMutation(
     orpc.sync.now.mutationOptions({
@@ -154,7 +126,7 @@ export const CoverItemAction = ({
     if (action === 'print') onPrint(cover.id);
     else if (action === 'edit') onOpen(cover.id);
     else if (action === 'resend') resend.mutate({});
-    else askSure(action);
+    else remove();
   };
 
   return (

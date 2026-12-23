@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { addDays, localDay, startOfDay, TimeZone } from '#/days.ts';
 import { ORDER_SHIPPED, orderLines, orders, returnLines, returns } from '#/db/schema.ts';
-import { inPlace } from '#/modules/places/leaves.ts';
+import { inScope, type Scope, scopeOf } from '#/modules/places/scope.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -13,15 +13,28 @@ const sumOf = (value: AnyColumn | SQL) => sql`coalesce(sum(${value}), 0)`.mapWit
 const returnedOf = (value: AnyColumn, link: SQL) =>
   sql`coalesce((select sum(${value}) from ${returnLines} inner join ${returns} on ${returns.id} = ${returnLines.returnId} where ${returns.status} = 'received' and ${link}), 0)`;
 
+const ofOrder = sql`${returns.orderId} = ${orders.id}`;
+
+const toCredit = returnedOf(
+  returnLines.amount,
+  sql`${ofOrder} and ${returns.refundMethod} = 'credit'`,
+);
+
+/**
+ * What an order leaves on the shop's credit. It is charged whole when it ships, so what the shop
+ * paid on delivery and what came back come off: a sale's amounts add up to its total.
+ */
+const leftOnCredit = sql`greatest(0, least(${orders.creditAmount}, ${orders.total} - ${orders.cashAmount} - ${orders.cardAmount} - ${orders.mobileAmount} - ${orders.voucherAmount}) - ${toCredit})`;
+
 const amounts = {
   count: count(),
-  refunded: sumOf(returnedOf(returnLines.amount, sql`${returns.orderId} = ${orders.id}`)),
+  refunded: sumOf(returnedOf(returnLines.amount, ofOrder)),
   total: sumOf(orders.total),
   vat: sumOf(orders.vat),
   cashAmount: sumOf(orders.cashAmount),
   cardAmount: sumOf(orders.cardAmount),
   mobileAmount: sumOf(orders.mobileAmount),
-  creditAmount: sumOf(orders.creditAmount),
+  creditAmount: sumOf(leftOnCredit),
   voucherAmount: sumOf(orders.voucherAmount),
   discount: sumOf(sql`${orders.couponDiscount} + ${orders.pointsDiscount}`),
 };
@@ -34,6 +47,7 @@ const Amounts = z.object({
   cashAmount: z.number(),
   cardAmount: z.number(),
   mobileAmount: z.number(),
+  /** Still on the shops' credit when the goods were handed over. */
   creditAmount: z.number(),
   voucherAmount: z.number(),
   discount: z.number(),
@@ -49,12 +63,12 @@ const SalesReport = z.object({
 
 const Day = z.iso.date();
 
-const paidIn = (from: string, to: string, zone: string, branchId?: string) =>
+const paidIn = (from: string, to: string, zone: string, scope: Scope) =>
   and(
     inArray(orders.status, [...ORDER_SHIPPED]),
     gte(orders.paidAt, startOfDay(from, zone)),
     lt(orders.paidAt, startOfDay(addDays(to, 1), zone)),
-    inPlace(orders.branchId, branchId),
+    inScope(scope, orders.branchId),
   );
 
 const productsSold = (tx: Tx, where: SQL | undefined) => {
@@ -89,12 +103,12 @@ const sales = reads(PERMISSIONS.orderView)
     }),
   )
   .output(SalesReport)
-  .handler(async ({ input: { from, to, branchId, timeZone }, context: { tx } }) => {
+  .handler(async ({ input: { from, to, branchId, timeZone }, context: { tx, member } }) => {
     if (from > to) {
       throw new ORPCError('BAD_REQUEST', { message: 'The period starts after it ends' });
     }
 
-    const where = paidIn(from, to, timeZone, branchId);
+    const where = paidIn(from, to, timeZone, await scopeOf(member, branchId));
     const day = localDay(orders.paidAt, timeZone);
     const [totals] = await tx.select(amounts).from(orders).where(where);
 

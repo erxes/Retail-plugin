@@ -1,13 +1,10 @@
-import { unitQueries } from '@erxes/core-contract/client';
 import { IconBuildingWarehouse, IconCalendar, IconWallet } from '@tabler/icons-react';
-import { DatePicker, PanelFormRow, Select, SelectBranches } from 'erxes-ui';
+import { DatePicker, PanelFormRow, Select } from 'erxes-ui';
 import { type Control, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import type { OrderValues } from './OrderForm.tsx';
 import { PAYMENT_INFO, PAYMENTS } from './status.tsx';
-
-const pickedId = (value: string | string[] | null | undefined) =>
-  typeof value === 'string' ? value : '';
+import { PlaceSelect } from '~/components/places.tsx';
 
 export const ToPlaceRow = ({ control }: { control: Control<OrderValues> }) => {
   const { t } = useTranslation('retail');
@@ -25,11 +22,10 @@ export const ToPlaceRow = ({ control }: { control: Control<OrderValues> }) => {
           hint={t('to-place-hint', 'The store or warehouse that asks for the goods')}
           error={fieldState.error ? t('required', 'Required') : undefined}
         >
-          <SelectBranches.Field
-            units={unitQueries}
+          <PlaceSelect
             value={field.value}
-            onValueChange={(value) => field.onChange(pickedId(value))}
-            placeholder={t('pick-branch', 'Pick a branch')}
+            onValueChange={field.onChange}
+            kinds={['warehouse', 'store']}
           />
         </PanelFormRow>
       )}

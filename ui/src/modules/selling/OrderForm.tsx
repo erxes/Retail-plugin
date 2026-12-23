@@ -1,4 +1,3 @@
-import { unitQueries } from '@erxes/core-contract/client';
 import {
   IconBuilding,
   IconBuildingStore,
@@ -14,7 +13,6 @@ import {
   PanelFormLayout,
   PanelFormRow,
   Select,
-  SelectBranches,
   SelectCompany,
   SelectCustomer,
   Textarea,
@@ -24,10 +22,13 @@ import type { ReactNode } from 'react';
 import { type Control, Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { contactSearchQueries } from '@/contacts/contactQueries.ts';
+import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import { DeliveryRows, ToPlaceRow } from './DeliveryRows.tsx';
-import { type LineValues, linesInput, linesOf, OrderLinesEditor } from './OrderLines.tsx';
+import { type LineValues, linesInput, linesOf } from './orderLineValues.ts';
+import { OrderLinesEditor } from './OrderLinesEditor.tsx';
 import { type Order, type OrderKind, useSellingRefresh } from './useOrders.ts';
+import { PlaceSelect } from '~/components/places.tsx';
 
 export interface OrderValues {
   lines: LineValues[];
@@ -118,11 +119,10 @@ const BranchRow = ({ control, kind }: { control: Control<OrderValues>; kind: For
           required
           error={fieldState.error ? t('required', 'Required') : undefined}
         >
-          <SelectBranches.Field
-            units={unitQueries}
+          <PlaceSelect
             value={field.value}
-            onValueChange={(value) => field.onChange(pickedId(value))}
-            placeholder={t('pick-branch', 'Pick a branch')}
+            onValueChange={field.onChange}
+            kinds={['warehouse', 'store']}
           />
         </PanelFormRow>
       )}
@@ -130,7 +130,13 @@ const BranchRow = ({ control, kind }: { control: Control<OrderValues>; kind: For
   );
 };
 
-const PartiesRows = ({ control }: { control: Control<OrderValues> }) => {
+const PartiesRows = ({
+  control,
+  onCompany,
+}: {
+  control: Control<OrderValues>;
+  onCompany: (companyId: string) => void;
+}) => {
   const { t } = useTranslation('retail');
 
   return (
@@ -157,7 +163,10 @@ const PartiesRows = ({ control }: { control: Control<OrderValues> }) => {
             <SelectCompany.Field
               contacts={contactSearchQueries}
               value={field.value}
-              onValueChange={(value) => field.onChange(pickedId(value))}
+              onValueChange={(value) => {
+                field.onChange(pickedId(value));
+                onCompany(pickedId(value));
+              }}
               placeholder={t('pick-company', 'Pick a company')}
             />
           </PanelFormRow>
@@ -233,7 +242,11 @@ export const OrderForm = ({
   });
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => void save(event)}
+    >
       <PanelFormLayout
         onCancel={onCancel ?? (() => form.reset())}
         saving={isPending}
@@ -242,18 +255,20 @@ export const OrderForm = ({
         {before}
         <BranchRow control={form.control} kind={kind} />
         {kind === 'transfer' && <ToPlaceRow control={form.control} />}
-        {kind !== 'transfer' && <PartiesRows control={form.control} />}
+        {kind !== 'transfer' && (
+          <PartiesRows
+            control={form.control}
+            // Who buys gets the bill: a shop's names it, a person's does not.
+            onCompany={(companyId) => form.setValue('billType', companyId ? 'company' : 'person')}
+          />
+        )}
         {kind !== 'pos' && <DeliveryRows control={form.control} withPayment={kind === 'rep'} />}
         {kind !== 'transfer' && <DiscountRows control={form.control} />}
         <PanelFormRow label={t('note', 'Note')} icon={IconNote} htmlFor="order-note">
           <Textarea id="order-note" {...form.register('note')} />
         </PanelFormRow>
-        <OrderLinesEditor control={form.control} />
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
+        <OrderLinesEditor control={form.control} order={order} priced={kind !== 'transfer'} />
+        <FormError error={error} />
       </PanelFormLayout>
     </form>
   );

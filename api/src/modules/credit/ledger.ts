@@ -6,7 +6,8 @@ import {
   b2bStores,
   creditMoves,
   ORDER_SHIPPED,
-  type orders,
+  orderPayments,
+  orders,
   type PAYMENTS,
   type REPAYMENT_METHODS,
 } from '#/db/schema.ts';
@@ -37,6 +38,23 @@ export const standingOf = async (tx: Tx, companyId: string, at = new Date()) => 
     .where(eq(creditMoves.companyId, companyId));
 
   return row ?? { balance: 0, overdue: 0 };
+};
+
+/** A transfer its driver wrote down and the account has not shown yet. */
+export const isWaiting = and(
+  eq(orderPayments.method, 'transfer'),
+  eq(orderPayments.status, 'pending'),
+);
+
+/** What a company's transfers that wait to be matched come to. */
+const waitingOf = async (tx: Tx, companyId: string) => {
+  const [row] = await tx
+    .select({ amount: sql`coalesce(sum(${orderPayments.amount}), 0)`.mapWith(Number) })
+    .from(orderPayments)
+    .innerJoin(orders, eq(orders.id, orderPayments.orderId))
+    .where(and(isWaiting, eq(orders.companyId, companyId)));
+
+  return row?.amount ?? 0;
 };
 
 type Payment = (typeof PAYMENTS)[number];
@@ -157,12 +175,25 @@ export interface Repayment {
   userId: string;
 }
 
-/** Money a company pays back; it pays the oldest debt first and never more than it owes. */
+/**
+ * Money a company pays back; it pays the oldest debt first and never more than it owes. A
+ * transfer its driver wrote down already pays its part: it is matched, not taken a second time.
+ */
 export const takeRepayment = async (tx: Tx, orgId: string, { userId, ...repayment }: Repayment) => {
   await lockCredit(tx, repayment.companyId);
 
-  if (repayment.amount > (await standingOf(tx, repayment.companyId)).balance)
-    throw refused('The repayment is more than the company owes');
+  const { balance } = await standingOf(tx, repayment.companyId);
+
+  if (repayment.amount > balance) throw refused('The repayment is more than the company owes');
+
+  const waiting = await waitingOf(tx, repayment.companyId);
+
+  if (repayment.amount > balance - waiting)
+    throw new ORPCError('TRANSFER_WAITING', {
+      status: 409,
+      message: 'A transfer of this company waits to be matched: match it, don’t take it again',
+      data: { waiting },
+    });
 
   const [created] = await tx
     .insert(creditMoves)

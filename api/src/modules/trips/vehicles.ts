@@ -5,7 +5,8 @@ import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { trips, vehicles } from '#/db/schema.ts';
-import { placeOf } from '#/modules/places/places.ts';
+import { checkReach } from '#/modules/places/access.ts';
+import { sellingPlaceOf } from '#/modules/places/places.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
@@ -54,9 +55,10 @@ const plateTaken = async (tx: Tx, plate: string, id = '') => {
   return other !== undefined;
 };
 
-const checkHome = async (tx: Tx, branchId: string) => {
-  if ((await placeOf(tx, branchId)).kind === 'gate')
-    throw new ORPCError('BAD_REQUEST', { message: 'A vehicle’s home is a warehouse or a store' });
+/** A vehicle's home is a warehouse or a store the member works at. */
+const checkHome = async (tx: Tx, member: { orgId: string; userId: string }, branchId: string) => {
+  await sellingPlaceOf(tx, branchId);
+  await checkReach(member, branchId);
 };
 
 const list = reads(
@@ -90,7 +92,7 @@ const create = writes(PERMISSIONS.tripManage)
   .input(VehicleFields)
   .output(Vehicle)
   .handler(async ({ input, context: { tx, member }, errors }) => {
-    await checkHome(tx, input.branchId);
+    await checkHome(tx, member, input.branchId);
 
     const [created] = await tx
       .insert(vehicles)
@@ -108,9 +110,9 @@ const update = writes(PERMISSIONS.tripManage)
   .errors(vehicleErrors)
   .input(VehicleFields.extend({ id: Id }))
   .output(Vehicle)
-  .handler(async ({ input: { id, ...fields }, context: { tx }, errors }) => {
+  .handler(async ({ input: { id, ...fields }, context: { tx, member }, errors }) => {
     await vehicleOf(tx, id);
-    await checkHome(tx, fields.branchId);
+    await checkHome(tx, member, fields.branchId);
 
     if (await plateTaken(tx, fields.plate, id)) throw errors.PLATE_TAKEN();
 

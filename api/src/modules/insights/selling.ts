@@ -2,7 +2,7 @@ import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import { creditMoves, orders, returnLines, returns } from '#/db/schema.ts';
 import { standingExprs } from '#/modules/credit/ledger.ts';
-import { inPlace } from '#/modules/places/leaves.ts';
+import { inScope, type Scope } from '#/modules/places/scope.ts';
 import { toMinor } from '#/money.ts';
 import { type Insight, insightOf } from './schemas.ts';
 
@@ -10,7 +10,7 @@ const RETURN_DAYS = 30;
 
 const OVERDUE_STEP = toMinor(100_000);
 
-const returnReason = async (tx: Tx, branchId?: string): Promise<Insight[]> => {
+const returnReason = async (tx: Tx, scope: Scope): Promise<Insight[]> => {
   const rows = await tx
     .select({
       reason: returnLines.reason,
@@ -24,7 +24,7 @@ const returnReason = async (tx: Tx, branchId?: string): Promise<Insight[]> => {
     .where(
       and(
         ne(returns.status, 'rejected'),
-        inPlace(orders.branchId, branchId),
+        inScope(scope, orders.branchId),
         sql`${returns.createdAt} >= now() - make_interval(days => ${RETURN_DAYS})`,
       ),
     )
@@ -45,7 +45,7 @@ const returnReason = async (tx: Tx, branchId?: string): Promise<Insight[]> => {
 
   return [
     insightOf({
-      subject: `${branchId ?? 'all'}/${top.reason}`,
+      subject: `${scope.branchId ?? 'all'}/${top.reason}`,
       level: Math.round((top.lines / total) * 10),
       kind: 'return_reason',
       severity: 'warning',
@@ -54,12 +54,12 @@ const returnReason = async (tx: Tx, branchId?: string): Promise<Insight[]> => {
       amount: top.amount,
       reason: top.reason,
       productId: top.productId,
-      branchId: branchId ?? null,
+      branchId: scope.branchId,
     }),
   ];
 };
 
-export const sellingInsights = (tx: Tx, branchId?: string) => returnReason(tx, branchId);
+export const sellingInsights = (tx: Tx, scope: Scope) => returnReason(tx, scope);
 
 export const creditInsights = async (tx: Tx): Promise<Insight[]> => {
   const { balance, overdue } = standingExprs(new Date());

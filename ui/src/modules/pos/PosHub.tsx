@@ -131,6 +131,7 @@ const PasswordRow = ({ userId, since }: { userId: string; since: Date | undefine
       </Badge>
       {manages && (
         <form
+          noValidate
           className="flex items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();

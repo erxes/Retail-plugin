@@ -1,44 +1,29 @@
-import { unitQueries } from '@erxes/core-contract/client';
-import {
-  type Icon,
-  IconBuildingStore,
-  IconCalendar,
-  IconCategory,
-  IconNote,
-  IconTruckDelivery,
-} from '@tabler/icons-react';
+import { IconNote } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  DatePicker,
-  PanelFormLayout,
-  PanelFormRow,
-  Select,
-  SelectBranches,
-  Textarea,
-} from 'erxes-ui';
+import { PanelFormLayout, PanelFormRow, Textarea } from 'erxes-ui';
 import { useState } from 'react';
-import { type Control, Controller, useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { PERMISSIONS } from '@retail/api/permissions';
+import { FormError } from '~/components/FormError.tsx';
 import {
   LinesEditor,
   linesInput,
   type QuantityRule,
   useLinesForm,
 } from '~/components/LinesEditor.tsx';
+import { useWorkingPlace } from '~/components/places.tsx';
+import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
-import { KIND_INFO, STOCK_KINDS, type StockKind } from './kinds.ts';
+import { DateRow, type DocumentValues, KindRow, PlacesRows, PostBox } from './documentRows.tsx';
+import type { StockKind } from './kinds.ts';
+import { useDocumentSteps } from './useDocumentSteps.ts';
 import type { StockDocument } from './useStockDocuments.ts';
 
-interface DocumentValues {
-  branchId: string;
-  toBranchId: string;
-  documentDate: Date;
-  note: string;
-}
-
-const defaultsOf = (document?: StockDocument): DocumentValues => ({
-  branchId: document?.branchId ?? '',
+const defaultsOf = (document?: StockDocument, workingPlace?: string): DocumentValues => ({
+  branchId: document?.branchId ?? workingPlace ?? '',
   toBranchId: document?.toBranchId ?? '',
+  supplierId: document?.supplierId ?? '',
   documentDate: document?.documentDate ?? new Date(),
   note: document?.note ?? '',
 });
@@ -53,6 +38,7 @@ const QUANTITY_RULES: Record<StockKind, QuantityRule> = {
   transfer: 'positive',
   adjustment: 'nonZero',
   count: 'zeroOrMore',
+  correction: 'nonZero',
 };
 
 const inputOf = (
@@ -62,6 +48,7 @@ const inputOf = (
 ) => ({
   ...values,
   toBranchId: kind === 'transfer' ? values.toBranchId || null : null,
+  supplierId: kind === 'receipt' ? values.supplierId || null : null,
   lines: lines.map((line) => ({
     ...line,
     unitCost: withCost(kind) ? line.unitCost : 0,
@@ -70,88 +57,30 @@ const inputOf = (
   })),
 });
 
-const pickedId = (value: string | string[] | undefined) => (typeof value === 'string' ? value : '');
+/** Saves a draft, a new one or the one opened. */
+const useSaveDraft = (
+  document: StockDocument | undefined,
+  onSaved: ((document: StockDocument) => void) | undefined,
+) => {
+  const queryClient = useQueryClient();
 
-const KindRow = ({ kind, onChange }: { kind: StockKind; onChange: (kind: StockKind) => void }) => {
-  const { t } = useTranslation('retail');
+  const onSuccess = (saved: StockDocument) => {
+    void queryClient.invalidateQueries({ queryKey: orpc.stockDocuments.key() });
+    onSaved?.(saved);
+  };
 
-  return (
-    <PanelFormRow label={t('kind', 'Kind')} icon={IconCategory} htmlFor="stock-kind">
-      <Select<StockKind> value={kind} onValueChange={(value) => value && onChange(value)}>
-        <Select.Trigger id="stock-kind" variant="bordered">
-          <Select.Value />
-        </Select.Trigger>
-        <Select.Content>
-          {STOCK_KINDS.map((one) => (
-            <Select.Item key={one} value={one}>
-              {t(KIND_INFO[one].key, KIND_INFO[one].label)}
-            </Select.Item>
-          ))}
-        </Select.Content>
-      </Select>
-    </PanelFormRow>
-  );
-};
+  const create = useMutation(orpc.stockDocuments.create.mutationOptions({ onSuccess }));
+  const update = useMutation(orpc.stockDocuments.update.mutationOptions({ onSuccess }));
+  const { error, isPending } = document ? update : create;
 
-const BranchRow = ({
-  name,
-  label,
-  icon,
-  control,
-  invalid,
-}: {
-  name: 'branchId' | 'toBranchId';
-  label: string;
-  icon: Icon;
-  control: Control<DocumentValues>;
-  invalid: boolean;
-}) => {
-  const { t } = useTranslation('retail');
-
-  return (
-    <PanelFormRow
-      label={label}
-      icon={icon}
-      required
-      error={invalid ? t('required', 'Required') : undefined}
-    >
-      <Controller
-        control={control}
-        name={name}
-        rules={{ required: true }}
-        render={({ field }) => (
-          <SelectBranches.Field
-            units={unitQueries}
-            value={field.value}
-            onValueChange={(value) => field.onChange(pickedId(value))}
-            placeholder={t('pick-branch', 'Pick a branch')}
-          />
-        )}
-      />
-    </PanelFormRow>
-  );
-};
-
-const DateRow = ({ control }: { control: Control<DocumentValues> }) => {
-  const { t } = useTranslation('retail');
-
-  return (
-    <PanelFormRow label={t('date', 'Date')} icon={IconCalendar}>
-      <Controller
-        control={control}
-        name="documentDate"
-        render={({ field }) => (
-          <DatePicker
-            mode="single"
-            variant="ghost"
-            value={field.value}
-            clearable={false}
-            onChange={(next) => next instanceof Date && field.onChange(next)}
-          />
-        )}
-      />
-    </PanelFormRow>
-  );
+  return {
+    error,
+    isPending,
+    save: (kind: StockKind, input: ReturnType<typeof inputOf>) =>
+      document
+        ? update.mutateAsync({ id: document.id, ...input })
+        : create.mutateAsync({ kind, ...input }),
+  };
 };
 
 export const DocumentForm = ({
@@ -164,32 +93,36 @@ export const DocumentForm = ({
   onCancel?: () => void;
 }) => {
   const { t } = useTranslation('retail');
-  const queryClient = useQueryClient();
   const [kind, setKind] = useState<StockKind>(document?.kind ?? 'receipt');
-  const form = useForm<DocumentValues>({ defaultValues: defaultsOf(document) });
+  // A new document starts where the member works now; switching places later leaves it be.
+  const form = useForm<DocumentValues>({ defaultValues: defaultsOf(document, useWorkingPlace()) });
   const lines = useLinesForm(document?.lines);
-  const { errors } = form.formState;
+  const placeId = useWatch({ control: form.control, name: 'branchId' });
+  const steps = useDocumentSteps();
+  const posts = useCan()(PERMISSIONS.stockPost);
+  const { save, error, isPending } = useSaveDraft(document, onSaved);
 
-  const onSuccess = (saved: StockDocument) => {
-    void queryClient.invalidateQueries({ queryKey: orpc.stockDocuments.key() });
-    onSaved?.(saved);
-  };
-
-  const create = useMutation(orpc.stockDocuments.create.mutationOptions({ onSuccess }));
-  const update = useMutation(orpc.stockDocuments.update.mutationOptions({ onSuccess }));
-  const { error, isPending } = document ? update : create;
-
-  const save = form.handleSubmit((values) =>
-    lines.handleSubmit((picked) => {
-      const input = inputOf(kind, values, linesInput(picked));
-
-      if (document) update.mutate({ id: document.id, ...input });
-      else create.mutate({ kind, ...input });
-    })(),
-  );
+  /** Saves what is on the screen; posting goes on with it, so what was typed is what counts. */
+  const submit = (post: boolean) =>
+    form.handleSubmit((values) =>
+      lines.handleSubmit((picked) =>
+        // A refusal shows under the form, from the mutation.
+        save(kind, inputOf(kind, values, linesInput(picked))).then(
+          (saved) => post && steps.post(saved.id),
+          () => undefined,
+        ),
+      )(),
+    )();
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void save(event)}>
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit(false);
+      }}
+    >
       <PanelFormLayout
         onCancel={
           onCancel ??
@@ -199,41 +132,24 @@ export const DocumentForm = ({
           })
         }
         saving={isPending}
-        saveLabel={document ? t('save', 'Save') : t('create-document', 'Create document')}
+        saveLabel={t('save-draft', 'Save the draft')}
       >
         {!document && <KindRow kind={kind} onChange={setKind} />}
-        <BranchRow
-          name="branchId"
-          label={kind === 'transfer' ? t('from-branch', 'From branch') : t('branch', 'Branch')}
-          icon={IconBuildingStore}
-          control={form.control}
-          invalid={Boolean(errors.branchId)}
-        />
-        {kind === 'transfer' && (
-          <BranchRow
-            name="toBranchId"
-            label={t('to-branch', 'To branch')}
-            icon={IconTruckDelivery}
-            control={form.control}
-            invalid={Boolean(errors.toBranchId)}
-          />
-        )}
+        <PlacesRows kind={kind} control={form.control} />
         <DateRow control={form.control} />
         <PanelFormRow label={t('note', 'Note')} icon={IconNote} htmlFor="stock-note">
           <Textarea id="stock-note" {...form.register('note')} />
         </PanelFormRow>
         <LinesEditor
           form={lines}
+          placeId={placeId}
           quantityLabel={kind === 'count' ? t('counted', 'Counted') : t('quantity', 'Quantity')}
           quantityRule={QUANTITY_RULES[kind]}
           withCost={withCost(kind)}
           withLot={withLot(kind)}
         />
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error.message}
-          </p>
-        )}
+        <FormError error={error} />
+        {posts && <PostBox pending={isPending || steps.pending} onPost={() => void submit(true)} />}
       </PanelFormLayout>
     </form>
   );

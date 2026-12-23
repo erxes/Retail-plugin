@@ -1,7 +1,7 @@
 import { DatePicker, toIsoDay } from 'erxes-ui';
-import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
+import { parseAsString, useQueryStates } from 'nuqs';
 import { useTranslation } from 'react-i18next';
-import { ALL, BranchPicker } from '~/components/BranchPicker.tsx';
+import { BranchPicker, usePagePlace } from '~/components/BranchPicker.tsx';
 
 const today = () => new Date();
 
@@ -12,22 +12,19 @@ const periodParams = {
 
 export const useReportPeriod = () => {
   const [{ from, to }] = useQueryStates(periodParams);
-  const [branch] = useQueryState('branch', parseAsString.withDefault(ALL));
+  const [branchId] = usePagePlace();
 
-  return { from, to, branchId: branch === ALL ? undefined : branch };
+  return { from, to, branchId };
 };
 
 export const ReportPeriodPickers = () => {
   const [{ from, to }, setPeriod] = useQueryStates(periodParams);
-  const [branch, setBranch] = useQueryState('branch', parseAsString.withDefault(ALL));
+  const [branchId, setBranchId] = usePagePlace();
 
   return (
     <>
       <PeriodPicker from={from} to={to} onChange={(next) => void setPeriod(next)} />
-      <BranchPicker
-        value={branch}
-        onChange={(next) => void setBranch(next === ALL ? null : next)}
-      />
+      <BranchPicker value={branchId} onChange={setBranchId} />
     </>
   );
 };

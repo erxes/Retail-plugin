@@ -1,15 +1,14 @@
 import { and, countDistinct, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
 import { b2bStores, orderLines, orders, returns, storeVisits } from '#/db/schema.ts';
-import { inPlace, withinPlace } from '#/modules/places/leaves.ts';
-import { lineGate } from '#/modules/selling/rows.ts';
+import { inScope, type Scope } from '#/modules/places/scope.ts';
 import { holding } from '#/modules/stock/reservations.ts';
 
 const startOfToday = (zone: string) =>
   sql`date_trunc('day', now() at time zone ${zone}) at time zone ${zone}`;
 
-/** What open orders hold at a place and its gates: units, and how many orders. */
-export const held = async (tx: Tx, branchId?: string) => {
+/** What open orders hold at the scope's places: units, and how many orders. */
+export const held = async (tx: Tx, scope: Scope) => {
   const [row] = await tx
     .select({
       quantity: sql`coalesce(sum(${orderLines.quantity}), 0)`.mapWith(Number),
@@ -17,7 +16,7 @@ export const held = async (tx: Tx, branchId?: string) => {
     })
     .from(orderLines)
     .innerJoin(orders, eq(orders.id, orderLines.orderId))
-    .where(and(holding, branchId ? withinPlace(lineGate(orders.branchId), branchId) : undefined));
+    .where(and(holding, inScope(scope, orders.branchId)));
 
   return row ?? { quantity: 0, orders: 0 };
 };
@@ -51,13 +50,13 @@ export const pendingStores = async (tx: Tx) => {
   return row?.count ?? 0;
 };
 
-export const openReturns = async (tx: Tx, branchId?: string) => {
+export const openReturns = async (tx: Tx, scope: Scope) => {
   const [row] = await tx
     .select({ count: sql`count(*)`.mapWith(Number) })
     .from(returns)
     .innerJoin(orders, eq(orders.id, returns.orderId))
     .where(
-      and(inArray(returns.status, ['requested', 'approved']), inPlace(orders.branchId, branchId)),
+      and(inArray(returns.status, ['requested', 'approved']), inScope(scope, orders.branchId)),
     );
 
   return row?.count ?? 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { type Client, clientAs, productIn } from '#/test/member.ts';
+import { type Client, clientAs, productIn, placeAt } from '#/test/member.ts';
 
 const january = new Date('2027-01-15T00:00:00Z');
 const march = new Date('2027-03-15T00:00:00Z');
@@ -28,6 +28,9 @@ const lotsLeft = async (client: Client) =>
 describe('lots and expiry dates', () => {
   it('takes goods from the lots that expire first, and moves lots between branches', async () => {
     const client = clientAs('org-lots');
+    await placeAt(client, 'warehouse');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'b1');
     const draft = await productIn(client, 'draft');
 
     await twoLots(client, draft);
@@ -55,6 +58,9 @@ describe('lots and expiry dates', () => {
 
   it('puts a returned POS sale back into the lots it left', async () => {
     const client = clientAs('org-lots-pos');
+    await placeAt(client, 'warehouse');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'b1');
     const draft = await productIn(client, 'draft', 5000);
 
     await twoLots(client, draft);
@@ -75,6 +81,9 @@ describe('lots and expiry dates', () => {
 
   it('refuses an expiry date with no lot, and a product twice in one lot', async () => {
     const client = clientAs('org-lots-checks');
+    await placeAt(client, 'warehouse');
+    await placeAt(client, 'shop');
+    await placeAt(client, 'b1');
 
     await expect(
       client.stockDocuments.create({

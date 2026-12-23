@@ -9,7 +9,7 @@ import {
   stockLines,
 } from '#/db/schema.ts';
 import { localDay } from '#/days.ts';
-import { inPlace } from '#/modules/places/leaves.ts';
+import { inScope, type Scope } from '#/modules/places/scope.ts';
 
 // What retail's own records moved in a period: its sales, transfers and stock documents, as it
 // sends them to core. Core keeps the balances; a report sums retail's flows over a period.
@@ -22,7 +22,8 @@ export type FlowSource =
   | 'receipt'
   | 'issue'
   | 'adjustment'
-  | 'count';
+  | 'count'
+  | 'correction';
 
 export interface Period {
   from: Date;
@@ -42,7 +43,7 @@ const within = (at: SQLWrapper, { from, to }: Period) => and(gte(at, from), lt(a
 const quantitySum = (expr: SQLWrapper) => sql`coalesce(sum(${expr}), 0)`.mapWith(Number);
 
 /** What sales took out (less what their returns brought back) and transfers moved. */
-const orderFlows = async (tx: Tx, period: Period, zone: string, branchId?: string) => {
+const orderFlows = async (tx: Tx, period: Period, zone: string, scope: Scope) => {
   const source = sql<FlowSource>`case ${orders.kind} when 'pos' then 'pos' when 'transfer' then 'transfer' else 'orders' end`;
 
   const out = await tx
@@ -59,7 +60,7 @@ const orderFlows = async (tx: Tx, period: Period, zone: string, branchId?: strin
         isNotNull(orders.shippedAt),
         inArray(orders.status, ['shipped', 'delivered', 'returned']),
         within(orders.shippedAt, period),
-        inPlace(orders.branchId, branchId),
+        inScope(scope, orders.branchId),
       ),
     )
     .groupBy(orderLines.productId, sql`2`, sql`3`);
@@ -69,7 +70,7 @@ const orderFlows = async (tx: Tx, period: Period, zone: string, branchId?: strin
       productId: orderLines.productId,
       source: sql<FlowSource>`'transfer'`,
       day: localDay(orders.deliveredAt, zone),
-      quantity: quantitySum(orderLines.quantity),
+      quantity: quantitySum(sql`coalesce(${orderLines.receivedQuantity}, ${orderLines.quantity})`),
     })
     .from(orderLines)
     .innerJoin(orders, eq(orders.id, orderLines.orderId))
@@ -78,7 +79,7 @@ const orderFlows = async (tx: Tx, period: Period, zone: string, branchId?: strin
         eq(orders.kind, 'transfer'),
         eq(orders.status, 'delivered'),
         within(orders.deliveredAt, period),
-        inPlace(orders.toBranchId, branchId),
+        inScope(scope, orders.toBranchId),
       ),
     )
     .groupBy(orderLines.productId, sql`3`);
@@ -97,7 +98,7 @@ const orderFlows = async (tx: Tx, period: Period, zone: string, branchId?: strin
         eq(orders.status, 'returned'),
         isNotNull(orders.shippedAt),
         within(orders.closedAt, period),
-        inPlace(orders.branchId, branchId),
+        inScope(scope, orders.branchId),
       ),
     )
     .groupBy(orderLines.productId, sql`2`, sql`3`);
@@ -106,8 +107,8 @@ const orderFlows = async (tx: Tx, period: Period, zone: string, branchId?: strin
     .select({
       productId: returnLines.productId,
       source,
-      day: localDay(returns.receivedAt, zone),
-      quantity: quantitySum(returnLines.quantity),
+      day: localDay(returns.checkedAt, zone),
+      quantity: quantitySum(returnLines.restocked),
     })
     .from(returnLines)
     .innerJoin(returns, eq(returns.id, returnLines.returnId))
@@ -115,9 +116,9 @@ const orderFlows = async (tx: Tx, period: Period, zone: string, branchId?: strin
     .where(
       and(
         eq(returns.status, 'received'),
-        eq(returnLines.restock, true),
-        within(returns.receivedAt, period),
-        inPlace(orders.branchId, branchId),
+        isNotNull(returns.checkedAt),
+        within(returns.checkedAt, period),
+        inScope(scope, orders.branchId),
       ),
     )
     .groupBy(returnLines.productId, sql`2`, sql`3`);
@@ -126,10 +127,11 @@ const orderFlows = async (tx: Tx, period: Period, zone: string, branchId?: strin
 };
 
 /** What posted stock documents moved: a count by what it found less what was there. */
-const documentFlows = async (tx: Tx, period: Period, zone: string, branchId?: string) => {
+const documentFlows = async (tx: Tx, period: Period, zone: string, scope: Scope) => {
   const change = sql`case ${stockDocuments.kind}
     when 'receipt' then ${stockLines.quantity}
     when 'adjustment' then ${stockLines.quantity}
+    when 'correction' then ${stockLines.quantity}
     when 'count' then ${stockLines.quantity} - coalesce(${stockLines.systemQuantity}, ${stockLines.quantity})
     else -${stockLines.quantity} end`;
 
@@ -147,7 +149,7 @@ const documentFlows = async (tx: Tx, period: Period, zone: string, branchId?: st
     })
     .from(stockLines)
     .innerJoin(stockDocuments, eq(stockDocuments.id, stockLines.documentId))
-    .where(and(posted, inPlace(stockDocuments.branchId, branchId)))
+    .where(and(posted, inScope(scope, stockDocuments.branchId)))
     .groupBy(stockLines.productId, sql`2`, sql`3`);
 
   const transferredIn = await tx
@@ -160,24 +162,20 @@ const documentFlows = async (tx: Tx, period: Period, zone: string, branchId?: st
     .from(stockLines)
     .innerJoin(stockDocuments, eq(stockDocuments.id, stockLines.documentId))
     .where(
-      and(
-        posted,
-        eq(stockDocuments.kind, 'transfer'),
-        inPlace(stockDocuments.toBranchId, branchId),
-      ),
+      and(posted, eq(stockDocuments.kind, 'transfer'), inScope(scope, stockDocuments.toBranchId)),
     )
     .groupBy(stockLines.productId, sql`3`);
 
   return [...moved, ...transferredIn];
 };
 
-/** Every flow of a period over a place and its gates, or the organisation, by product and day. */
+/** Every flow of a period over the scope's places, by product and day. */
 export const flowsOf = async (
   tx: Tx,
   period: Period,
   zone: string,
-  branchId?: string,
+  scope: Scope,
 ): Promise<Flow[]> => [
-  ...(await orderFlows(tx, period, zone, branchId)),
-  ...(await documentFlows(tx, period, zone, branchId)),
+  ...(await orderFlows(tx, period, zone, scope)),
+  ...(await documentFlows(tx, period, zone, scope)),
 ];
