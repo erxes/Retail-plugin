@@ -107,17 +107,14 @@ pnpm app:ipad       # iPad-ийн аппыг Xcode дээр нээнэ (Mac дэ
 (`pos-apps.yml`) хоёр аппыг build хийж, `pos` release-д тавина. Татах холбоос болон суулгасан аппын
 шинэчлэлт тэндээс явна.
 
-Анхны release-ээс өмнө Android-ийн гарын үсгийн түлхүүрийг нэг удаа үүсгэж, GitHub-ийн `pos-release`
-environment-д хадгална. Тэр environment-ийг зөвхөн `pos-v*` tag, зөвшөөрөл өгөх хүнтэй болгоно.
-`pos.keystore` файл, нууц үгээ нөөцөлнө: алдвал суулгасан аппууд дахин шинэчлэгдэхгүй.
+Android-ийн гарын үсгийн түлхүүр GitHub-ийн `pos-release` environment-д байна: зөвхөн `pos-v*` tag
+авна, release бүрийг зөвшөөрөгч нь баталгаажуулна. Түлхүүрийг дахин бүү үүсгэ: өөр түлхүүртэй апп
+суулгасан аппуудыг шинэчилж чадахгүй. Файл, нууц үг нь environment-ийг үүсгэсэн хүнд бий. Татсан апп
+мөн эсэхийг гэрчилгээгээр нь шалгана:
 
 ```bash
-keytool -genkeypair -keystore pos.keystore -alias erxes-pos -keyalg RSA -keysize 4096 \
-  -validity 20000 -dname "CN=erxes POS"
-base64 -i pos.keystore | gh secret set POS_KEYSTORE_BASE64 --env pos-release
-gh secret set POS_KEY_ALIAS --env pos-release --body erxes-pos
-gh secret set POS_KEYSTORE_PASSWORD --env pos-release   # нууц үгээ бичнэ
-gh secret set POS_KEY_PASSWORD --env pos-release        # дээрхтэй ижил
+apksigner verify --print-certs erxes-POS.apk
+# SHA-256: 5d77df32a4fa4c0044bfcd6f660b7089689645bb746147268f2f7c30fdc3f270
 ```
 
 ### iPad
