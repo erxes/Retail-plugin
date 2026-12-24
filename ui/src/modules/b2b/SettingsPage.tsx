@@ -12,10 +12,7 @@ import { orpc } from '~/orpc.ts';
 import { useB2bRefresh } from './useB2bSteps.ts';
 
 type SettingsValues = Required<
-  Pick<
-    InferClientInputs<Client>['settings']['set'],
-    'requireTwoPartyReceipt' | 'blockOverdueCredit' | 'creditAuditMode'
-  >
+  Pick<InferClientInputs<Client>['settings']['set'], 'blockOverdueCredit' | 'creditAuditMode'>
 >;
 
 const SettingsForm = ({ saved }: { saved: SettingsValues }) => {
@@ -38,9 +35,8 @@ const SettingsForm = ({ saved }: { saved: SettingsValues }) => {
     }),
   );
 
-  const save = form.handleSubmit(
-    ({ requireTwoPartyReceipt, blockOverdueCredit, creditAuditMode }) =>
-      set.mutate({ requireTwoPartyReceipt, blockOverdueCredit, creditAuditMode }),
+  const save = form.handleSubmit(({ blockOverdueCredit, creditAuditMode }) =>
+    set.mutate({ blockOverdueCredit, creditAuditMode }),
   );
 
   return (
@@ -49,24 +45,6 @@ const SettingsForm = ({ saved }: { saved: SettingsValues }) => {
       className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6"
       onSubmit={(event) => void save(event)}
     >
-      <SettingsCard
-        title={t('settings-delivery', 'Delivery')}
-        description={t(
-          'settings-delivery-hint',
-          'How an order is counted as delivered and its credit taken.',
-        )}
-      >
-        <SettingSwitch
-          control={form.control}
-          name="requireTwoPartyReceipt"
-          disabled={locked}
-          label={t('two-party-receipt', 'Both driver and store confirm a delivery')}
-          hint={t(
-            'two-party-receipt-hint',
-            'An order is delivered once the driver and the store agree on what arrived; a difference opens a dispute.',
-          )}
-        />
-      </SettingsCard>
       <SettingsCard
         title={t('settings-credit', 'Credit')}
         description={t('settings-credit-hint', 'When stores may buy on credit.')}

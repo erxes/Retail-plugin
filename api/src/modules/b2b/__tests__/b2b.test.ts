@@ -156,7 +156,6 @@ describe('B2B stores', () => {
     const controller = clientAs('org-stores-audit');
 
     await expect(controller.settings.get({})).resolves.toMatchObject({
-      requireTwoPartyReceipt: true,
       blockOverdueCredit: true,
       creditAuditMode: false,
     });
@@ -168,7 +167,6 @@ describe('B2B stores', () => {
     await controller.b2bStores.approve({ id: cash.id, creditLimit: 1_000_000, creditDays: 14 });
     await expect(
       controller.settings.set({
-        requireTwoPartyReceipt: true,
         blockOverdueCredit: true,
         creditAuditMode: true,
       }),
@@ -193,7 +191,6 @@ describe('B2B stores', () => {
     ).resolves.toMatchObject({ status: 'active' });
     await expect(
       salesRep('org-stores-audit').settings.set({
-        requireTwoPartyReceipt: false,
         blockOverdueCredit: false,
         creditAuditMode: false,
       }),

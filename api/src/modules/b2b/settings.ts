@@ -6,16 +6,24 @@ import type { Tx } from '#/db/client.ts';
 import { settings } from '#/db/schema.ts';
 import { reads, writes } from '#/orpc.ts';
 
-const { orgId: _orgId, id: _id, ...columns } = getTableColumns(settings);
+const {
+  orgId: _orgId,
+  id: _id,
+  requireTwoPartyReceipt: _requireTwoPartyReceipt,
+  ...columns
+} = getTableColumns(settings);
 
-const Settings = createSelectSchema(settings).omit({ orgId: true, id: true });
+const Settings = createSelectSchema(settings).omit({
+  orgId: true,
+  id: true,
+  requireTwoPartyReceipt: true,
+});
 
 export const settingsOf = async (tx: Tx) => {
   const [saved] = await tx.select(columns).from(settings);
 
   return (
     saved ?? {
-      requireTwoPartyReceipt: true,
       blockOverdueCredit: true,
       creditAuditMode: false,
       spendPerPoint: 0,
@@ -49,7 +57,6 @@ const set = writes(PERMISSIONS.settingsManage)
   .input(
     z
       .object({
-        requireTwoPartyReceipt: z.boolean(),
         blockOverdueCredit: z.boolean(),
         creditAuditMode: z.boolean(),
         spendPerPoint: z.number().int().min(0),

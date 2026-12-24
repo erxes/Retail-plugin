@@ -70,6 +70,7 @@ export const settings = table(
   {
     id: id(),
     orgId: text().notNull(),
+    // Retired: nothing ever waited for both; kept in the table, read by nothing.
     requireTwoPartyReceipt: boolean().notNull().default(true),
     blockOverdueCredit: boolean().notNull().default(true),
     creditAuditMode: boolean().notNull().default(false),
