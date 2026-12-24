@@ -95,6 +95,7 @@ describe('dashboard', () => {
       pendingStores: null,
       overdueCompanies: null,
       openReturns: null,
+      receiptsLeft: null,
     });
     await expect(
       clientAs('org-dashboard-stock', [PERMISSIONS.visitView]).dashboard.overview({}),

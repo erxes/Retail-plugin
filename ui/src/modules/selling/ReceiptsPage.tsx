@@ -1,36 +1,29 @@
-import type { InferClientOutputs } from '@orpc/client';
 import {
   IconCalendar,
   IconCircleDot,
   IconFileInvoice,
   IconHash,
   IconPercentage,
-  IconPrinter,
   IconReceipt,
   IconReceipt2,
-  IconSend,
   IconTicket,
   IconTransfer,
   IconUserCircle,
 } from '@tabler/icons-react';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import {
   AppBreadcrumb,
   Empty,
   ListFilter,
   PageContainer,
   PageHeader,
-  printHtml,
   type RecordTableColumnDef,
   type TListFilterField,
-  toast,
   useListFilterParams,
   useOpenRecord,
   ViewBar,
 } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
-import type { Client } from '@retail/api';
-import { PERMISSIONS } from '@retail/api/permissions';
 import { nextCursor, rowsOf } from '~/components/coreCursor.ts';
 import { CursorTable } from '~/components/CursorTable.tsx';
 import {
@@ -39,22 +32,20 @@ import {
   head,
   MinorMoneyCell,
   moreColumn,
-  RowMenu,
   StateCell,
   stateOptions,
   sticky,
   TextCell,
 } from '~/components/columns.tsx';
-import { useCan } from '~/components/useCan.ts';
+import { whyInMemberWords } from '~/i18n/refusals.ts';
 import { orpc } from '~/orpc.ts';
+import { type Receipt, ReceiptMenu } from './ReceiptMenu.tsx';
 import { ORDER_TYPE } from './useOrders.ts';
 import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
-type Receipt = InferClientOutputs<Client>['receipts']['list']['data'][number];
-
-const STATUSES: Receipt['status'][] = ['pending', 'success', 'failed', 'cancelled'];
+const STATUSES: Receipt['status'][] = ['pending', 'unanswered', 'success', 'failed', 'cancelled'];
 
 const offsetOf = (cursor: string | undefined) =>
   cursor === undefined ? undefined : Number(cursor);
@@ -68,54 +59,6 @@ const useReceipts = () => {
       initialPageParam: undefined,
       getNextPageParam: nextCursor,
     }),
-  );
-};
-
-const fail = (error: Error) => toast({ title: error.message, variant: 'destructive' });
-
-const ReceiptMenu = ({ row }: { row: Receipt }) => {
-  const { t } = useTranslation('retail');
-  const queryClient = useQueryClient();
-  const canSell = useCan()(PERMISSIONS.orderSell);
-
-  const resend = useMutation(
-    orpc.receipts.resend.mutationOptions({
-      onSuccess: (receipt) => {
-        void queryClient.invalidateQueries({ queryKey: orpc.receipts.key() });
-
-        if (receipt.status === 'failed') fail(new Error(receipt.error ?? ''));
-      },
-      onError: fail,
-    }),
-  );
-
-  const print = useMutation({
-    mutationFn: () =>
-      queryClient.query(orpc.receipts.print.queryOptions({ input: { id: row.id } })),
-    onSuccess: ({ html }) => printHtml(html),
-    onError: fail,
-  });
-
-  return (
-    <RowMenu
-      actions={[
-        row.status === 'success' &&
-          row.kind === 'put' &&
-          !row.inactiveAt && {
-            value: 'print',
-            icon: IconPrinter,
-            label: t('print', 'Print'),
-            onSelect: () => print.mutate(),
-          },
-        canSell &&
-          (row.status === 'failed' || row.status === 'pending') && {
-            value: 'resend',
-            icon: IconSend,
-            label: t('receipt-resend', 'Send again'),
-            onSelect: () => resend.mutate({ id: row.id }),
-          },
-      ]}
-    />
   );
 };
 
@@ -144,7 +87,7 @@ const taxColumns = (t: Translate): RecordTableColumnDef<Receipt>[] => [
     id: 'error',
     header: head(IconCircleDot, t('error', 'Error')),
     size: 260,
-    cell: ({ row }) => <TextCell muted>{row.original.error ?? ''}</TextCell>,
+    cell: ({ row }) => <TextCell muted>{whyInMemberWords(row.original.error ?? '')}</TextCell>,
   },
 ];
 

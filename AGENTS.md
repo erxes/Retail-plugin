@@ -157,6 +157,8 @@ logic, as sales and core have theirs; branches stay core's units.
   from the PosAPI of core's default eBarimt config; a received return replaces it with one for what
   the buyer keeps, and a returned order takes it back. The order's transaction queues the receipt
   and the `ebarimt.send` job; it goes out once that commits, and is recorded in core's register.
+  One PosAPI never answered for (`unanswered`) may have been issued: only a person sends it again,
+  from the receipts page, whose place in the sidebar counts the week's receipts nobody got.
 - Loyalty (`api/src/modules/loyalty`): a shipped sale earns its customer a point per
   `spendPerPoint` of its total; an accepted one spends its points at `pointValue` each. The balance
   is the sum of `retail_point_moves`. A coupon takes a percent or an amount off within its dates,

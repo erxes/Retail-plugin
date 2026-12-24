@@ -42,6 +42,10 @@ const NAMED: [RegExp, (named: string) => string][] = [
   [/^Points are spent whole: each is worth (\d+)$/u, (worth) => `Нэг оноо ${tugrik(worth)}`],
   [/^You need the (.+) permission$/u, () => 'Танд энэ ажлын эрх алга: админаас эрх аваарай'],
   [
+    /^The eBarimt config (.+) is turned off$/u,
+    (name) => `И-баримтын «${name}» тохиргоо унтраалттай`,
+  ],
+  [
     /^erxes (.+) could not be reached\..*$/u,
     () => 'erxes хариу өгсөнгүй. Түр хүлээгээд дахин оролдоно уу',
   ],
@@ -67,9 +71,15 @@ const mongolian = (message: string): string | undefined => {
   return about && `${number}: ${about}`;
 };
 
+const inMongolian = () => getI18n().language.startsWith('mn');
+
+/** Why something failed, as a record keeps it, in the member's language; other words as they came. */
+export const whyInMemberWords = (why: string) =>
+  (inMongolian() ? mongolian(why) : undefined) ?? why;
+
 /** A refusal of the API in the member's language; anything else as it came. */
 export const inMemberWords = (error: unknown) => {
-  if (!(error instanceof ORPCError) || !getI18n().language.startsWith('mn')) return error;
+  if (!(error instanceof ORPCError) || !inMongolian()) return error;
 
   const [issue] = Issues.safeParse(error.data).data?.issues ?? [];
   const message = (issue && mongolian(issue.message)) ?? mongolian(error.message);

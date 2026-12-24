@@ -4,8 +4,13 @@ import { ebarimtReceipts } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
 import { type Outcome, settle, update } from './issue.ts';
 import { deleteReceipt } from './posapi.ts';
-import { cancelUnissued, RETURNED_FIRST } from './queue.ts';
+import { cancelUnissued, ON_ITS_WAY_MS, RETURNED_FIRST } from './queue.ts';
 import { configProblem, configsOf, pickConfig, type Receipt, unreachable } from './register.ts';
+
+const BY_HAND =
+  'The receipt may have been issued, but Retail never got its number: look it up in eBarimt and take it back there';
+
+const NO_ANSWER = 'PosAPI did not answer: the return is sent again by itself';
 
 const originalOf = (orgId: string, id: string | null) =>
   withOrg(orgId, async (tx) => {
@@ -41,6 +46,26 @@ const configFor = async (orgId: string, original: Receipt) => {
   }
 };
 
+const onItsWay = ({ status, sentAt }: Receipt) =>
+  status === 'pending' ||
+  (status === 'unanswered' && Date.now() - (sentAt?.getTime() ?? 0) < ON_ITS_WAY_MS);
+
+/** Leaves the return of a receipt PosAPI never answered for to a person: it has no number to give. */
+const leaveByHand = (orgId: string, giveBack: Receipt, original: Receipt): Promise<Outcome> =>
+  withOrg(orgId, async (tx) => {
+    // Its order is returned: nobody sends it again.
+    await update(tx, original.id, { inactiveAt: original.inactiveAt ?? new Date() });
+
+    return {
+      receipt: await update(tx, giveBack.id, {
+        ...copied(original),
+        status: 'failed',
+        error: BY_HAND,
+      }),
+      retryable: false,
+    };
+  });
+
 export const returnReceipt = async (orgId: string, giveBack: Receipt): Promise<Outcome> => {
   const original = await originalOf(orgId, giveBack.returnOfId);
 
@@ -51,8 +76,10 @@ export const returnReceipt = async (orgId: string, giveBack: Receipt): Promise<O
         )
       : null;
 
-  if (original?.status === 'pending' || unissued?.length === 0)
+  if ((original && onItsWay(original)) || unissued?.length === 0)
     return settle(orgId, giveBack.id, { sentAt: null }, true);
+
+  if (original?.status === 'unanswered') return leaveByHand(orgId, giveBack, original);
 
   if (
     original?.status !== 'success' ||
@@ -86,7 +113,11 @@ export const returnReceipt = async (orgId: string, giveBack: Receipt): Promise<O
     return settle(
       orgId,
       giveBack.id,
-      { ...copied(original), status: 'failed', error: failure.error },
+      {
+        ...copied(original),
+        status: 'failed',
+        error: failure.reached ? failure.error : NO_ANSWER,
+      },
       !failure.reached,
     );
   }

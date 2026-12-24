@@ -1,6 +1,13 @@
-import { and, countDistinct, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, countDistinct, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { Tx } from '#/db/client.ts';
-import { b2bStores, orderLines, orders, returns, storeVisits } from '#/db/schema.ts';
+import {
+  b2bStores,
+  ebarimtReceipts,
+  orderLines,
+  orders,
+  returns,
+  storeVisits,
+} from '#/db/schema.ts';
 import { inScope, type Scope } from '#/modules/places/scope.ts';
 import { holding } from '#/modules/stock/reservations.ts';
 
@@ -57,6 +64,22 @@ export const openReturns = async (tx: Tx, scope: Scope) => {
     .innerJoin(orders, eq(orders.id, returns.orderId))
     .where(
       and(inArray(returns.status, ['requested', 'approved']), inScope(scope, orders.branchId)),
+    );
+
+  return row?.count ?? 0;
+};
+
+/** Tax receipts of the last seven days that nobody got: PosAPI took none, or never answered. */
+export const receiptsLeft = async (tx: Tx) => {
+  const [row] = await tx
+    .select({ count: sql`count(*)`.mapWith(Number) })
+    .from(ebarimtReceipts)
+    .where(
+      and(
+        inArray(ebarimtReceipts.status, ['failed', 'unanswered']),
+        isNull(ebarimtReceipts.inactiveAt),
+        sql`${ebarimtReceipts.createdAt} >= now() - interval '7 days'`,
+      ),
     );
 
   return row?.count ?? 0;

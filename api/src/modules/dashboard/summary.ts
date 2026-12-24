@@ -17,7 +17,7 @@ import {
 } from './stock.ts';
 import { creditTotals } from '#/modules/credit/accounts.ts';
 import { scopeOf, type Scope } from '#/modules/places/scope.ts';
-import { held, openReturns, pendingStores, visitsToday } from './work.ts';
+import { held, openReturns, pendingStores, receiptsLeft, visitsToday } from './work.ts';
 
 const Visits = z.object({ planned: z.number(), inProgress: z.number(), done: z.number() });
 
@@ -29,6 +29,7 @@ const Summary = z.object({
   pendingStores: z.number().nullable(),
   overdueCompanies: z.number().nullable(),
   openReturns: z.number().nullable(),
+  receiptsLeft: z.number().nullable(),
 });
 
 const stockCounts = async (tx: Tx, orgId: string, scope: Scope) => {
@@ -62,6 +63,7 @@ const summary = reads(...Object.values(PERMISSIONS))
         ? (await creditTotals(tx)).overdueCompanies
         : null,
       openReturns: member.can(PERMISSIONS.orderView) ? await openReturns(tx, scope) : null,
+      receiptsLeft: member.can(PERMISSIONS.orderView) ? await receiptsLeft(tx) : null,
     };
   });
 

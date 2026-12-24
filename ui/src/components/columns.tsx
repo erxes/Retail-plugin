@@ -36,6 +36,9 @@ export const RowMenu = ({ actions }: { actions: (RowAction | false)[] }) => {
   const [open, setOpen] = useState(false);
   const shown = actions.filter((action): action is RowAction => action !== false);
 
+  // Nothing this member may do with the row.
+  if (shown.length === 0) return null;
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Popover.Trigger render={<RecordTable.MoreButton className="h-full w-full" />} />

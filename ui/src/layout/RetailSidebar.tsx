@@ -190,7 +190,12 @@ const useLookPages = (): Page[] => {
       icon: IconArrowsExchange,
       label: t('movement-report', 'Stock movement'),
     },
-    { to: paths.receipts, icon: IconReceipt, label: t('receipts', 'eBarimt receipts') },
+    {
+      to: paths.receipts,
+      icon: IconReceipt,
+      label: t('receipts', 'eBarimt receipts'),
+      count: summary?.receiptsLeft ?? undefined,
+    },
     { to: paths.creditMoves, icon: IconWallet, label: t('credit-moves', 'Credit moves') },
     { to: paths.loyaltyMembers, icon: IconStar, label: t('members-points', 'Members and points') },
     { to: paths.regions, icon: IconMap2, label: t('place-map', 'Map') },

@@ -114,6 +114,74 @@ describe('eBarimt receipts for returned goods', () => {
     ]);
   });
 
+  it('leaves a receipt PosAPI never answered for to a person to take back', async () => {
+    const client = clientAs('org-ebarimt-silent-return');
+    await placeAt(client, 'store');
+    const { water } = await productsIn(client);
+    const { sent, state } = fakeNetwork({ posApi: 'silent' });
+
+    await client.settings.set({ ebarimt: true });
+
+    const sale = await soldOnce(client, water, 1100);
+
+    state.posApi = 'up';
+    await client.orders.return({ id: sale.id });
+
+    const [original, giveBack] = await receiptsOf(client, sale.id);
+
+    const byHand = {
+      kind: 'return',
+      status: 'failed',
+      error:
+        'The receipt may have been issued, but Retail never got its number: look it up in eBarimt and take it back there',
+    };
+
+    expect(original).toMatchObject({ status: 'unanswered', billId: null });
+    expect(original?.inactiveAt).toBeInstanceOf(Date);
+    expect(giveBack).toMatchObject(byHand);
+
+    // Retail has no number to give back by, however often it is tried.
+    await expect(client.receipts.resend({ id: giveBack?.id ?? '' })).resolves.toMatchObject(byHand);
+    expect(sent.filter((one) => one.method === 'DELETE')).toEqual([]);
+  });
+
+  it('holds the receipt for what the buyer keeps while the one before may be out', async () => {
+    const client = clientAs('org-ebarimt-silent-partial');
+    await placeAt(client, 'store');
+    const { beer } = await productsIn(client);
+    const { state } = fakeNetwork({ posApi: 'silent' });
+
+    await client.settings.set({ ebarimt: true });
+
+    const sale = await client.orders.checkout({
+      kind: 'pos',
+      branchId: 'store',
+      lines: [{ productId: beer, quantity: 2 }],
+      payment: { cashAmount: 11200 },
+    });
+
+    state.posApi = 'up';
+    await returned(client, sale.id, sale.lines[0]?.id ?? '', 1);
+
+    const [, held] = await receiptsOf(client, sale.id);
+
+    expect(held).toMatchObject({
+      kind: 'put',
+      status: 'failed',
+      error:
+        'An earlier receipt of this order may have been issued: look into it before sending this one',
+    });
+    expect(state.bills).toBe(1);
+
+    // A person looked, and sends it.
+    await client.receipts.resend({ id: held?.id ?? '' });
+
+    const [before, kept] = await receiptsOf(client, sale.id);
+
+    expect(before?.inactiveAt).toBeInstanceOf(Date);
+    expect(kept).toMatchObject({ status: 'success', billId: 'BILL-2', totalAmount: 5600 });
+  });
+
   it('cancels the receipt of an order returned before it was issued', async () => {
     const client = clientAs('org-ebarimt-early-return');
     await placeAt(client, 'store');

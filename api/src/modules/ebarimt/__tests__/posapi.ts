@@ -1,6 +1,8 @@
 import { vi } from 'vite-plus/test';
 import { z } from 'zod';
+import { runJob } from '#/jobs.ts';
 import type { Client } from '#/test/member.ts';
+import { EBARIMT_JOB } from '../queue.ts';
 
 export const POSAPI = 'http://posapi.test';
 
@@ -60,14 +62,30 @@ interface Sent {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-type PosApi = 'up' | 'refuses' | 'down';
+/**
+ * `down` is never reached; `silent` issues the receipt, but its answer is lost on the way; `garbled`
+ * issues it with an answer no database takes.
+ */
+type PosApi = 'up' | 'refuses' | 'down' | 'silent' | 'garbled';
+
+const failedBy = (words: string) => new TypeError('fetch failed', { cause: new Error(words) });
 
 export const fakeNetwork = ({ posApi = 'up' }: { posApi?: PosApi } = {}) => {
   const sent: Sent[] = [];
-  const state = { posApi, configs: [config], bills: 0 };
 
-  const posApiAnswer = (request: Request) => {
-    if (state.posApi === 'down') throw new TypeError('fetch failed');
+  const state = {
+    posApi,
+    configs: [config],
+    /** How many receipts PosAPI has issued. */
+    bills: 0,
+    /** Holds PosAPI's answers back until it settles. */
+    held: Promise.resolve(),
+  };
+
+  const posApiAnswer = async (request: Request) => {
+    await state.held;
+
+    if (state.posApi === 'down') throw failedBy('connect ECONNREFUSED 127.0.0.1:7080');
 
     if (request.method === 'DELETE') return new Response(null, { status: 200 });
 
@@ -75,11 +93,13 @@ export const fakeNetwork = ({ posApi = 'up' }: { posApi?: PosApi } = {}) => {
 
     state.bills += 1;
 
+    if (state.posApi === 'silent') throw failedBy('read ECONNRESET');
+
     return json({
       status: 'SUCCESS',
       id: `BILL-${state.bills}`,
       date: '2026-12-14 10:00:00',
-      lottery: 'AA 12345678',
+      lottery: state.posApi === 'garbled' ? 'AA \u0000' : 'AA 12345678',
       qrData: 'qr',
     });
   };
@@ -143,6 +163,16 @@ export const receiptsOf = async (client: Client, referenceId: string) =>
   (await client.receipts.list({ referenceId })).data.toSorted(
     (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
   );
+
+/** The job core runs a minute after a receipt was made, and again whenever it throws. */
+export const runReceiptJob = (orgId: string, receiptId: string) =>
+  runJob({
+    jobId: `job-${receiptId}`,
+    orgId,
+    name: EBARIMT_JOB,
+    attempt: 1,
+    payload: { receiptId },
+  });
 
 export const soldOnce = async (client: Client, productId: string, cashAmount: number) =>
   client.orders.checkout({

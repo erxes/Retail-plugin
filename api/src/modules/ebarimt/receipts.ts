@@ -79,7 +79,10 @@ const list = reads(PERMISSIONS.orderView)
   });
 
 const resend = callsCore(PERMISSIONS.orderSell)
-  .route({ summary: 'Send a receipt or return that failed to PosAPI again' })
+  .route({
+    summary:
+      'Send a receipt or return that failed to PosAPI again; an `unanswered` one may have been issued, so look it up in eBarimt first',
+  })
   .input(z.object({ id: z.string() }))
   .output(Receipt)
   .handler(async ({ input, context: { member } }) => {

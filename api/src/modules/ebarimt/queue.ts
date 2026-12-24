@@ -9,6 +9,9 @@ export const EBARIMT_JOB = 'ebarimt.send';
 
 const RETRY_AFTER_MS = 60_000;
 
+/** Longer than a receipt is ever on its way: PosAPI has 30 s to answer (`posapi.ts`). */
+export const ON_ITS_WAY_MS = 120_000;
+
 export const queueJob = (tx: Tx, orgId: string, receiptId: string) =>
   enqueueJob(tx, {
     orgId,
@@ -82,7 +85,7 @@ export const queueReturns = async (tx: Tx, orgId: string, { order, key, userId }
         eq(ebarimtReceipts.kind, 'put'),
         isNull(ebarimtReceipts.inactiveAt),
         or(
-          eq(ebarimtReceipts.status, 'pending'),
+          inArray(ebarimtReceipts.status, ['pending', 'unanswered']),
           and(eq(ebarimtReceipts.status, 'success'), isNotNull(ebarimtReceipts.billId)),
         ),
       ),
