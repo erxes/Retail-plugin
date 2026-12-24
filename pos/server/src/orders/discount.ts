@@ -4,8 +4,8 @@ import { isAdmin } from '#/auth/roles.ts';
 
 /**
  * The percent the cashier's direct discount takes off each sold line, checked against what the
- * POS lets their role give: an amount turns into its percent of `base`, what pricing plans and a
- * coupon left of the sold lines.
+ * POS lets their role give: an amount turns into its percent of `base`, what the lines come to at the
+ * store's prices.
  */
 export const directDiscountPercent = (
   config: ClientConfig,

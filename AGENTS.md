@@ -163,7 +163,11 @@ logic, as sales and core have theirs; branches stay core's units.
 - Loyalty (`api/src/modules/loyalty`): a shipped sale earns its customer a point per
   `spendPerPoint` of its total; an accepted one spends its points at `pointValue` each. The balance
   is the sum of `retail_point_moves`. A coupon takes a percent or an amount off within its dates,
-  minimum and usage limit; a gift voucher pays once, up to its amount.
+  minimum and usage limit; a gift voucher pays once, up to its amount. A till uses either by its code
+  alone (`/pos-client/codes`), so no two share one: retail checks it and holds it for the till's order
+  (`retail_pos_holds`) until that comes or its cashier takes it off, so no other till or order uses it
+  meanwhile. The coupon and voucher of an order that comes are not checked again; voiding a voucher,
+  or archiving a coupon, frees one a broken till left.
 - Goods may come in with a lot number and expiry date; core takes goods leaving without one from
   the lots that expire first, and `stock.lots` lists what is left, the first to expire first.
 - What is free is core's: on hand less every document's reservations and expired or held lots.

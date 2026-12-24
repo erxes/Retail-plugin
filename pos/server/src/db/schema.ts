@@ -15,6 +15,7 @@ import {
   TILL_BUYER_TYPES as BUYER_TYPES,
   TILL_ORDER_STATUSES as ORDER_STATUSES,
   TILL_ORDER_TYPES as ORDER_TYPES,
+  type TillCoupon,
   type TillInvoice,
 } from '@retail/api/pos-client';
 import type { LogChange } from '#/logs/shapes.ts';
@@ -98,6 +99,13 @@ export const orders = sqliteTable(
     /** The cashier's discount on the whole order: a percent, or an amount when `directIsAmount`. */
     directDiscount: real().notNull().default(0),
     directIsAmount: integer({ mode: 'boolean' }).notNull().default(false),
+    /** The coupon on it, as retail had it then: what it takes off is on the lines. */
+    coupon: text({ mode: 'json' }).$type<TillCoupon>(),
+    /**
+     * Retail holds a coupon or a voucher for it, or may: its answer can be lost. Deleted, the order
+     * lets them go first.
+     */
+    codesHeld: integer({ mode: 'boolean' }).notNull().default(false),
     cashAmount: integer().notNull().default(0),
     mobileAmount: integer().notNull().default(0),
     paidAmounts: text({ mode: 'json' }).$type<PaidAmount[]>().notNull().default([]),
@@ -132,9 +140,11 @@ export const orderItems = sqliteTable(
     name: text().notNull(),
     quantity: real().notNull(),
     unitPrice: integer().notNull(),
-    /** The whole discount, and its percent of the line: what `discounts` add up to. */
+    /** The whole discount, the cashier's and the coupon's, and its percent of the line. */
     discountPercent: real().notNull().default(0),
     discount: integer().notNull().default(0),
+    /** The coupon's part of it. */
+    couponDiscount: integer().notNull().default(0),
     description: text(),
     position: integer().notNull(),
     createdAt: integer({ mode: 'timestamp_ms' }).notNull(),

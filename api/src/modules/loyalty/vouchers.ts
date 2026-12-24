@@ -10,11 +10,20 @@ import { and, count, desc, eq, getTableColumns, ilike, inArray, ne, sql } from '
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { ORDER_KEPT, orders, VOUCHER_STATUSES, vouchers } from '#/db/schema.ts';
+import {
+  coupons,
+  ORDER_KEPT,
+  orders,
+  pos,
+  posHolds,
+  VOUCHER_STATUSES,
+  vouchers,
+} from '#/db/schema.ts';
 import { activeCustomerOf } from '#/modules/contacts/customers.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
 import { PERMISSIONS } from '#/permissions.ts';
+import type { AskedFor } from './holds.ts';
 
 const { orgId: _orgId, ...columns } = getTableColumns(vouchers);
 
@@ -28,11 +37,16 @@ const withOrder = {
     ORDER_KEPT.map((status) => sql`${status}`),
     sql`, `,
   )}) limit 1)`,
+  heldBy: sql<
+    string | null
+  >`(select till.name from ${posHolds} held join ${pos} till on till.id = held.pos_id where held.voucher_id = ${vouchers}.id)`,
 };
 
-const Voucher = createSelectSchema(vouchers)
-  .omit({ orgId: true })
-  .extend({ orderId: z.string().nullable() });
+const Voucher = createSelectSchema(vouchers).omit({ orgId: true }).extend({
+  orderId: z.string().nullable(),
+  /** The POS that has it on an order retail doesn't have yet. */
+  heldBy: z.string().nullable(),
+});
 
 const FILTER_FIELDS = {
   'subject.status': { type: 'select', expr: vouchers.status },
@@ -64,7 +78,7 @@ const VoucherInput = z.object({
 });
 
 const voucherErrors = {
-  CODE_TAKEN: { status: 409, message: 'Another voucher has this code' },
+  CODE_TAKEN: { status: 409, message: 'Another coupon or voucher has this code' },
   SPENT: { status: 409, message: 'An order spent this voucher' },
 };
 
@@ -76,6 +90,48 @@ const voucherOf = async (tx: Tx, id: string) => {
   return voucher;
 };
 
+/** The voucher of a code, locked: it pays once. */
+export const voucherByCode = async (tx: Tx, code: string) => {
+  const [voucher] = await tx
+    .select(columns)
+    .from(vouchers)
+    .where(and(eq(vouchers.code, code.trim().toUpperCase()), eq(vouchers.status, 'issued')))
+    .for('update');
+
+  return voucher;
+};
+
+const REFUSALS = {
+  expired: 'The voucher has expired',
+  others: 'The voucher is another customer’s',
+  spent: 'The voucher is spent',
+};
+
+export type VoucherRefusal = keyof typeof REFUSALS;
+
+/** Why a voucher does not pay for an order; null when it does. */
+export const whyNotVoucher = async (
+  tx: Tx,
+  voucher: NonNullable<Awaited<ReturnType<typeof voucherByCode>>>,
+  { customerId, orderId = '', clientKey = '' }: AskedFor & { customerId: string | null },
+): Promise<VoucherRefusal | null> => {
+  if (voucher.expiresAt && voucher.expiresAt <= new Date()) return 'expired';
+
+  if (voucher.customerId && voucher.customerId !== customerId) return 'others';
+
+  const others =
+    (await tx.$count(
+      orders,
+      and(eq(orders.voucherId, voucher.id), holding, ne(orders.id, orderId)),
+    )) +
+    (await tx.$count(
+      posHolds,
+      and(eq(posHolds.voucherId, voucher.id), ne(posHolds.clientKey, clientKey)),
+    ));
+
+  return others > 0 ? 'spent' : null;
+};
+
 const refused = (message: string) => new ORPCError('VOUCHER_REFUSED', { status: 400, message });
 
 export const voucherPayment = async (
@@ -83,32 +139,18 @@ export const voucherPayment = async (
   {
     code,
     due,
-    orderId,
-    customerId,
-    at = new Date(),
-  }: { code: string; due: number; orderId: string; customerId: string | null; at?: Date },
+    ...order
+  }: { code: string; due: number; orderId: string; customerId: string | null },
 ) => {
   if (due === 0) return { voucherId: null, voucherAmount: 0 };
 
-  const [voucher] = await tx
-    .select(columns)
-    .from(vouchers)
-    .where(eq(vouchers.code, code.trim().toUpperCase()))
-    .for('update');
+  const voucher = await voucherByCode(tx, code);
 
-  if (!voucher || voucher.status !== 'issued') throw refused('No such voucher');
+  if (!voucher) throw refused('No such voucher');
 
-  if (voucher.expiresAt && voucher.expiresAt <= at) throw refused('The voucher has expired');
+  const why = await whyNotVoucher(tx, voucher, order);
 
-  if (voucher.customerId && voucher.customerId !== customerId)
-    throw refused('The voucher is another customer’s');
-
-  const spent = await tx.$count(
-    orders,
-    and(eq(orders.voucherId, voucher.id), holding, ne(orders.id, orderId)),
-  );
-
-  if (spent > 0) throw refused('The voucher is spent');
+  if (why) throw refused(REFUSALS[why]);
 
   return { voucherId: voucher.id, voucherAmount: Math.min(voucher.amount, due) };
 };
@@ -156,6 +198,9 @@ const create = writes(PERMISSIONS.loyaltyManage)
   .handler(async ({ input, context: { tx, member }, errors }) => {
     if (input.customerId) await activeCustomerOf(tx, input.customerId);
 
+    // A till takes a coupon or a voucher by its code alone.
+    if ((await tx.$count(coupons, eq(coupons.code, input.code))) > 0) throw errors.CODE_TAKEN();
+
     const [created] = await tx
       .insert(vouchers)
       .values({ ...input, orgId: member.orgId, createdBy: member.userId })
@@ -168,7 +213,10 @@ const create = writes(PERMISSIONS.loyaltyManage)
   });
 
 const setStatus = writes(PERMISSIONS.loyaltyManage)
-  .route({ summary: 'Void a gift voucher no order spent, or issue it again' })
+  .route({
+    summary:
+      'Void a gift voucher no order spent, or issue it again. Voided, it is off the till’s order that had it, for one a broken till left',
+  })
   .errors(voucherErrors)
   .input(z.object({ id: z.string(), status: z.enum(VOUCHER_STATUSES) }))
   .output(Voucher)
@@ -176,6 +224,9 @@ const setStatus = writes(PERMISSIONS.loyaltyManage)
     if ((await voucherOf(tx, input.id)).orderId) throw errors.SPENT();
 
     await tx.update(vouchers).set({ status: input.status }).where(eq(vouchers.id, input.id));
+
+    if (input.status === 'void')
+      await tx.update(posHolds).set({ voucherId: null }).where(eq(posHolds.voucherId, input.id));
 
     return voucherOf(tx, input.id);
   });

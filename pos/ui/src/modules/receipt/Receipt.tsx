@@ -3,6 +3,7 @@ import { IconPrinter, IconReceiptOff } from '@tabler/icons-react';
 import { Button, Empty, toast } from 'erxes-ui';
 import { useSearchParams } from 'react-router';
 import { useConfig } from '@/hooks/useConfig';
+import { discountsOf } from '@/lib/discounts';
 import { formatMoney } from '@/lib/money';
 import { orpc } from '@/lib/orpc';
 import type { Order, Receipt } from '@/lib/types';
@@ -82,7 +83,7 @@ const Lines = ({ order }: { order: Order }) => {
 const Amounts = ({ order }: { order: Order }) => {
   const { config, currency } = useConfig();
   const money = (amount: number) => formatMoney(amount, currency);
-  const discount = order.items.reduce((sum, item) => sum + item.discount, 0);
+  const { own, coupon } = discountsOf(order.items);
 
   return (
     <div className="receipt-print__section text-2xs">
@@ -90,7 +91,8 @@ const Amounts = ({ order }: { order: Order }) => {
         <p>Нийт үнэ</p>
         <p className="receipt-print__value tabular-nums">{money(order.totalAmount)}</p>
       </div>
-      {discount > 0 && <Field text="Хөнгөлөлт" value={money(discount)} />}
+      {own > 0 && <Field text="Хөнгөлөлт" value={money(own)} />}
+      {coupon > 0 && <Field text={`Купон ${order.coupon?.code ?? ''}`} value={money(coupon)} />}
       {order.cashAmount > 0 && <Field text="Бэлнээр" value={money(order.cashAmount)} />}
       {order.mobileAmount > 0 && <Field text="Мобайл" value={money(order.mobileAmount)} />}
       {paidByType(order.paidAmounts).map((paid) => (

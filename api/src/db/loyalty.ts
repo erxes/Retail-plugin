@@ -1,8 +1,7 @@
 import { bigint, index, integer, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { customers } from './contacts.ts';
 import { id, table } from './table.ts';
-
-export const COUPON_KINDS = ['percent', 'amount'] as const;
+import { COUPON_KINDS } from './till.ts';
 
 export const COUPON_STATUSES = ['active', 'archived'] as const;
 

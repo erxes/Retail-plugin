@@ -1,6 +1,14 @@
 import { EbarimtSettings, Invoice, PaymentGateway, ProductCategory } from '@erxes/core-contract';
 import { z } from 'zod';
-import { Amount, BUYER_KINDS, Id, PaymentType, TILL_ORDER_TYPES, When } from '#/db/till.ts';
+import {
+  Amount,
+  BUYER_KINDS,
+  Id,
+  PaymentType,
+  TILL_ORDER_TYPES,
+  TillCoupon,
+  When,
+} from '#/db/till.ts';
 
 // What `/pos-client` answers, as JSON on the wire. The POS hub (pos/server) imports these as
 // `@retail/api/pos-client` and parses every answer with them, so each shape is written once.
@@ -167,6 +175,18 @@ export const ReopenedCovers = z.object({ ids: z.array(z.string()) });
 /** `POST /pos-client/covers/reopened`. */
 export const ReopenedAnswer = z.object({ ok: z.boolean() });
 
+/** `POST /pos-client/codes`: the coupon or the voucher the code is; the order has it from now on. */
+export const TillCode = z.object({
+  coupon: TillCoupon.nullable(),
+  /** It pays once: what the order doesn't need of its amount is gone. */
+  voucher: z.object({ id: Id, code: z.string(), amount: Amount }).nullable(),
+});
+
+export type TillCode = z.infer<typeof TillCode>;
+
+/** `POST /pos-client/codes/left`. */
+export const CodesLeft = z.object({ ok: z.boolean() });
+
 /** Core's invoice for a till's order, with the QR and links the payer opens. */
 export const TillInvoice = Invoice.pick({
   id: true,
@@ -219,6 +239,8 @@ export {
   PushCover,
   PushOrders,
   ReopenedAck,
+  TillCodesLeft,
+  TillCodeUse,
   TillInvoiceCreate,
   TillInvoiceRef,
   TillReceipt,
@@ -229,6 +251,7 @@ export {
   COVER_STATUSES,
   CoverDetail,
   DeliveryInfo,
+  GIFT_VOUCHER,
   PaidAmount,
   PaymentType,
   ReturnInfo,
@@ -237,5 +260,11 @@ export {
   TILL_ORDER_STATUSES,
   TILL_ORDER_TYPES,
   TILL_PLATFORMS,
+  TillCoupon,
   type TillPlatform,
 } from '#/db/till.ts';
+
+// How retail takes a coupon off an order and shares it out over the lines: a till does the same.
+export { couponOff } from '#/modules/loyalty/couponOff.ts';
+
+export { shareOut } from '#/modules/selling/shareOut.ts';

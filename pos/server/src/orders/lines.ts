@@ -1,5 +1,11 @@
 import { ORPCError } from '@orpc/server';
-import type { ClientConfig, TillProduct } from '@retail/api/pos-client';
+import {
+  type ClientConfig,
+  couponOff,
+  shareOut,
+  type TillCoupon,
+  type TillProduct,
+} from '@retail/api/pos-client';
 import type { z } from 'zod';
 import { productsById } from './catalog.ts';
 import type { ItemInput, PricedLine } from './shapes.ts';
@@ -9,11 +15,45 @@ export type Line = z.infer<typeof PricedLine>;
 
 const nameOf = (product: { code: string; name: string }) => `${product.code} - ${product.name}`;
 
-/** The amount of a line before its discount, rounded to a whole minor unit. */
+/** What a line comes to, before its discount and after, in whole minor units. */
 const grossOf = (line: { quantity: number; unitPrice: number }) =>
   Math.round(line.quantity * line.unitPrice);
 
 const lineAmount = (line: Line) => grossOf(line) - line.discount;
+
+/** What the lines come to, less every discount on them. */
+export const totalOf = (lines: Line[]) => lines.reduce((sum, line) => sum + lineAmount(line), 0);
+
+/** What they come to without the coupon: what its least is of. */
+export const subtotalOf = (lines: Line[]) =>
+  lines.reduce((sum, line) => sum + lineAmount(line) + line.couponDiscount, 0);
+
+/**
+ * The lines with this coupon, or none, beside the cashier's own discount: each has its share of what
+ * the coupon takes off the order, as retail shares it. Below the coupon's least that is nothing.
+ */
+export const withCoupon = <T extends Line>(lines: T[], coupon: TillCoupon | null): T[] => {
+  const subtotal = subtotalOf(lines);
+  const off = coupon && subtotal >= coupon.minTotal ? couponOff(coupon, subtotal) : 0;
+
+  const shares = shareOut(
+    off,
+    lines.map((line) => lineAmount(line) + line.couponDiscount),
+  );
+
+  return lines.map((line, index) => {
+    const couponDiscount = shares[index] ?? 0;
+    const discount = line.discount - line.couponDiscount + couponDiscount;
+    const gross = grossOf(line);
+
+    return {
+      ...line,
+      couponDiscount,
+      discount,
+      discountPercent: gross > 0 ? (discount * 100) / gross : 0,
+    };
+  });
+};
 
 /**
  * A product's unit price for this many, as retail prices a sale: the lowest of its shelf price and
@@ -33,13 +73,13 @@ const unitPriceOf = (product: TillProduct, quantity: number, at: Date) =>
   );
 
 /**
- * The order's lines at the store's prices, the cashier's direct discount (a percent of what is
- * left, `directOf`) spread on them. Unknown products and fractions a POS bans are refused.
+ * The order's lines at the store's prices, less the cashier's direct discount, a percent of what they
+ * come to (`directOf`), and then the coupon. Unknown products and fractions a POS bans are refused.
  */
 export const pricedLines = (
   config: ClientConfig,
   items: ItemInput[],
-  directOf: (left: number) => number,
+  { directOf, coupon }: { directOf: (whole: number) => number; coupon: TillCoupon | null },
   at = new Date(),
 ) => {
   const products = productsById(config);
@@ -72,18 +112,14 @@ export const pricedLines = (
       description: item.description ?? null,
       discountPercent: 0,
       discount: 0,
+      couponDiscount: 0,
     };
   });
 
-  const direct = directOf(lines.reduce((sum, line) => sum + lineAmount(line), 0));
+  const direct = directOf(totalOf(lines));
 
-  for (const line of lines) {
-    line.discount = Math.round((lineAmount(line) * direct) / 100);
-
-    const gross = grossOf(line);
-
-    line.discountPercent = gross > 0 ? (line.discount * 100) / gross : 0;
-  }
-
-  return { lines, total: lines.reduce((sum, line) => sum + lineAmount(line), 0) };
+  return withCoupon(
+    lines.map((line) => ({ ...line, discount: Math.round((grossOf(line) * direct) / 100) })),
+    coupon,
+  );
 };

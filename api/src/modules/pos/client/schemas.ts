@@ -24,7 +24,6 @@ const ClientLine = z.object({
   name: z.string().trim().min(1).max(500),
   quantity: z.number().positive().max(1_000_000),
   unitPrice: Amount,
-  discountPercent: z.number().min(0).max(100).default(0),
   discount: Amount.default(0),
   description: Text.nullish(),
 });
@@ -77,6 +76,12 @@ export const ClientOrder = z.object({
   dueAt: When.nullish(),
   returnInfo: ReturnInfo.nullish(),
   deliveryInfo: DeliveryInfo.nullish(),
+  /** The coupon on it and what that took off: its lines come to the total and this. */
+  couponId: Id.nullish(),
+  couponDiscount: Amount.default(0),
+  /** The gift voucher that paid a part of it, beside `paidAmounts`. */
+  voucherId: Id.nullish(),
+  voucherAmount: Amount.default(0),
   lines: z.array(ClientLine).max(500),
   /** The eBarimt receipts and returns the till issued for it, pushed again when one changes. */
   receipts: z.array(TillReceipt).max(20).default([]),
@@ -117,6 +122,23 @@ export const PosBuyerCreate = z
     message: 'Give a phone or an email',
     path: ['primaryPhone'],
   });
+
+/** `POST /pos-client/codes/left`: the coupon and the voucher the till's order has now, if any. */
+export const TillCodesLeft = z.object({
+  /** The till's id for the order. */
+  orderId: Id,
+  couponId: Id.nullable(),
+  voucherId: Id.nullable(),
+});
+
+/** `POST /pos-client/codes`: a coupon's or a voucher's code for the till's unpaid order. */
+export const TillCodeUse = TillCodesLeft.extend({
+  code: z.string().trim().min(1).max(200),
+  /** What the order comes to without a coupon. */
+  subtotal: Amount,
+  /** The buyer, when it is a person: a voucher may be one customer's. */
+  customerId: Id.nullable(),
+});
 
 /** `POST /pos-client/invoices`: an invoice for the till's unpaid order, through one of its gateways. */
 export const TillInvoiceCreate = z.object({

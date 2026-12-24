@@ -15,14 +15,27 @@ export const isBank = (type: string): type is Bank => BANKS.some((bank) => bank 
 /** The payment type an online gateway's choice stands for in the payment dialog. */
 export const GATEWAY_PREFIX = 'gateway:';
 
+/** The payment dialog's choice for a coupon's or a gift voucher's code. */
+export const CODE_TERM = 'code:';
+
+/** A gift voucher's payment type, as the hub has it (`api/src/db/till.ts`). */
+export const GIFT_VOUCHER = 'giftVoucher';
+
+const OWN_LABELS = new Map([
+  ['cash', 'Бэлнээр'],
+  ['mobile', 'Цахимаар'],
+  [GIFT_VOUCHER, 'Ваучер'],
+  [CODE_TERM, 'Купон, ваучер'],
+]);
+
 /**
- * A payment type's name: cash, mobile and the banks by their own, the POS's by its title, an
- * online gateway's payment by the gateway's name.
+ * A payment type's name: the hub's own and the banks by theirs, the POS's by its title, an online
+ * gateway's payment by the gateway's name.
  */
 export const paymentLabel = (config: Config, type: string) => {
-  if (type === 'cash') return 'Бэлнээр';
+  const own = OWN_LABELS.get(type);
 
-  if (type === 'mobile') return 'Цахимаар';
+  if (own) return own;
 
   if (isBank(type)) return BANK_LABELS[type];
 

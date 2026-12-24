@@ -1,7 +1,8 @@
 import { IconPackage } from '@tabler/icons-react';
 import { useConfig } from '@/hooks/useConfig';
+import { discountsOf } from '@/lib/discounts';
 import { formatMoney } from '@/lib/money';
-import type { OrderItem } from '@/lib/types';
+import type { Order, OrderItem } from '@/lib/types';
 import { PanelEmpty } from '@/modules/records/SidePanel';
 
 const lineAmount = (item: OrderItem) => Math.round(item.unitPrice * item.quantity);
@@ -25,14 +26,21 @@ const ItemLine = ({ item, money }: { item: OrderItem; money: (amount: number) =>
   </div>
 );
 
-export const OrderItems = ({ items }: { items: OrderItem[] }) => {
+const Off = ({ label, amount }: { label: string; amount: string }) => (
+  <div className="flex justify-between text-muted-foreground">
+    <span>{label}</span>
+    <span className="tabular-nums">−{amount}</span>
+  </div>
+);
+
+export const OrderItems = ({ items, coupon }: Pick<Order, 'items' | 'coupon'>) => {
   const { currency } = useConfig();
   const money = (amount: number) => formatMoney(amount, currency);
 
   if (!items.length) return <PanelEmpty icon={IconPackage}>Бараа алга</PanelEmpty>;
 
   const total = items.reduce((sum, item) => sum + lineAmount(item), 0);
-  const discount = items.reduce((sum, item) => sum + item.discount, 0);
+  const off = discountsOf(items);
 
   return (
     <div className="flex flex-col px-4 pb-3">
@@ -42,12 +50,8 @@ export const OrderItems = ({ items }: { items: OrderItem[] }) => {
         ))}
       </div>
       <div className="mt-1 flex flex-col gap-1 border-t pt-3 text-xs">
-        {discount > 0 && (
-          <div className="flex justify-between text-muted-foreground">
-            <span>Хямдрал</span>
-            <span className="tabular-nums">−{money(discount)}</span>
-          </div>
-        )}
+        {off.own > 0 && <Off label="Хямдрал" amount={money(off.own)} />}
+        {off.coupon > 0 && <Off label={`Купон ${coupon?.code ?? ''}`} amount={money(off.coupon)} />}
         <div className="flex justify-between text-sm font-semibold">
           <span>Барааны дүн</span>
           <span className="tabular-nums">{money(total)}</span>

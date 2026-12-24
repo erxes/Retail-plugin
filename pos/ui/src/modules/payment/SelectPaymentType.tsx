@@ -4,6 +4,7 @@ import {
   IconChevronRight,
   IconCoins,
   IconQrcode,
+  IconTicket,
   IconWallet,
 } from '@tabler/icons-react';
 import { Button } from 'erxes-ui';
@@ -13,7 +14,7 @@ import { useActiveOrder } from '@/hooks/useActiveOrder';
 import { useConfig } from '@/hooks/useConfig';
 import { useErxesOff } from '@/hooks/useSyncStatus';
 import { currentPaymentTypeAtom } from '@/store/ui.store';
-import { GATEWAY_PREFIX, isBank, paymentLabel } from './labels';
+import { CODE_TERM, GATEWAY_PREFIX, isBank, paymentLabel } from './labels';
 
 /** Two beside each other once each has the room for its name: a till held upright has not. */
 const TERMS = 'grid gap-3 @md:grid-cols-2';
@@ -85,6 +86,13 @@ export const SelectPaymentType = () => {
             disabled={unpaid <= 0}
           />
         ))}
+        <Term
+          icon={IconTicket}
+          title={paymentLabel(config, CODE_TERM)}
+          hint={off ?? 'Кодыг уншуулах эсвэл бичнэ'}
+          type={CODE_TERM}
+          disabled={unpaid <= 0 || off !== null}
+        />
       </div>
       {config.paymentGateways.length > 0 && (
         <Group title="Онлайн төлбөр · интернэт шаардлагатай">

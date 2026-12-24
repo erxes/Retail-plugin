@@ -2,6 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { inTurn, type Tx, withOrg } from '#/db/client.ts';
 import { companies, customers, ebarimtReceipts, orderLines, orders, pos } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
+import { endHold } from '#/modules/loyalty/holds.ts';
 import { stockPlaceOf } from '#/modules/places/places.ts';
 import { type CoreProduct, lineProduct, lookupProducts } from '#/modules/products/core.ts';
 import { queueJob } from '#/modules/ebarimt/queue.ts';
@@ -68,7 +69,10 @@ const buyerOf = async (tx: Tx, pushed: ClientOrder) => {
 const amountOf = (line: ClientOrder['lines'][number]) =>
   Math.round(line.quantity * line.unitPrice) - line.discount;
 
-/** The paid order as retail keeps it: delivered at its place, at the till's prices. */
+/**
+ * The paid order as retail keeps it: delivered at its place, at the till's prices. Its coupon and its
+ * voucher were checked and held for it when its cashier put them on, whatever became of them since.
+ */
 const create = async (
   tx: Tx,
   { orgId, posId }: PosRef,
@@ -88,15 +92,16 @@ const create = async (
       branchId: settings.branchId,
       departmentId: (await stockPlaceOf(tx, settings.branchId)).departmentId,
       ...(await buyerOf(tx, pushed)),
-      subtotal: pushed.lines.reduce(
-        (sum, line) => sum + Math.round(line.quantity * line.unitPrice),
-        0,
-      ),
+      subtotal: pushed.lines.reduce((sum, line) => sum + amountOf(line), 0),
+      couponId: pushed.couponId ?? null,
+      couponDiscount: pushed.couponDiscount,
       total: pushed.totalAmount,
       vat: vatOf(pushed.totalAmount),
       cashAmount: pushed.cashAmount,
       cardAmount: pushed.paidAmounts.reduce((sum, paid) => sum + paid.amount, 0),
       mobileAmount: pushed.mobileAmount,
+      voucherId: pushed.voucherId ?? null,
+      voucherAmount: pushed.voucherAmount,
       billType: company ? 'company' : 'person',
       note: [`${settings.name} ${pushed.number}`, pushed.description].filter(Boolean).join(' · '),
       clientKey: pushed.id,
@@ -131,9 +136,11 @@ const create = async (
     );
   }
 
+  await endHold(tx, pushed.id);
+
   const order = await orderWithLines(tx, made.id);
 
-  await syncOrder(tx, orgId, order);
+  await syncOrder(tx, orgId, order, order.status);
 
   return order;
 };

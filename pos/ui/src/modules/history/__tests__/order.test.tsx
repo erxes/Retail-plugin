@@ -81,6 +81,46 @@ describe('returning a sale', () => {
   });
 });
 
+describe('returning a sale a gift voucher paid a part of', () => {
+  it('gives that part back on the voucher, whatever the money goes back as', async () => {
+    const paid = {
+      ...orderOf('o1', '20261201_0007'),
+      cashAmount: 140_000,
+      paidAmounts: [
+        {
+          type: 'giftVoucher',
+          amount: 100_000,
+          info: { voucherId: 'v1', code: 'GIFT', value: 100_000 },
+        },
+      ],
+    };
+
+    const sent = standInHub({
+      'configs/current': asAdmin,
+      'orders/list': () => ({ orders: [paid], total: 1 }),
+      'orders/detail': () => paid,
+      'orders/likelyGiver': () => ({ userId: COLLEAGUE.id }),
+      'orders/return': () => ({ ...paid, status: 'return' }),
+      'receipts/ofOrder': () => [],
+    });
+
+    await openTill({ path: '/history' });
+    await press('Үйлдэл');
+    await press('Буцаах');
+
+    expect(words()).toContain('Ваучер дахин хүчинтэй болно');
+    expect(document.querySelector('#return-giftVoucher')).toBeNull();
+
+    await typeInto(document.querySelector('#return-description'), 'Гэмтэлтэй бараа');
+    await press('Буцаалт хадгалах');
+
+    expect(sent.findLast(({ path }) => path === 'orders/return')?.input).toMatchObject({
+      cashAmount: 140_000,
+      paidAmounts: [{ type: 'giftVoucher', amount: 100_000 }],
+    });
+  });
+});
+
 describe('deleting an order paid online meanwhile', () => {
   it('says why it can’t be, and reads the orders again', async () => {
     const WHY = 'Энэ захиалгыг онлайнаар төлсөн тул устгахгүй';

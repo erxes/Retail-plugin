@@ -14,8 +14,14 @@ const refused = (message: string) => new ORPCError('CONFLICT', { message });
 const isOnline = (paid: PaidAmount) => paid.info?.invoiceId !== undefined;
 
 /** The payments on an order that its payers made online. */
-export const onlineOf = (order: Pick<OrderDetail, 'paidAmounts'>) =>
-  order.paidAmounts.filter(isOnline);
+const onlineOf = (order: Pick<OrderDetail, 'paidAmounts'>) => order.paidAmounts.filter(isOnline);
+
+/** What stays paid when the payments the cashier typed go. */
+export const onlineOnly = (order: Pick<OrderDetail, 'paidAmounts'>) => ({
+  cashAmount: 0,
+  mobileAmount: 0,
+  paidAmounts: onlineOf(order),
+});
 
 /** The order's paid invoices that are not on it: there was no room beside what the cashier typed. */
 const unplacedOf = async (tx: Tx, order: Pick<OrderDetail, 'id' | 'paidAmounts'>) => {

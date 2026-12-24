@@ -1,6 +1,12 @@
-import { type ClientOrder, PushCoverAnswer, PushOrdersAnswer } from '@retail/api/pos-client';
+import {
+  type ClientOrder,
+  GIFT_VOUCHER,
+  PushCoverAnswer,
+  PushOrdersAnswer,
+} from '@retail/api/pos-client';
 import { and, asc, eq, inArray, notExists } from 'drizzle-orm';
 import type { z } from 'zod';
+import { voucherOf } from '#/codes/voucher.ts';
 import { callRetail, mustWait, type PosLink } from '#/configs/cloud.ts';
 import { db } from '#/db/client.ts';
 import { covers, orderItems, orders, receipts } from '#/db/schema.ts';
@@ -27,6 +33,22 @@ const wireReceipt = ({
 
 const BATCH = 50;
 
+/**
+ * What the order has of coupons and vouchers, as retail keeps them: the coupon off the whole order,
+ * not the lines, and only one that took something off; the voucher beside the other payments.
+ */
+const wireCodes = (order: Order, items: Item[]) => {
+  const couponDiscount = items.reduce((sum, item) => sum + item.couponDiscount, 0);
+  const voucher = voucherOf(order);
+
+  return {
+    couponId: couponDiscount ? order.coupon?.id : null,
+    couponDiscount,
+    voucherId: voucher?.info.voucherId,
+    voucherAmount: voucher?.amount,
+  };
+};
+
 /** The order as `/pos-client/orders` takes it, with the receipts the hub issued for it. */
 const wireOrder = (
   order: Order,
@@ -47,7 +69,8 @@ const wireOrder = (
   dueAt: order.dueAt,
   cashAmount: order.cashAmount,
   mobileAmount: order.mobileAmount,
-  paidAmounts: order.paidAmounts,
+  paidAmounts: order.paidAmounts.filter((paid) => paid.type !== GIFT_VOUCHER),
+  ...wireCodes(order, items),
   deliveryInfo: order.deliveryInfo,
   returnInfo: order.returnInfo,
   lines: items.map((item) => ({
@@ -55,8 +78,7 @@ const wireOrder = (
     name: item.name,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
-    discountPercent: item.discountPercent,
-    discount: item.discount,
+    discount: item.discount - item.couponDiscount,
     description: item.description,
   })),
   receipts: issued.map(wireReceipt),

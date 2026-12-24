@@ -6,8 +6,9 @@ import { useActiveOrder } from '@/hooks/useActiveOrder';
 import { useConfig } from '@/hooks/useConfig';
 import { checkoutDialogOpenAtom, currentPaymentTypeAtom } from '@/store/ui.store';
 import { ChangeDue } from './ChangeDue';
+import { CodeEntry } from './CodeEntry';
 import { GatewayEntry } from './GatewayEntry';
-import { GATEWAY_PREFIX, paymentLabel } from './labels';
+import { CODE_TERM, GATEWAY_PREFIX, paymentLabel } from './labels';
 import { PaymentDetail } from './PaymentDetail';
 import { PaymentEntry } from './PaymentEntry';
 import { SelectPaymentType } from './SelectPaymentType';
@@ -17,7 +18,13 @@ const EntryOf = ({ type }: { type: string }) => {
     return <GatewayEntry gatewayId={type.slice(GATEWAY_PREFIX.length)} />;
   }
 
-  return <PaymentEntry />;
+  return type === CODE_TERM ? <CodeEntry /> : <PaymentEntry />;
+};
+
+const hintOf = (term: string | null) => {
+  if (!term) return 'Төлбөрийн нөхцөлөө сонгоно уу';
+
+  return term === CODE_TERM ? 'Кодыг уншуулах эсвэл бичнэ үү' : 'Төлөх дүнгээ оруулна уу';
 };
 
 const Paid = ({ orderId, onPrint }: { orderId: string | undefined; onPrint: () => void }) => (
@@ -50,12 +57,6 @@ const PaymentSection = ({
   const { config } = useConfig();
   const term = isPaid ? null : type;
 
-  const description = isPaid
-    ? 'Төлбөр төлөгдсөн'
-    : term
-      ? 'Төлөх дүнгээ оруулна уу'
-      : 'Төлбөрийн нөхцөлөө сонгоно уу';
-
   return (
     <section className="flex min-w-0 flex-auto flex-col md:overflow-hidden">
       <header className="flex h-16 flex-none items-center gap-3 border-b px-6 max-md:px-4 snug:h-12">
@@ -74,7 +75,9 @@ const PaymentSection = ({
           <Dialog.Title className="truncate">
             {term ? paymentLabel(config, term) : 'Төлбөр төлөх'}
           </Dialog.Title>
-          <Dialog.Description className="truncate">{description}</Dialog.Description>
+          <Dialog.Description className="truncate">
+            {isPaid ? 'Төлбөр төлөгдсөн' : hintOf(term)}
+          </Dialog.Description>
         </div>
       </header>
       <ScrollArea className="md:min-h-0 md:flex-1" fitWidth>

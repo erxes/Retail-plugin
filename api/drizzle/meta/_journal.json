@@ -197,6 +197,13 @@
       "when": 1798088923741,
       "tag": "0027_pos_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798126503997,
+      "tag": "0028_pos_holds",
+      "breakpoints": true
     }
   ]
 }

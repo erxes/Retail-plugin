@@ -1,6 +1,7 @@
 import { eventIterator } from '@orpc/server';
 import { z } from 'zod';
 import { signedIn } from '#/auth/sessions.ts';
+import { CodeInput, dropCoupon, useCode } from '#/codes/codes.ts';
 import { db } from '#/db/client.ts';
 import { changes } from './events.ts';
 import { addPayment, cancel, clearPayments, settle } from './payments.ts';
@@ -41,7 +42,7 @@ const save = tillProcedure
   .output(OrderWithItems)
   .handler(({ context: { till }, input }) => saveOrder(till, input));
 
-/** The cart priced as saving it would: its lines, total and coupon, before it is saved. */
+/** The cart priced as saving it would, with the coupon its order has. */
 const preview = tillProcedure
   .input(OrderInput)
   .output(OrderPreview)
@@ -94,6 +95,15 @@ export const orderProcedures = {
     .input(OrderId)
     .output(OrderWithItems)
     .handler(({ context: { till }, input }) => clearPayments(till, input.id)),
+  /** A coupon's or a gift voucher's code, typed or scanned: retail says which, and what it does. */
+  useCode: tillProcedure
+    .input(CodeInput)
+    .output(OrderWithItems)
+    .handler(({ context: { till }, input }) => useCode(till, input)),
+  dropCoupon: tillProcedure
+    .input(OrderId)
+    .output(OrderWithItems)
+    .handler(({ context: { till }, input }) => dropCoupon(till, input.id)),
   settle: tillProcedure
     .input(Settle)
     .output(OrderWithItems)

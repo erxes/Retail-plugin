@@ -1,5 +1,5 @@
 import { buildReceipt, type Buyer, type KeptLine } from '@retail/api/ebarimt';
-import type { ClientConfig, TillProduct } from '@retail/api/pos-client';
+import { type ClientConfig, GIFT_VOUCHER, type TillProduct } from '@retail/api/pos-client';
 import { productsById } from '#/orders/catalog.ts';
 import type { OrderDetail } from '#/orders/queries.ts';
 
@@ -8,11 +8,15 @@ import type { OrderDetail } from '#/orders/queries.ts';
 
 type Taxpayer = NonNullable<ClientConfig['ebarimt']>;
 
-/** What the order took by card and by every other way but cash, whose shares PosAPI names. */
+/**
+ * What the order took by card and by every other way but cash, whose shares PosAPI names. A gift
+ * voucher's goes as cash, as on retail's own receipts.
+ */
 const paidOf = (config: ClientConfig, order: OrderDetail) => {
-  const skipped = new Set(
-    config.pos.paymentTypes.filter((type) => type.skipEbarimt).map((type) => type.type),
-  );
+  const skipped = new Set([
+    GIFT_VOUCHER,
+    ...config.pos.paymentTypes.filter((type) => type.skipEbarimt).map((type) => type.type),
+  ]);
 
   const others = order.paidAmounts.filter((paid) => !skipped.has(paid.type));
 

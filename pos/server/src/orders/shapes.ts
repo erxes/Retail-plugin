@@ -1,4 +1,4 @@
-import { DeliveryInfo, PaidAmount } from '@retail/api/pos-client';
+import { DeliveryInfo, PaidAmount, TillCoupon } from '@retail/api/pos-client';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import {
@@ -37,6 +37,7 @@ export const OrderRow = createSelectSchema(orders, {
   paidAmounts: z.array(PaidAmount),
   deliveryInfo: DeliveryInfo.nullable(),
   returnInfo: ReturnInfo.nullable(),
+  coupon: TillCoupon.nullable(),
 });
 
 /** A line as the hub keeps it. */

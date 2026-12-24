@@ -1,6 +1,7 @@
 import { ORPCError } from '@orpc/server';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
+import { letGo, tellLeftSoon } from '#/codes/held.ts';
 import { db, type Tx } from '#/db/client.ts';
 import { orders } from '#/db/schema.ts';
 import { issuesReceipts, queueReceipt, type ReceiptBuyer } from '#/ebarimt/queue.ts';
@@ -10,7 +11,7 @@ import {
   checkNoneOnline,
   checkPaidOnce,
   checkTyped,
-  onlineOf,
+  onlineOnly,
   placePaid,
 } from '#/invoices/online.ts';
 import { logOrder } from '#/logs/write.ts';
@@ -24,7 +25,7 @@ import { statusAfter } from './status.ts';
 // Each change reads, checks and writes the order in one transaction, so nothing lands between: not
 // another press, another device, nor a payment made online.
 
-const unpaid = (order: OrderDetail) => {
+export const unpaid = (order: OrderDetail) => {
   if (order.paidAt) throw new ORPCError('CONFLICT', { message: 'Захиалга төлөгдсөн байна' });
 
   return order;
@@ -77,13 +78,13 @@ export const addPayment = (till: Till, input: z.infer<typeof AddPayment>) =>
   });
 
 /**
- * Takes the payments the cashier typed off an unpaid order, to pay it another way. What was paid
- * online stays, and what found no room beside them goes on now.
+ * Takes the payments the cashier typed off an unpaid order, its gift voucher too, to pay it another
+ * way. What was paid online stays, and what found no room beside them goes on now.
  */
-export const clearPayments = (till: Till, id: string) =>
-  changed(till, id, async (tx, found) => {
+export const clearPayments = async (till: Till, id: string) => {
+  const cleared = await changed(till, id, async (tx, found) => {
     const order = unpaid(found);
-    const left = { cashAmount: 0, mobileAmount: 0, paidAmounts: onlineOf(order) };
+    const left = onlineOnly(order);
 
     checkTyped(order);
     await tx
@@ -92,6 +93,11 @@ export const clearPayments = (till: Till, id: string) =>
       .where(eq(orders.id, id));
     await placePaid(tx, till.config, { ...order, ...left });
   });
+
+  if (cleared.codesHeld) tellLeftSoon(till, id);
+
+  return cleared;
+};
 
 /** Refuses a sale its payments don't cover exactly, or a company's with no register to name. */
 const checkSettled = (found: OrderDetail, input: z.infer<typeof Settle>) => {
@@ -173,8 +179,12 @@ export const cancel = async (till: Till, { id, password }: z.infer<typeof Cancel
   if (orderPassword && password !== orderPassword)
     throw new ORPCError('FORBIDDEN', { message: 'Баталгаажуулах нууц үг буруу байна' });
 
-  unpaid(await orderDetail(db, till.posId, id));
+  const { codesHeld } = unpaid(await orderDetail(db, till.posId, id));
+
   await cancelWaitingInvoices(till, id);
+  await checkNoneOnline(db, id);
+
+  if (codesHeld) await letGo(till, id);
 
   await db.transaction(async (tx) => {
     const before = unpaid(await orderDetail(tx, till.posId, id));

@@ -64,6 +64,7 @@ const FIELD_LABELS: Record<string, string> = {
   totalAmount: 'Нийт дүн',
   directDiscount: 'Хөнгөлөлт',
   directIsAmount: 'Хөнгөлөлт дүнгээр',
+  coupon: 'Купон',
   buyerName: 'Харилцагч',
   type: 'Захиалгын төрөл',
   billType: 'Баримтын төрөл',

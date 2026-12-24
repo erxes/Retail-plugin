@@ -1,5 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type Icon, IconCash, IconCreditCard, IconMessage, IconUser } from '@tabler/icons-react';
+import {
+  type Icon,
+  IconCash,
+  IconCreditCard,
+  IconMessage,
+  IconTicket,
+  IconUser,
+} from '@tabler/icons-react';
 import { Input, PanelFormLayout, PanelFormRow, PanelSection, Select, Textarea } from 'erxes-ui';
 import {
   type Control,
@@ -14,7 +21,7 @@ import { useConfig } from '@/hooks/useConfig';
 import { formatMoney, toMajor, toMinor } from '@/lib/money';
 import type { Order } from '@/lib/types';
 import { useUserLabel } from '@/modules/logs/useUserLabel';
-import { paidByType, paymentLabel } from '@/modules/payment/labels';
+import { GIFT_VOUCHER, paidByType, paymentLabel } from '@/modules/payment/labels';
 import { useReturn } from './useReturn';
 
 const FormSchema = z.object({
@@ -89,9 +96,20 @@ const GiverRow = ({ control }: { control: Control<Values> }) => {
   );
 };
 
+/** What a gift voucher paid goes back on it, never as money: the buyer pays with it again. */
+const VoucherRow = ({ amount }: { amount: number }) => {
+  const { currency } = useConfig();
+
+  return (
+    <PanelFormRow icon={IconTicket} label="Ваучер" hint="Ваучер дахин хүчинтэй болно">
+      <span className="px-2 text-xs font-medium tabular-nums">{formatMoney(amount, currency)}</span>
+    </PanelFormRow>
+  );
+};
+
 /** What goes back by each way of paying, and from whose cash. */
 const BackSection = ({ form, types }: { form: UseFormReturn<Values>; types: string[] }) => {
-  const { config } = useConfig();
+  const { config, currency } = useConfig();
 
   return (
     <PanelSection title="Буцаах дүн" nested>
@@ -101,15 +119,22 @@ const BackSection = ({ form, types }: { form: UseFormReturn<Values>; types: stri
         label="Бэлэн мөнгө"
         field={form.register('cashAmount')}
       />
-      {types.map((type, index) => (
-        <AmountRow
-          key={type}
-          id={`return-${type}`}
-          icon={IconCreditCard}
-          label={paymentLabel(config, type)}
-          field={form.register(`amounts.${index}.amount`)}
-        />
-      ))}
+      {types.map((type, index) =>
+        type === GIFT_VOUCHER ? (
+          <VoucherRow
+            key={type}
+            amount={minorOf(form.getValues(`amounts.${index}.amount`), currency)}
+          />
+        ) : (
+          <AmountRow
+            key={type}
+            id={`return-${type}`}
+            icon={IconCreditCard}
+            label={paymentLabel(config, type)}
+            field={form.register(`amounts.${index}.amount`)}
+          />
+        ),
+      )}
       <GiverRow control={form.control} />
     </PanelSection>
   );

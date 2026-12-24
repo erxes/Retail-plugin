@@ -2,6 +2,7 @@ import { ORPCError } from '@orpc/server';
 import { eq } from 'drizzle-orm';
 import { inTurn, type Tx } from '#/db/client.ts';
 import { coupons, orderLines, orders } from '#/db/schema.ts';
+import { couponOff } from '#/modules/loyalty/couponOff.ts';
 import type { orderWithLines } from './rows.ts';
 import { vatOf } from './totals.ts';
 
@@ -14,7 +15,7 @@ export interface Cut {
 
 const invalid = (message: string) => new ORPCError('BAD_REQUEST', { message });
 
-const couponOff = async (tx: Tx, couponId: string | null, subtotal: number) => {
+const offOf = async (tx: Tx, couponId: string | null, subtotal: number) => {
   const [coupon] = couponId
     ? await tx
         .select({ kind: coupons.kind, value: coupons.value })
@@ -22,12 +23,7 @@ const couponOff = async (tx: Tx, couponId: string | null, subtotal: number) => {
         .where(eq(coupons.id, couponId))
     : [];
 
-  if (!coupon) return 0;
-
-  const off =
-    coupon.kind === 'percent' ? Math.round((subtotal * coupon.value) / 100) : coupon.value;
-
-  return Math.min(off, subtotal);
+  return coupon ? couponOff(coupon, subtotal) : 0;
 };
 
 /**
@@ -50,7 +46,7 @@ export const setQuantities = async (tx: Tx, order: Order, cuts: Cut[]) => {
   });
 
   const subtotal = lines.reduce((sum, line) => sum + line.amount, 0);
-  const couponDiscount = await couponOff(tx, order.couponId, subtotal);
+  const couponDiscount = await offOf(tx, order.couponId, subtotal);
   const pointValue = order.pointsSpent > 0 ? order.pointsDiscount / order.pointsSpent : 0;
 
   const pointsSpent =

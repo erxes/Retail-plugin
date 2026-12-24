@@ -2,6 +2,7 @@ import { useConfig } from '@/hooks/useConfig';
 import { toMajor } from '@/lib/money';
 import type { Order } from '@/lib/types';
 import { paidByType, paymentLabel } from './labels';
+import { VoucherRest } from './VoucherRest';
 
 const PaidType = ({ label, amount }: { label: string; amount: number }) => {
   const { currency } = useConfig();
@@ -11,21 +12,6 @@ const PaidType = ({ label, amount }: { label: string; amount: number }) => {
       <div className="text-muted-foreground">{label}</div>
       <div className="font-semibold tabular-nums">{toMajor(amount, currency).toLocaleString()}</div>
     </div>
-  );
-};
-
-const OrderDiscount = ({ items }: { items: Order['items'] }) => {
-  const discount = items.reduce((sum, item) => sum + item.discount, 0);
-
-  if (!discount) return null;
-
-  const gross = items.reduce((sum, item) => sum + Math.round(item.unitPrice * item.quantity), 0);
-
-  return (
-    <>
-      <PaidType label="Нийт дүн" amount={gross} />
-      <PaidType label="Хөнгөлөлт" amount={discount} />
-    </>
   );
 };
 
@@ -43,7 +29,7 @@ export const PaidTypes = ({ order }: { order: Order }) => {
         ({ type, amount }) =>
           amount > 0 && <PaidType key={type} label={paymentLabel(config, type)} amount={amount} />,
       )}
-      <OrderDiscount items={order.items} />
+      <VoucherRest order={order} />
     </>
   );
 };

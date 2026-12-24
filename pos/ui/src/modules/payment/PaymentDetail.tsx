@@ -7,6 +7,7 @@ import { useConfig } from '@/hooks/useConfig';
 import { formatMoney } from '@/lib/money';
 import { orpc, refreshOrders } from '@/lib/orpc';
 import { Ebarimt } from './Ebarimt';
+import { OrderDiscount } from './OrderDiscount';
 import { PaidTypes } from './PaidTypes';
 import { orderSequence } from '@/lib/utils';
 
@@ -116,6 +117,7 @@ export const PaymentDetail = ({
             {formatMoney(total, currency)}
           </p>
         </div>
+        {order && <OrderDiscount order={order} />}
         <Progress paid={paid} total={total} isPaid={isPaid} />
       </div>
       <div className="flex flex-auto flex-col gap-1 border-t px-5 py-4">

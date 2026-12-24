@@ -3,7 +3,7 @@ import { toast, useOpenRecord } from 'erxes-ui';
 import { useTranslation } from 'react-i18next';
 import { useAsk } from '~/components/useAsk.ts';
 import { orpc } from '~/orpc.ts';
-import { COUPON_TYPE, useLoyaltyRefresh } from './useLoyalty.ts';
+import { COUPON_TYPE, useLoyaltyRefresh, type Voucher } from './useLoyalty.ts';
 
 const onError = (error: Error) => toast({ variant: 'destructive', description: error.message });
 
@@ -34,10 +34,16 @@ export const useLoyaltySteps = () => {
       askDelete(t('coupon-delete-confirm', 'Delete this coupon?'), () =>
         removeCoupon.mutate({ id }),
       ),
-    voidVoucher: (id: string) =>
+    voidVoucher: ({ id, heldBy }: Voucher) =>
       ask(
         {
-          message: t('voucher-void-confirm', 'Void this voucher? It no longer pays.'),
+          message: heldBy
+            ? t('voucher-void-held', {
+                till: heldBy,
+                defaultValue:
+                  '{{till}} has it on an order that may be paid already. Void it all the same?',
+              })
+            : t('voucher-void-confirm', 'Void this voucher? It no longer pays.'),
           act: t('void-voucher', 'Void'),
           destructive: true,
         },

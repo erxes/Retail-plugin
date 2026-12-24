@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { orders, REFUND_METHODS, RETURN_STATUSES, returnLines, returns } from '#/db/schema.ts';
 import { lockedOrder, orderWithLines } from '#/modules/selling/rows.ts';
+import { shareOut } from '#/modules/selling/shareOut.ts';
 import { nextNumber, numberOrNoteMatch } from '#/modules/stock/numbers.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
@@ -93,24 +94,14 @@ export const lockedReturn = async (tx: Tx, id: string) => {
 
 type Order = Awaited<ReturnType<typeof orderWithLines>>;
 
-export const lineRefunds = (order: Pick<Order, 'subtotal' | 'total' | 'lines'>) => {
-  let amountSoFar = 0;
-  let refundSoFar = 0;
-
-  return new Map(
-    order.lines.map((line) => {
-      amountSoFar += line.amount;
-
-      const upTo =
-        order.subtotal > 0 ? Math.round((amountSoFar * order.total) / order.subtotal) : 0;
-
-      const refund = upTo - refundSoFar;
-
-      refundSoFar = upTo;
-
-      return [line.id, refund];
-    }),
+/** What each line's goods cost the buyer, and give back: the order's total shared out over them. */
+export const lineRefunds = ({ total, lines }: Pick<Order, 'total' | 'lines'>) => {
+  const shares = shareOut(
+    total,
+    lines.map((line) => line.amount),
   );
+
+  return new Map(lines.map((line, index) => [line.id, shares[index] ?? 0]));
 };
 
 const returnableOf = async (tx: Tx, order: Order, exceptReturnId?: string) => {

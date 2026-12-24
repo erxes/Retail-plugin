@@ -230,7 +230,6 @@ export {
 
 export {
   COUPON_CODE_KEY,
-  COUPON_KINDS,
   COUPON_STATUSES,
   coupons,
   POINT_REASONS,
@@ -331,6 +330,7 @@ export {
   POS_PASSWORD_KEY,
   posCovers,
   posDevices,
+  posHolds,
   posPasswords,
   posSetupCodes,
   posTokens,

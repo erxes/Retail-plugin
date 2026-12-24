@@ -39,5 +39,14 @@
     ],
     "folderMillis": 1798089126543,
     "hash": "ae4cc122b529a0903d2629e26cf07be985c4f3855eaf5a0a6b5aed44abe7e0d3"
+  },
+  {
+    "sql": [
+      "ALTER TABLE `order_items` ADD `coupon_discount` integer DEFAULT 0 NOT NULL;",
+      "\nALTER TABLE `orders` ADD `coupon` text;",
+      "\nALTER TABLE `orders` ADD `codes_held` integer DEFAULT false NOT NULL;"
+    ],
+    "folderMillis": 1798126879011,
+    "hash": "b505cdc786f5c53511c30b06531ed4e65cbe2a3e38f679cd609374a95ae2cc59"
   }
 ]

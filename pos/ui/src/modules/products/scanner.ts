@@ -8,8 +8,8 @@ type Key = Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'timeStamp'>;
 
 /**
  * The character a scanner meant by a key. It types as on an English keyboard, so with the computer's
- * in Mongolian Windows gives `№` for 1 and `й` for A: a key that gives no digit or Latin letter is
- * read by its place. A sign typed with Shift, as `$`, stays what it is.
+ * in Mongolian Windows gives `№` for 1, `й` for A and `е` for a dash: a key that gives no digit or
+ * Latin letter is read by its place. A sign typed with Shift, as `$`, stays what it is.
  */
 const characterOf = ({ key, code, shiftKey }: Omit<Key, 'timeStamp'>) => {
   if (key.length !== 1) return '';
@@ -20,7 +20,9 @@ const characterOf = ({ key, code, shiftKey }: Omit<Key, 'timeStamp'>) => {
 
   if (letter) return shiftKey ? letter : letter.toLowerCase();
 
-  return (shiftKey ? undefined : /^(?:Digit|Numpad)(\d)$/u.exec(code)?.[1]) ?? key;
+  if (shiftKey) return key;
+
+  return code === 'Minus' ? '-' : (/^(?:Digit|Numpad)(\d)$/u.exec(code)?.[1] ?? key);
 };
 
 /** Tells a scan from typing by how fast its keys come. */

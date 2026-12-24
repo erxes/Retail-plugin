@@ -4,7 +4,7 @@ import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
 import { pos, posCovers, posDevices } from '#/db/schema.ts';
-import { PaymentType, TILL_ORDER_TYPES } from '#/db/till.ts';
+import { GIFT_VOUCHER, PaymentType, TILL_ORDER_TYPES } from '#/db/till.ts';
 import { checkReach, reachOf, withinReach } from '#/modules/places/access.ts';
 import { sellingPlaceOf } from '#/modules/places/places.ts';
 import { reads, writes } from '#/orpc.ts';
@@ -43,7 +43,10 @@ const PosFields = z
         (types) => new Set(types.map((type) => type.type)).size === types.length,
         'Two payment types have one code',
       )
-      .refine((types) => types.every((type) => type.type !== 'cash'), 'Cash is always taken'),
+      .refine(
+        (types) => types.every(({ type }) => type !== 'cash' && type !== GIFT_VOUCHER),
+        'Cash and gift vouchers are always taken',
+      ),
     gatewayIds: Ids,
     allowTypes: z.array(z.enum(TILL_ORDER_TYPES)).min(1).max(TILL_ORDER_TYPES.length),
     beginNumber: z.string().trim().max(30).nullable(),

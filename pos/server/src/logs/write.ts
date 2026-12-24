@@ -15,10 +15,15 @@ const ORDER_FIELDS = [
   'totalAmount',
   'directDiscount',
   'directIsAmount',
+  'coupon',
   'billType',
   'registerNumber',
   'returnInfo',
 ] as const satisfies (keyof OrderDetail)[];
+
+/** A field as a log says it: a coupon by its code. */
+const valueOf = (order: OrderDetail | null, field: (typeof ORDER_FIELDS)[number]) =>
+  (field === 'coupon' ? order?.coupon?.code : order?.[field]) ?? null;
 
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
@@ -39,8 +44,8 @@ const itemsOf = (order: OrderDetail | null): LogItem[] =>
 /** What differs between two states of an order: none before it was made, none once deleted. */
 const orderChanges = (before: OrderDetail | null, after: OrderDetail | null) => {
   const fields: LogChange[] = ORDER_FIELDS.flatMap((field) => {
-    const oldValue = before?.[field] ?? null;
-    const newValue = after?.[field] ?? null;
+    const oldValue = valueOf(before, field);
+    const newValue = valueOf(after, field);
 
     return same(oldValue, newValue) ? [] : [{ field, oldValue, newValue }];
   });

@@ -6,6 +6,7 @@ import { logger } from '#/logger.ts';
 import { connectDevice, guessLimit } from '../setup/connect.ts';
 import { type PosRef, tillOfToken } from '../tokens.ts';
 import { createBuyer, findBuyerCompany, searchBuyers } from './buyers.ts';
+import { leaveCodes, useCode } from './codes.ts';
 import { clientConfig, configRevision, pingCore } from './config.ts';
 import { CompanyLookup } from './contract.ts';
 import { reopenedCovers, saveCover, settleReopened } from './covers.ts';
@@ -19,6 +20,8 @@ import {
   PushCover,
   PushOrders,
   ReopenedAck,
+  TillCodesLeft,
+  TillCodeUse,
   TillInvoiceCreate,
   TillInvoiceRef,
 } from './schemas.ts';
@@ -122,6 +125,12 @@ export const posClientRoutes = () => {
 
   /** The free stock of what the till's place has. */
   router.get('/remainders', signedIn(placeRemainders));
+
+  /** A coupon's or a voucher's code for the till's unpaid order, held for it from then on. */
+  post(router, '/codes', TillCodeUse, useCode);
+
+  /** What the order still has of them: the rest is free again. */
+  post(router, '/codes/left', TillCodesLeft, leaveCodes);
 
   /** An online payment: core's invoice for the till's unpaid order, through one of its gateways. */
   post(router, '/invoices', TillInvoiceCreate, createTillInvoice);

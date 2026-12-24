@@ -42,6 +42,13 @@ import { CURRENCY } from '~/components/currency.ts';
 
 type Translate = ReturnType<typeof useTranslation<'retail'>>['t'];
 
+/** Spent on an order, on one a till still has, or as the office left it. */
+const stateOf = ({ orderId, heldBy, status }: Voucher) => {
+  if (orderId) return 'spent';
+
+  return heldBy ? 'at-till' : status;
+};
+
 const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnDef<Voucher>[] => [
   {
     id: 'code',
@@ -76,7 +83,7 @@ const columnsOf = (t: Translate, open: (id: string) => void): RecordTableColumnD
     id: 'status',
     header: head(IconCircleDot, t('status', 'Status')),
     size: 120,
-    cell: ({ row }) => <StateCell value={row.original.orderId ? 'spent' : row.original.status} />,
+    cell: ({ row }) => <StateCell value={stateOf(row.original)} />,
   },
   {
     id: 'expiresAt',

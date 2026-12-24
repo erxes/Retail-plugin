@@ -211,12 +211,13 @@ const MONGOLIAN: Record<string, string> = {
   0: '?',
   A: 'Й',
   B: 'М',
+  '-': 'е',
 };
 
 /** A scanner's key for one character of a barcode, as it types it on an English keyboard. */
 const keyOf = (character: string) => ({
   key: character,
-  code: `${/\d/u.test(character) ? 'Digit' : 'Key'}${character}`,
+  code: character === '-' ? 'Minus' : `${/\d/u.test(character) ? 'Digit' : 'Key'}${character}`,
   shiftKey: /[A-Z]/u.test(character),
 });
 

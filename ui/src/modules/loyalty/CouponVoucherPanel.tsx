@@ -1,6 +1,7 @@
 import {
   IconBan,
   IconCalendarOff,
+  IconCashRegister,
   IconCircleDot,
   IconCurrencyDollar,
   IconNotes,
@@ -129,6 +130,7 @@ export const VoucherTitle = ({ contentId }: TRecordSlotProps) => {
     <RecordTitle name={voucher.data.code}>
       {voucher.data.status === 'void' && <Badge variant="muted">{t('void', 'Void')}</Badge>}
       {voucher.data.orderId && <Badge variant="success">{t('spent', 'Spent')}</Badge>}
+      {voucher.data.heldBy && <Badge variant="warning">{t('at-till', 'At a till')}</Badge>}
     </RecordTitle>
   );
 };
@@ -161,6 +163,11 @@ const VoucherFacts = ({ voucher }: { voucher: Voucher }) => {
       <PanelField icon={IconCalendarOff} label={t('expires', 'Expires')}>
         <span className="px-2 text-xs">{lastDay ? date(lastDay) : t('never', 'Never')}</span>
       </PanelField>
+      {voucher.heldBy && (
+        <PanelField icon={IconCashRegister} label={t('at-till', 'At a till')}>
+          <span className="px-2 text-xs">{voucher.heldBy}</span>
+        </PanelField>
+      )}
       {orderId && (
         <PanelField icon={IconReceipt} label={t('spent-on', 'Spent on')}>
           <Button
@@ -219,7 +226,7 @@ export const VoucherActions = ({ contentId }: TRecordSlotProps) => {
               label: t('void-voucher', 'Void'),
               icon: IconBan,
               disabled: steps.pending,
-              onSelect: () => steps.voidVoucher(contentId),
+              onSelect: () => steps.voidVoucher(voucher),
             },
       ]}
     />

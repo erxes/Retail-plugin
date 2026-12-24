@@ -10,6 +10,7 @@ import {
 } from '@retail/api/pos-client';
 import express from 'express';
 import { z } from 'zod';
+import { codeRoutes, resetCodes } from './retailCodes.ts';
 import { config } from './retailConfig.ts';
 
 // A stand-in for the retail API's `/pos-client`. It connects a device with the one code it knows
@@ -124,6 +125,7 @@ export const resetRetailApi = () => {
   erxes.ping = 200;
   erxes.invoiceHeld = undefined;
   erxes.stockHeld = undefined;
+  resetCodes();
 
   for (const kept of [
     devices.tokens,
@@ -269,6 +271,8 @@ routes.get('/remainders', async (_req, res) => {
   await erxes.stockHeld;
   res.json({ remainders });
 });
+
+routes.use(codeRoutes);
 
 // Checked with the retail API's own schemas, so a cash-up it would refuse fails the push here too.
 routes.post('/covers', (req, res) => {

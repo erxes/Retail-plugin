@@ -1,4 +1,5 @@
 import { boolean, index, integer, jsonb, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { coupons, vouchers } from './loyalty.ts';
 import { id, table } from './table.ts';
 import {
   COVER_STATUSES,
@@ -86,6 +87,31 @@ export const posDevices = table(
     uniqueIndex('retail_pos_devices_org_pos_number_key').on(t.orgId, t.posId, t.number),
     uniqueIndex('retail_pos_devices_org_pos_device_key').on(t.orgId, t.posId, t.deviceKey),
     uniqueIndex('retail_pos_devices_org_token_key').on(t.orgId, t.tokenHash),
+  ],
+);
+
+/**
+ * The coupon and the voucher on a till's order that retail doesn't have yet: they are the order's, and
+ * no other one's, until it comes or its cashier takes them off.
+ */
+export const posHolds = table(
+  'pos_holds',
+  {
+    id: id(),
+    orgId: text().notNull(),
+    posId: text()
+      .notNull()
+      .references(() => pos.id, { onDelete: 'cascade' }),
+    /** The till's own id for the order: the `clientKey` of the one it comes as. */
+    clientKey: text().notNull(),
+    couponId: text().references(() => coupons.id, { onDelete: 'restrict' }),
+    voucherId: text().references(() => vouchers.id, { onDelete: 'restrict' }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('retail_pos_holds_org_client_key').on(t.orgId, t.clientKey),
+    uniqueIndex('retail_pos_holds_org_voucher_key').on(t.orgId, t.voucherId),
+    index('retail_pos_holds_org_coupon_idx').on(t.orgId, t.couponId),
   ],
 );
 

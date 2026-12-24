@@ -1,7 +1,9 @@
 import { ORPCError } from '@orpc/server';
+import { GIFT_VOUCHER } from '@retail/api/pos-client';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import { isAdmin } from '#/auth/roles.ts';
+import { voucherOf } from '#/codes/voucher.ts';
 import { db, type Tx } from '#/db/client.ts';
 import { orders } from '#/db/schema.ts';
 import { queueReturns } from '#/ebarimt/queue.ts';
@@ -67,6 +69,16 @@ const checkReturn = (
 
   if (paidSum({ cashAmount, mobileAmount: 0, paidAmounts }) !== paidSum(order)) {
     throw new ORPCError('BAD_REQUEST', { message: 'Буцаах дүн төлсөн дүнтэй тэнцэх ёстой' });
+  }
+
+  const onVoucher = paidAmounts
+    .filter((paid) => paid.type === GIFT_VOUCHER)
+    .reduce((sum, paid) => sum + paid.amount, 0);
+
+  if (onVoucher !== (voucherOf(order)?.amount ?? 0)) {
+    throw new ORPCError('BAD_REQUEST', {
+      message: 'Ваучераар төлсөн дүн ваучертаа буцна: мөнгөөр өгөхгүй',
+    });
   }
 
   if (givenBy && !sellersOf(till).includes(givenBy)) {

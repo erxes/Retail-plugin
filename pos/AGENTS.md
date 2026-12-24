@@ -66,6 +66,12 @@ its loyalty left out.
   more than it, offline too. The till shows what there is first and draws cards as they are
   scrolled to; a scan or a typed barcode adds the product, and a cart line counts pieces and adds
   a whole box at once.
+- Coupons and gift vouchers (`server/src/codes`): the cashier types or scans a code; retail says which
+  of the two it is and holds it for the order, so putting one on needs the internet and selling with it
+  does not. The coupon stays on the order, its share on each line (`orders/lines.ts`), and nothing comes
+  off below its least. The voucher is a payment the cashier typed, as cash is, and a returned sale gives
+  that part back on it, never as cash. Taken off, a code is free once retail hears of it; an order
+  retail may hold one for (`codesHeld`) lets it go before it is deleted, which waits for the internet.
 - eBarimt: the hub issues receipts at the shop's PosAPI with retail's own builder
   (`@retail/api/ebarimt`), waiting 30 s for its answer (`server/src/ebarimt`). A receipt that went out
   with no answer may have been issued: it never goes again by itself, and says so for the cashier. A hub

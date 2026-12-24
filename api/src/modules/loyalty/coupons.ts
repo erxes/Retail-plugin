@@ -5,19 +5,27 @@ import {
   FilterParam,
 } from '@erxes/plugin-sdk/filter';
 import { ORPCError } from '@orpc/server';
-import { and, count, desc, eq, getTableColumns, ilike, inArray, ne, or } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { COUPON_KINDS, COUPON_STATUSES, coupons, ORDER_KEPT, orders } from '#/db/schema.ts';
+import { COUPON_STATUSES, coupons, ORDER_KEPT, orders, posHolds, vouchers } from '#/db/schema.ts';
+import { COUPON_KINDS } from '#/db/till.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PageInput, pageOf, paged } from '#/paging.ts';
 import { PERMISSIONS } from '#/permissions.ts';
+import { couponOff } from './couponOff.ts';
+import type { AskedFor } from './holds.ts';
 
 const { orgId: _orgId, ...columns } = getTableColumns(coupons);
 
+const kept = inArray(orders.status, [...ORDER_KEPT]);
+
+/** The orders that have the coupon: the ones kept, and the tills' still to come. */
 const usedOf = (tx: Tx) =>
-  tx.$count(orders, and(eq(orders.couponId, coupons.id), inArray(orders.status, [...ORDER_KEPT])));
+  sql`${tx.$count(orders, and(eq(orders.couponId, coupons.id), kept))} + ${tx.$count(posHolds, eq(posHolds.couponId, coupons.id))}`.mapWith(
+    Number,
+  );
 
 const Coupon = createSelectSchema(coupons).omit({ orgId: true }).extend({ used: z.number() });
 
@@ -64,7 +72,7 @@ const CouponInput = z
   });
 
 const couponErrors = {
-  CODE_TAKEN: { status: 409, message: 'Another coupon has this code' },
+  CODE_TAKEN: { status: 409, message: 'Another coupon or voucher has this code' },
   IN_USE: { status: 409, message: 'Orders used this coupon: archive it instead' },
 };
 
@@ -79,56 +87,72 @@ const couponOf = async (tx: Tx, id: string) => {
   return coupon;
 };
 
-const codeTaken = async (tx: Tx, code: string, id = '') => {
-  const [other] = await tx
-    .select({ id: coupons.id })
-    .from(coupons)
-    .where(and(eq(coupons.code, code), ne(coupons.id, id)));
+/** A till takes a coupon or a voucher by its code alone, so no two of either have the same. */
+const codeTaken = async (tx: Tx, code: string, id = '') =>
+  (await tx.$count(coupons, and(eq(coupons.code, code), ne(coupons.id, id)))) > 0 ||
+  (await tx.$count(vouchers, eq(vouchers.code, code))) > 0;
 
-  return other !== undefined;
+/** The coupon of a code, locked: two orders can't both have the last use of it. */
+export const couponByCode = async (tx: Tx, code: string) => {
+  const [coupon] = await tx
+    .select(columns)
+    .from(coupons)
+    .where(and(eq(coupons.code, code.trim().toUpperCase()), eq(coupons.status, 'active')))
+    .for('update');
+
+  return coupon;
+};
+
+const REFUSALS = {
+  early: 'The coupon is not valid now',
+  over: 'The coupon is not valid now',
+  minimum: 'The order is below the coupon’s minimum',
+  used: 'The coupon is used up',
+};
+
+export type CouponRefusal = keyof typeof REFUSALS;
+
+/** Why a coupon takes nothing off an order now; null when it does. */
+export const whyNotCoupon = async (
+  tx: Tx,
+  coupon: NonNullable<Awaited<ReturnType<typeof couponByCode>>>,
+  { subtotal, orderId = '', clientKey = '' }: AskedFor & { subtotal: number },
+): Promise<CouponRefusal | null> => {
+  const now = new Date();
+
+  if (coupon.startsAt && coupon.startsAt > now) return 'early';
+
+  if (coupon.endsAt && coupon.endsAt <= now) return 'over';
+
+  if (subtotal < coupon.minTotal) return 'minimum';
+
+  if (coupon.usageLimit === null) return null;
+
+  const others =
+    (await tx.$count(orders, and(eq(orders.couponId, coupon.id), kept, ne(orders.id, orderId)))) +
+    (await tx.$count(
+      posHolds,
+      and(eq(posHolds.couponId, coupon.id), ne(posHolds.clientKey, clientKey)),
+    ));
+
+  return others >= coupon.usageLimit ? 'used' : null;
 };
 
 const refused = (message: string) => new ORPCError('COUPON_REFUSED', { status: 400, message });
 
 export const couponDiscount = async (
   tx: Tx,
-  {
-    code,
-    subtotal,
-    orderId,
-    at = new Date(),
-  }: { code: string; subtotal: number; orderId: string; at?: Date },
+  { code, subtotal, orderId }: { code: string; subtotal: number; orderId: string },
 ) => {
-  const [coupon] = await tx
-    .select(columns)
-    .from(coupons)
-    .where(eq(coupons.code, code.trim().toUpperCase()))
-    .for('update');
+  const coupon = await couponByCode(tx, code);
 
-  if (!coupon || coupon.status !== 'active') throw refused('No such coupon');
+  if (!coupon) throw refused('No such coupon');
 
-  if ((coupon.startsAt && coupon.startsAt > at) || (coupon.endsAt && coupon.endsAt <= at))
-    throw refused('The coupon is not valid now');
+  const why = await whyNotCoupon(tx, coupon, { subtotal, orderId });
 
-  if (subtotal < coupon.minTotal) throw refused('The order is below the coupon’s minimum');
+  if (why) throw refused(REFUSALS[why]);
 
-  if (coupon.usageLimit !== null) {
-    const used = await tx.$count(
-      orders,
-      and(
-        eq(orders.couponId, coupon.id),
-        inArray(orders.status, [...ORDER_KEPT]),
-        ne(orders.id, orderId),
-      ),
-    );
-
-    if (used >= coupon.usageLimit) throw refused('The coupon is used up');
-  }
-
-  const discount =
-    coupon.kind === 'percent' ? Math.round((subtotal * coupon.value) / 100) : coupon.value;
-
-  return { couponId: coupon.id, discount: Math.min(discount, subtotal) };
+  return { couponId: coupon.id, discount: couponOff(coupon, subtotal) };
 };
 
 const list = reads(PERMISSIONS.loyaltyView)
@@ -202,13 +226,19 @@ const update = writes(PERMISSIONS.loyaltyManage)
   });
 
 const setStatus = writes(PERMISSIONS.loyaltyManage)
-  .route({ summary: 'Archive a coupon, or bring it back' })
+  .route({
+    summary:
+      'Archive a coupon, or bring it back. Archived, it is off the tills’ orders still to come that had it, for ones a broken till left',
+  })
   .input(z.object({ id: z.string(), status: z.enum(COUPON_STATUSES) }))
   .output(Coupon)
   .handler(async ({ input, context: { tx } }) => {
     await couponOf(tx, input.id);
 
     await tx.update(coupons).set({ status: input.status }).where(eq(coupons.id, input.id));
+
+    if (input.status === 'archived')
+      await tx.update(posHolds).set({ couponId: null }).where(eq(posHolds.couponId, input.id));
 
     return couponOf(tx, input.id);
   });
@@ -219,9 +249,12 @@ const remove = writes(PERMISSIONS.loyaltyManage)
   .input(z.object({ id: z.string() }))
   .output(z.object({ id: z.string() }))
   .handler(async ({ input, context: { tx }, errors }) => {
-    await couponOf(tx, input.id);
-
-    if ((await tx.$count(orders, eq(orders.couponId, input.id))) > 0) throw errors.IN_USE();
+    // A till's order has it already, or an order has or had it.
+    if (
+      (await couponOf(tx, input.id)).used > 0 ||
+      (await tx.$count(orders, eq(orders.couponId, input.id))) > 0
+    )
+      throw errors.IN_USE();
 
     await tx.delete(coupons).where(eq(coupons.id, input.id));
 

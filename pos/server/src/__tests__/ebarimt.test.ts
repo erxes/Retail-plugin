@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { BILL_DATE, nobodyAt, posApi, resetPosApi, startPosApi, TAXPAYER } from './posApi.ts';
 import { ACME, pushed } from './retailApi.ts';
+import { codes } from './retailCodes.ts';
 import { config } from './retailConfig.ts';
 import { startSuite } from './suite.ts';
 import { pushAll, till } from './till.ts';
@@ -75,6 +76,31 @@ describe('eBarimt receipts the hub issues', () => {
         totalAmount: 1_250_000,
         totalVat: 112_941,
         totalCityTax: 7658,
+      },
+    ]);
+  });
+
+  it('taxes what a coupon leaves, and names a gift voucher’s share as cash', async () => {
+    const api = await issuing();
+    const half = { id: 'c1', code: 'HALF', kind: 'percent' as const, value: 50, minTotal: 0 };
+
+    codes.known.set('HALF', { coupon: half, voucher: null });
+    codes.known.set('GIFT', { coupon: null, voucher: { id: 'v1', code: 'GIFT', amount: 50_000 } });
+
+    const { id } = await api.orders.save({ items: [{ productId: 'p2', quantity: 1 }] });
+
+    await api.orders.useCode({ id, code: 'HALF' });
+    await api.orders.useCode({ id, code: 'GIFT' });
+    await api.orders.addPayment({ id, paidAmounts: [{ type: 'card', amount: 150_000 }] });
+    await api.orders.settle({ id });
+
+    expect(posApi.puts).toMatchObject([
+      {
+        totalAmount: 2000,
+        payments: [
+          { code: 'PAYMENT_CARD', paidAmount: 1500 },
+          { code: 'CASH', paidAmount: 500 },
+        ],
       },
     ]);
   });

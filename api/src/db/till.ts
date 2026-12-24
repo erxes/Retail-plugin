@@ -42,6 +42,25 @@ export const PaidAmount = z.object({
 
 export type PaidAmount = z.infer<typeof PaidAmount>;
 
+/** The payment type of a gift voucher a till used by its code: none of the POS's own has this name. */
+export const GIFT_VOUCHER = 'giftVoucher';
+
+/** What a coupon takes off an order: a percent of it, or an amount. */
+export const COUPON_KINDS = ['percent', 'amount'] as const;
+
+/** A coupon as a till keeps it on an order, to price the order again with it. */
+export const TillCoupon = z.object({
+  id: Id,
+  code: z.string(),
+  kind: z.enum(COUPON_KINDS),
+  /** The percent, or the amount. */
+  value: z.int().min(1),
+  /** What the order comes to without it, at the least, for it to take anything off. */
+  minTotal: Amount,
+});
+
+export type TillCoupon = z.infer<typeof TillCoupon>;
+
 /** Where a delivery goes, as the till took it. */
 export const DeliveryInfo = z.object({
   address: z.string().trim().max(500).optional(),

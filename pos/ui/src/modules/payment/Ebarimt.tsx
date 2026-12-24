@@ -12,6 +12,7 @@ import { BillType } from './BillType';
 import { ChangeDue } from './ChangeDue';
 import { useCompanyCheck } from './CheckRegister';
 import { useSettle } from './useSettle';
+import { VoucherRest } from './VoucherRest';
 
 const useBuyerCodes = () => {
   const buyer = useAtomValue(buyerAtom);
@@ -81,6 +82,7 @@ export const Ebarimt = ({
           <Dialog.Description>Баримтын төрлөө сонгоно уу</Dialog.Description>
         </Dialog.Header>
         <ChangeDue orderId={order.id} />
+        <VoucherRest order={order} />
         <BillType billType={billType} onBillType={setBillType} check={check} />
         <Dialog.Footer>
           <Button

@@ -41,7 +41,7 @@ const orderTabs = (
     label: 'Бараа',
     icon: IconPackage,
     count: order?.items.length,
-    content: order ? <OrderItems items={order.items} /> : <PanelLoading />,
+    content: order ? <OrderItems items={order.items} coupon={order.coupon} /> : <PanelLoading />,
   },
   {
     value: 'receipts',
