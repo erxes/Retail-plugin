@@ -1,37 +1,26 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test';
-import { db, sqlite } from '#/db/client.ts';
-import { runMigrations } from '#/db/migrate.ts';
-import { poses } from '#/db/schema.ts';
-import { pushOutbox } from '#/sync/push.ts';
-import { BILL_DATE, posApi, resetPosApi, startPosApi } from './posApi.ts';
-import { ACME, answer, config, pushed, startRetailApi } from './retailApi.ts';
-import { till } from './till.ts';
+import { afterAll, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { BILL_DATE, nobodyAt, posApi, resetPosApi, startPosApi, TAXPAYER } from './posApi.ts';
+import { ACME, pushed } from './retailApi.ts';
+import { config } from './retailConfig.ts';
+import { startSuite } from './suite.ts';
+import { pushAll, till } from './till.ts';
 
-const server = startRetailApi();
+startSuite();
+
 const shop = await startPosApi();
 
-/** Core's eBarimt config the POS issues with: the shop's PosAPI, VAT and city tax. */
-const TAXPAYER = {
-  id: 'ebarimt-1',
-  name: 'Main shop',
-  posApiUrl: shop.url,
-  companyName: 'Cafe LLC',
-  merchantTin: '12345678901',
-  posNo: '',
-  districtCode: '0101',
-  branchNo: '',
-  vatPercent: 10,
-  cityTaxPercent: 1,
-  classificationCode: '1234567',
-};
+const ebarimt = { ...TAXPAYER, posApiUrl: shop.url };
 
 /** The latte (p1) carries city tax; the tea doesn't. */
 const products = () =>
   config().products.map((product) => ({ ...product, cityTax: product.id === 'p1' }));
 
-/** A till whose POS issues receipts at the stand-in PosAPI. */
-const issuing = (pos: Record<string, unknown> = {}) =>
-  till({ issueEbarimt: true, ...pos }, { ebarimt: TAXPAYER, products: products() });
+/** A till whose POS issues receipts at the stand-in PosAPI, or at another address. */
+const issuing = (pos: Record<string, unknown> = {}, posApiUrl = shop.url) =>
+  till(
+    { issueEbarimt: true, ...pos },
+    { ebarimt: { ...ebarimt, posApiUrl }, products: products() },
+  );
 
 /** A latte and a tea paid in cash, then settled as `settle` asks. */
 const sell = async (
@@ -50,22 +39,9 @@ const sell = async (
   return api.orders.settle({ id: order.id, ...settle });
 };
 
-beforeAll(async () => {
-  await runMigrations();
-});
+beforeEach(resetPosApi);
 
-beforeEach(async () => {
-  answer.status = 200;
-  pushed.orders = [];
-  resetPosApi();
-  await db.delete(poses);
-});
-
-afterAll(() => {
-  server.close();
-  shop.close();
-  sqlite.close();
-});
+afterAll(shop.close);
 
 describe('eBarimt receipts the hub issues', () => {
   it('issues a person’s receipt at PosAPI, taxed by the config and each product’s city tax', async () => {
@@ -122,19 +98,19 @@ describe('eBarimt receipts the hub issues', () => {
     ]);
   });
 
-  it('keeps the sale paid while PosAPI is out of reach, and sends it again on demand', async () => {
-    const api = await issuing();
-
-    posApi.control.down = true;
-
+  it('keeps the sale paid while PosAPI isn’t running, and sends it again on demand', async () => {
+    const api = await issuing({}, await nobodyAt());
     const order = await sell(api);
     const [failed] = await api.receipts.ofOrder({ orderId: order.id });
 
     expect(order.paidAt).toBeInstanceOf(Date);
-    expect(failed).toMatchObject({ status: 'failed', billId: null });
-    expect(failed?.error).toBeTruthy();
+    expect(failed).toMatchObject({
+      status: 'failed',
+      billId: null,
+      error: 'PosAPI-тай холбогдож чадсангүй: ажиллаж байгаа эсэхийг шалгаад дахин илгээнэ үү',
+    });
 
-    posApi.control.down = false;
+    await issuing();
 
     await expect(api.receipts.retry({ id: failed?.id ?? '' })).resolves.toMatchObject({
       status: 'success',
@@ -162,7 +138,7 @@ describe('eBarimt receipts the hub issues', () => {
     const api = await issuing({ adminIds: ['cashier-1'] });
     const order = await sell(api);
 
-    await pushOutbox();
+    await pushAll();
 
     expect(pushed.orders).toMatchObject([
       {
@@ -181,7 +157,7 @@ describe('eBarimt receipts the hub issues', () => {
     expect(giveBack).toMatchObject({ kind: 'return', status: 'success', returnOfId: issued?.id });
 
     pushed.orders = [];
-    await pushOutbox();
+    await pushAll();
 
     expect(pushed.orders).toMatchObject([
       {
@@ -197,28 +173,50 @@ describe('eBarimt receipts the hub issues', () => {
   it('returns nothing at PosAPI for a receipt it never issued', async () => {
     const api = await issuing({ adminIds: ['cashier-1'] });
 
-    posApi.control.down = true;
+    posApi.control.refuse = true;
 
     const order = await sell(api);
 
-    posApi.control.down = false;
+    posApi.control.refuse = false;
     await api.orders.return({ id: order.id, cashAmount: 1_250_000 });
 
     expect(posApi.returns).toEqual([]);
 
-    const [dropped] = await api.receipts.ofOrder({ orderId: order.id });
+    const [dropped, ...returns] = await api.receipts.ofOrder({ orderId: order.id });
 
+    expect(returns).toEqual([]);
     expect(dropped?.inactiveAt).toBeInstanceOf(Date);
     await expect(api.receipts.retry({ id: dropped?.id ?? '' })).rejects.toMatchObject({
       code: 'CONFLICT',
     });
   });
 
+  it('keeps a product gone from the catalog on the receipt, as the order names it', async () => {
+    const api = await issuing({}, await nobodyAt());
+    const order = await sell(api);
+    const [failed] = await api.receipts.ofOrder({ orderId: order.id });
+
+    // The tea is archived in erxes before its receipt goes.
+    await till(
+      { issueEbarimt: true },
+      { ebarimt, products: products().filter((product) => product.id !== 'p2') },
+    );
+
+    await expect(api.receipts.retry({ id: failed?.id ?? '' })).resolves.toMatchObject({
+      status: 'success',
+      totalAmount: 1_250_000,
+    });
+    expect(posApi.puts[0]?.receipts[0]?.items).toMatchObject([
+      { name: 'p1 - Latte', totalAmount: 8500 },
+      { name: 'p2 - Tea', qty: 1, totalAmount: 4000 },
+    ]);
+  });
+
   it('issues none for a POS that doesn’t, and says so in the push', async () => {
-    const api = await till({}, { ebarimt: TAXPAYER, products: products() });
+    const api = await till({}, { ebarimt, products: products() });
     const order = await sell(api);
 
-    await pushOutbox();
+    await pushAll();
 
     expect(posApi.puts).toEqual([]);
     await expect(api.receipts.ofOrder({ orderId: order.id })).resolves.toEqual([]);

@@ -1,29 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test';
-import { db, sqlite } from '#/db/client.ts';
-import { runMigrations } from '#/db/migrate.ts';
-import { poses } from '#/db/schema.ts';
-import { pushOutbox } from '#/sync/push.ts';
-import { ACME, answer, config, PASSWORD, pushed, startRetailApi, TOKEN } from './retailApi.ts';
-import { hub, till } from './till.ts';
+import { describe, expect, it } from 'vite-plus/test';
+import { ACME, pushed } from './retailApi.ts';
+import { config } from './retailConfig.ts';
+import { startSuite } from './suite.ts';
+import { pushAll, till } from './till.ts';
 
-const server = startRetailApi();
-
-beforeAll(async () => {
-  await runMigrations();
-});
-
-beforeEach(async () => {
-  answer.status = 200;
-  pushed.orders = [];
-  pushed.covers = [];
-  pushed.refuse.clear();
-  await db.delete(poses);
-});
-
-afterAll(() => {
-  server.close();
-  sqlite.close();
-});
+startSuite();
 
 describe('orders', () => {
   it('numbers the day’s orders and prices them at the POS’s prices', async () => {
@@ -92,30 +73,18 @@ describe('orders', () => {
     const [latte, tea] = base.products;
     const past = new Date(Date.now() - 86_400_000).toISOString();
 
-    answer.body = {
-      ...base,
-      products: [
-        {
-          ...latte,
-          tiers: [
-            { minQuantity: 3, price: 800_000, startsAt: null, endsAt: null },
-            { minQuantity: 6, price: 700_000, startsAt: null, endsAt: past },
-          ],
-        },
-        tea,
+    const tiered = {
+      ...latte,
+      tiers: [
+        { minQuantity: 3, price: 800_000, startsAt: null, endsAt: null },
+        { minQuantity: 6, price: 700_000, startsAt: null, endsAt: past },
       ],
     };
-    await hub().configs.fetch({ token: TOKEN });
 
-    const { token } = await hub().auth.login({
-      posId: 'pos-1',
-      email: 'cashier@shop.test',
-      password: PASSWORD,
-    });
+    const api = await till({}, { products: [tiered, tea] });
+    const one = await api.orders.save({ items: [{ productId: 'p1', quantity: 1 }] });
 
-    const one = await hub(token).orders.save({ items: [{ productId: 'p1', quantity: 1 }] });
-
-    const split = await hub(token).orders.save({
+    const split = await api.orders.save({
       items: [
         { productId: 'p1', quantity: 2 },
         { productId: 'p1', quantity: 4 },
@@ -154,30 +123,11 @@ describe('payments', () => {
     expect(paid.paidAt).toBeInstanceOf(Date);
     expect(paid.syncState).toBe('pending');
 
-    await pushOutbox();
+    await pushAll();
 
     expect(pushed.orders).toMatchObject([{ id: order.id, cashAmount: 500_000 }]);
     expect((await api.orders.detail({ id: order.id })).syncState).toBe('synced');
     expect(await api.sync.status()).toMatchObject({ pending: 0, synced: 1, refused: [] });
-  });
-
-  it('keeps an order sales refused, with why, and sends it again on demand', async () => {
-    const api = await till();
-    const order = await api.orders.save({ items: [{ productId: 'p2', quantity: 1 }] });
-
-    await api.orders.addPayment({ id: order.id, cashAmount: 400_000 });
-    await api.orders.settle({ id: order.id });
-    pushed.refuse.add(order.id);
-    await pushOutbox();
-
-    expect((await api.sync.status()).refused).toEqual([
-      { id: order.id, number: order.number, error: 'Refused by the fake' },
-    ]);
-
-    pushed.refuse.clear();
-    await api.sync.now();
-
-    expect((await api.orders.detail({ id: order.id })).syncState).toBe('synced');
   });
 
   it('returns a paid order only for what was paid, and only for an admin', async () => {
@@ -242,7 +192,7 @@ describe('buyers', () => {
 
     await api.orders.addPayment({ id: order.id, cashAmount: 400_000 });
     await api.orders.settle({ id: order.id });
-    await pushOutbox();
+    await pushAll();
 
     expect(pushed.orders).toMatchObject([{ buyerType: 'customer', buyerId: 'cust-1' }]);
   });

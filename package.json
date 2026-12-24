@@ -6,6 +6,9 @@
   "type": "module",
   "scripts": {
     "build": "pnpm --filter @retail/api build && pnpm --filter @retail/ui build && pnpm --filter @retail/pos-server build && pnpm --filter @retail/pos-ui build",
+    "app:windows": "pnpm --filter @retail/pos-server build && pnpm --filter @retail/pos-ui build && pnpm --filter @retail/pos-desktop installer",
+    "app:android": "pnpm --filter @retail/pos-ui build && pnpm --filter @retail/pos-mobile apk",
+    "app:ipad": "pnpm --filter @retail/pos-ui build && pnpm --filter @retail/pos-mobile ipad",
     "db:generate": "pnpm --filter @retail/api db:generate",
     "db:check": "pnpm --filter @retail/api db:check",
     "db:migrate": "pnpm --filter @retail/api db:migrate",
@@ -19,7 +22,6 @@
     "dev:pos-server": "pnpm --filter @retail/pos-server dev",
     "dev:pos-ui": "pnpm --filter @retail/pos-ui dev",
     "image:context": "pnpm build && rm -rf .runtime && pnpm --filter @retail/api deploy --prod .runtime",
-    "image:pos-context": "pnpm --filter @retail/pos-server build && pnpm --filter @retail/pos-ui build && rm -rf .runtime-pos && pnpm --filter @retail/pos-server deploy --prod .runtime-pos",
     "seed": "pnpm --filter @retail/api seed"
   },
   "devDependencies": {

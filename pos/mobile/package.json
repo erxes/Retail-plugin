@@ -1,0 +1,24 @@
+{
+  "name": "@retail/pos-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "erxes POS for Android tablets and POS machines and for iPads: the till and its hub in one app",
+  "type": "module",
+  "scripts": {
+    "dev": "CAP_TELEMETRY_DISABLED=1 cap run android",
+    "apk": "./apk.sh",
+    "ipad": "CAP_TELEMETRY_DISABLED=1 cap sync ios && open ios/App/App.xcodeproj",
+    "test": "CAP_TELEMETRY_DISABLED=1 cap sync android && android/gradlew -p android :app:testDebugUnitTest",
+    "test:device": "CAP_TELEMETRY_DISABLED=1 cap sync android && android/gradlew -p android :app:connectedDebugAndroidTest",
+    "test:ipad": "./test-ipad.sh"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}

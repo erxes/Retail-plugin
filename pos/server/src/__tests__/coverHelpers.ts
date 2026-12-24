@@ -1,50 +1,8 @@
-import { afterAll, beforeAll, beforeEach } from 'vite-plus/test';
-import { db, sqlite } from '#/db/client.ts';
-import { runMigrations } from '#/db/migrate.ts';
-import { poses } from '#/db/schema.ts';
-import {
-  answer,
-  config,
-  PASSWORD,
-  pushed,
-  sentBack,
-  startRetailApi,
-  TOKEN,
-  user,
-} from './retailApi.ts';
-import type { till } from './till.ts';
-import { hub } from './till.ts';
+import { answer } from './retailApi.ts';
+import { config, user } from './retailConfig.ts';
+import { connect, signIn, type till } from './till.ts';
 
-// What the cash-up tests share: the stand-in for erxes, a sale, and a cash-up counted up to now.
-
-/**
- * Starts the stand-in for erxes for a test file, and before each test empties the hub and what
- * it was pushed. Returns the stand-in, for a test that takes erxes out of reach.
- */
-export const coverSuite = () => {
-  const server = startRetailApi();
-
-  beforeAll(async () => {
-    await runMigrations();
-  });
-
-  beforeEach(async () => {
-    answer.status = 200;
-    pushed.orders = [];
-    pushed.covers = [];
-    pushed.refuse.clear();
-    sentBack.ids = [];
-    sentBack.settled = [];
-    await db.delete(poses);
-  });
-
-  afterAll(() => {
-    server.close();
-    sqlite.close();
-  });
-
-  return server;
-};
+// What the cash-up tests share: a sale, and a cash-up counted up to now.
 
 export type Api = Awaited<ReturnType<typeof till>>;
 
@@ -81,9 +39,6 @@ export const partsOf = (cover: {
   details: { paidType: string; expected: number; counted: number }[];
 }) => Object.fromEntries(cover.details.map((one) => [one.paidType, [one.expected, one.counted]]));
 
-const signIn = async (email: string) =>
-  hub((await hub().auth.login({ posId: 'pos-1', email, password: PASSWORD })).token);
-
 /** The till with a cashier and an admin signed in, at a POS taking these payment types. */
 export const shop = async (paymentTypes: object[] = []) => {
   const base = config('Main till', [
@@ -92,7 +47,7 @@ export const shop = async (paymentTypes: object[] = []) => {
   ]);
 
   answer.body = { ...base, pos: { ...base.pos, paymentTypes } };
-  await hub().configs.fetch({ token: TOKEN });
+  await connect();
 
   return { cashier: await signIn('cashier@shop.test'), admin: await signIn('admin@shop.test') };
 };

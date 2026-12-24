@@ -88,6 +88,64 @@ pnpm exec vp run test
 pnpm check:rls
 ```
 
+## Касс (erxes POS апп)
+
+Дэлгүүр кассаа өөрөө татаж суулгана: Windows POS машинд `erxes-POS-Setup.exe`, Android таблет болон
+POS машинд `erxes-POS.apk`. iPad-ийн апп бэлэн, гэхдээ App Store-д хараахан гараагүй. Касс бүр
+интернэтгүй үед ч бие даан зарна. Холбох нь: веб дээр Агуулах, дэлгүүр › дэлгүүрийн карт › «Касс» ›
+«Төхөөрөмж нэмэх» дарж, гарсан холбоосыг касс болгох төхөөрөмж дээр нээнэ. Дэлгэрэнгүйг
+`pos/AGENTS.md`-ээс харна.
+
+```bash
+pnpm dev:pos        # хөгжүүлэлт: касс http://localhost:3488 дээр
+pnpm app:windows    # pos/desktop/release/erxes-POS-Setup.exe (Mac дээр ч болно)
+pnpm app:android    # pos/mobile/dist/erxes-POS.apk (JDK 21, Android SDK хэрэгтэй)
+pnpm app:ipad       # iPad-ийн аппыг Xcode дээр нээнэ (Mac дээр)
+```
+
+Шинэ хувилбар гаргахдаа `pos-v` угтвартай tag push хийнэ (`git tag pos-v1.2.3`): GitHub Actions
+(`pos-apps.yml`) хоёр аппыг build хийж, `pos` release-д тавина. Татах холбоос болон суулгасан аппын
+шинэчлэлт тэндээс явна.
+
+Анхны release-ээс өмнө Android-ийн гарын үсгийн түлхүүрийг нэг удаа үүсгэж, GitHub-ийн `pos-release`
+environment-д хадгална. Тэр environment-ийг зөвхөн `pos-v*` tag, зөвшөөрөл өгөх хүнтэй болгоно.
+`pos.keystore` файл, нууц үгээ нөөцөлнө: алдвал суулгасан аппууд дахин шинэчлэгдэхгүй.
+
+```bash
+keytool -genkeypair -keystore pos.keystore -alias erxes-pos -keyalg RSA -keysize 4096 \
+  -validity 20000 -dname "CN=erxes POS"
+base64 -i pos.keystore | gh secret set POS_KEYSTORE_BASE64 --env pos-release
+gh secret set POS_KEY_ALIAS --env pos-release --body erxes-pos
+gh secret set POS_KEYSTORE_PASSWORD --env pos-release   # нууц үгээ бичнэ
+gh secret set POS_KEY_PASSWORD --env pos-release        # дээрхтэй ижил
+```
+
+### iPad
+
+Өөрийн iPad дээр туршихад Mac, Xcode, кабель, Apple ID хэрэгтэй:
+
+1. `pnpm app:ipad` Xcode-г нээнэ. App › Signing & Capabilities › Team дээр Apple ID-аа нэмж сонгоно.
+2. iPad-аа кабелиар холбож, дээд талын жагсаалтаас сонгоод ▶ дарна. Эхний удаа iPad дээрээ
+   Settings › Privacy & Security › Developer Mode-ийг асааж, Settings › General › VPN & Device
+   Management дотор Apple ID-даа Trust дарна.
+3. Нээгдсэн «erxes POS dev» апп дээр erxes-ийн гаргасан код, хаягийг бичиж холбоно. Өөрийн Mac дээрх
+   erxes-ийн хаяг нь `<Mac-ийн IP>:<API-ийн PORT>`, iPad нь нэг Wi-Fi-д байна.
+
+Үнэгүй Apple ID-аар суулгасан апп 7 хоног нээгдэнэ. Дахин ▶ дарахад сунгагдах ба борлуулалт нь үлдэнэ.
+
+Дэлгүүр iPad-ийн аппыг зөвхөн App Store-оос авна, тийш гаргахад Apple Developer Program-ын бүртгэл
+хэрэгтэй. `pnpm app:ipad`-ийн дараа ингэж архивлаад, Xcode-ийн Distribute App-аар илгээнэ:
+
+```bash
+xcodebuild archive -project pos/mobile/ios/App/App.xcodeproj -scheme App \
+  -destination generic/platform=iOS -archivePath erxes-POS.xcarchive -allowProvisioningUpdates \
+  APP_ID=io.erxes.pos APP_NAME="erxes POS" DEVELOPMENT_TEAM=<багийн дугаар> \
+  MARKETING_VERSION=1.2.3 CURRENT_PROJECT_VERSION=1002003
+open erxes-POS.xcarchive
+```
+
+App Store-д гармагц `/pos` хуудасны iPad хэсгийг (`api/src/modules/pos/setup/steps.ts`) солино.
+
 ## Build ба Docker image
 
 ```bash

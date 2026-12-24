@@ -17,21 +17,21 @@ const search = tillProcedure
   .output(PosBuyers.shape.buyers)
   .handler(
     async ({ context: { till }, input }) =>
-      (await callRetail(till.token, '/buyers/search', PosBuyers, input)).buyers,
+      (await callRetail(till, '/buyers/search', PosBuyers, input)).buyers,
   );
 
 /** Adds a customer, or finds the one with that phone or email. */
 const create = tillProcedure
   .input(PosBuyerCreate)
   .output(PosBuyer)
-  .handler(({ context: { till }, input }) => callRetail(till.token, '/buyers', PosBuyer, input));
+  .handler(({ context: { till }, input }) => callRetail(till, '/buyers', PosBuyer, input));
 
 /** The company a receipt is made out to, by its registration or tax number, from the tax office. */
 const findCompany = tillProcedure
   .input(CompanyLookup)
   .output(TaxpayerCompany)
   .handler(({ context: { till }, input }) =>
-    callRetail(till.token, '/companies/find', TaxpayerCompany, input),
+    callRetail(till, '/companies/find', TaxpayerCompany, input),
   );
 
 export const buyerProcedures = { search, create, findCompany };

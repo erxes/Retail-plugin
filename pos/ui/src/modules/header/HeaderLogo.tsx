@@ -17,7 +17,7 @@ export const HeaderLogo = () => {
   const onTill = pathname === '/';
 
   return (
-    <div className="hidden flex-none navigation-collapsed:block">
+    <div className="hidden flex-none navigation-collapsed:block max-sm:navigation-collapsed:hidden">
       <Button
         variant="ghost"
         aria-label={onTill ? 'Шинэ захиалга' : 'Касс руу буцах'}

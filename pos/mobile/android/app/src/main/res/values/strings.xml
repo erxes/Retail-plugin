@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">erxes POS</string>
+    <!-- Capacitor's words where Android has no WebView at all, in Mongolian. -->
+    <string name="no_webview_text">Энэ төхөөрөмжид «Android System WebView» алга. Суулгаад erxes POS-ийг дахин нээнэ үү.</string>
+</resources>

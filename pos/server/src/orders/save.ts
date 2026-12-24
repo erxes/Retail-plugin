@@ -1,24 +1,23 @@
-import { randomUUID } from 'node:crypto';
 import { ORPCError } from '@orpc/server';
 import type { ClientConfig } from '@retail/api/pos-client';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
+import type { PosLink } from '#/configs/cloud.ts';
 import { db, type Tx } from '#/db/client.ts';
 import { orderItems, orders } from '#/db/schema.ts';
+import { cancelWaitingInvoices } from '#/invoices/invoices.ts';
+import { checkPricedAbove, onlineOf, onlineSums, placePaid } from '#/invoices/online.ts';
 import { logOrder } from '#/logs/write.ts';
-import { checkStock, stockOf } from '#/remainders/remainders.ts';
+import { checkStock } from '#/remainders/remainders.ts';
 import { directDiscountPercent } from './discount.ts';
 import { announce } from './events.ts';
 import { type Line, pricedLines } from './lines.ts';
 import { nextNumber } from './numbers.ts';
-import { orderDetail, type OrderDetail } from './queries.ts';
+import { findOrder, orderDetail, type OrderDetail } from './queries.ts';
 import type { OrderInput, OrderPreview } from './shapes.ts';
 import { statusAfter } from './status.ts';
 
-export interface Till {
-  posId: string;
-  /** The POS's token for the retail API. */
-  token: string;
+export interface Till extends PosLink {
   config: ClientConfig;
   userId: string;
 }
@@ -30,7 +29,7 @@ const writeLines = async (tx: Tx, orderId: string, lines: Line[], now: Date) => 
     await tx.insert(orderItems).values(
       lines.map(({ id, ...line }, position) => ({
         ...line,
-        id: id ?? randomUUID(),
+        id: id ?? crypto.randomUUID(),
         orderId,
         position,
         createdAt: now,
@@ -62,53 +61,29 @@ const priced = (till: Till, input: OrderInput) =>
 export const previewOrder = (till: Till, input: OrderInput): z.input<typeof OrderPreview> =>
   priced(till, input);
 
-const editable = (order: OrderDetail) => {
-  if (order.paidAt) throw new ORPCError('CONFLICT', { message: 'Төлөгдсөн захиалгыг засахгүй' });
-
-  return order;
-};
-
-/** A new order from the till's cart, numbered for the day. */
-export const addOrder = async (till: Till, input: OrderInput) => {
-  checkStock(till.config, await stockOf(till.posId), input.items);
-
-  const { lines, total } = priced(till, input);
-  const now = new Date();
-  const id = randomUUID();
-
-  const saved = await db.transaction(async (tx) => {
-    await tx.insert(orders).values({
-      ...fieldsOf(input, till.userId),
-      id,
-      posId: till.posId,
-      number: await nextNumber(tx, till.posId, till.config.pos, now),
-      status: statusAfter({ paid: false, type: input.type }),
-      totalAmount: total,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    await writeLines(tx, id, lines, now);
-
-    const after = await orderDetail(tx, till.posId, id);
-
-    await logOrder(tx, {
-      posId: till.posId,
-      userId: till.userId,
-      action: 'create',
-      before: null,
-      after,
-    });
-
-    return after;
+/** A new order, numbered for the day. */
+const makeOrder = async (
+  tx: Tx,
+  till: Till,
+  id: string,
+  { input, total, now }: { input: OrderInput; total: number; now: Date },
+) => {
+  await tx.insert(orders).values({
+    ...fieldsOf(input, till.userId),
+    id,
+    posId: till.posId,
+    number: await nextNumber(tx, till.posId, till.config, now),
+    status: statusAfter({ paid: false, type: input.type }),
+    totalAmount: total,
+    createdAt: now,
+    updatedAt: now,
   });
-
-  announce({ posId: till.posId, orderId: id, kind: 'order' });
-
-  return saved;
 };
 
-/** The payments an edited order keeps: none once its total changed, as they were for the old one. */
+/**
+ * The payments an edited order keeps: none the cashier typed once its total changed, as they were
+ * for the old one, and always what was paid online.
+ */
 const keptPayments = (before: OrderDetail, total: number) =>
   total === before.totalAmount
     ? {
@@ -116,34 +91,75 @@ const keptPayments = (before: OrderDetail, total: number) =>
         mobileAmount: before.mobileAmount,
         paidAmounts: before.paidAmounts,
       }
-    : { cashAmount: 0, mobileAmount: 0, paidAmounts: [] };
+    : { cashAmount: 0, mobileAmount: 0, paidAmounts: onlineOf(before) };
 
-/** The order again from the till's cart. */
-export const editOrder = async (till: Till, id: string, input: OrderInput) => {
-  checkStock(till.config, await stockOf(till.posId, id), input.items);
+/** The order again, as the cart has it now. */
+const changeOrder = async (
+  tx: Tx,
+  till: Till,
+  before: OrderDetail,
+  { input, total, now }: { input: OrderInput; total: number; now: Date },
+) => {
+  await checkPricedAbove(tx, before.id, total);
 
+  const kept = keptPayments(before, total);
+
+  await tx
+    .update(orders)
+    .set({
+      ...fieldsOf(input, till.userId),
+      ...kept,
+      totalAmount: total,
+      status: statusAfter({ paid: false, type: input.type }),
+      updatedAt: now,
+    })
+    .where(eq(orders.id, before.id));
+  await placePaid(tx, till.config, { ...before, ...kept, totalAmount: total });
+};
+
+/** Cancels the order's invoices still waiting when its new total leaves no room for them. */
+const makeRoom = async (till: Till, id: string, total: number) => {
+  const { paid, waiting } = await onlineSums(db, id);
+
+  if (waiting && total < paid + waiting) await cancelWaitingInvoices(till, id);
+};
+
+/**
+ * Saves the till's cart: as the order it names, or a new one under the id the page gave it. Sent
+ * again because its answer was lost, that is the order already made, changed as sent.
+ */
+export const saveOrder = async (till: Till, input: OrderInput) => {
+  const id = input.id ?? input.newId ?? crypto.randomUUID();
   const { lines, total } = priced(till, input);
 
+  await makeRoom(till, id, total);
+
   const saved = await db.transaction(async (tx) => {
-    const before = editable(await orderDetail(tx, till.posId, id));
-    const now = new Date();
+    const before = input.id
+      ? await orderDetail(tx, till.posId, id)
+      : await findOrder(tx, till.posId, id);
 
-    await tx
-      .update(orders)
-      .set({
-        ...fieldsOf(input, till.userId),
-        ...keptPayments(before, total),
-        totalAmount: total,
-        status: statusAfter({ paid: false, type: input.type }),
-        updatedAt: now,
-      })
-      .where(eq(orders.id, id));
+    const cart = { input, total, now: new Date() };
 
-    await writeLines(tx, id, lines, now);
+    if (before?.paidAt)
+      throw new ORPCError('CONFLICT', { message: 'Төлөгдсөн захиалгыг засахгүй' });
+
+    await checkStock(tx, till, input.items, id);
+
+    if (before) await changeOrder(tx, till, before, cart);
+    else await makeOrder(tx, till, id, cart);
+
+    await writeLines(tx, id, lines, cart.now);
 
     const after = await orderDetail(tx, till.posId, id);
 
-    await logOrder(tx, { posId: till.posId, userId: till.userId, action: 'update', before, after });
+    await logOrder(tx, {
+      posId: till.posId,
+      userId: till.userId,
+      action: before ? 'update' : 'create',
+      before,
+      after,
+    });
 
     return after;
   });

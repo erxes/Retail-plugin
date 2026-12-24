@@ -2,6 +2,7 @@ import { Spinner } from 'erxes-ui';
 import { useAtomValue } from 'jotai';
 import { type ReactNode, useEffect } from 'react';
 import { configAtom, configLoadingAtom } from '@/store/config.store';
+import { paperAtom } from '@/store/device.store';
 import { scrollWidthAtom } from '@/store/ui.store';
 
 const useScrollWidth = () => {
@@ -20,8 +21,18 @@ const useScrollWidth = () => {
   }, [width]);
 };
 
+/** Tells the stylesheet the paper's width: receipts are laid out for it, on screen and in print. */
+const usePaper = () => {
+  const paper = useAtomValue(paperAtom);
+
+  useEffect(() => {
+    document.documentElement.dataset.paper = String(paper);
+  }, [paper]);
+};
+
 export const Configs = ({ children }: { children: ReactNode }) => {
   useScrollWidth();
+  usePaper();
 
   const loading = useAtomValue(configLoadingAtom);
   const config = useAtomValue(configAtom);

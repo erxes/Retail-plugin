@@ -1,7 +1,6 @@
-import { ORPCError } from '@orpc/server';
 import { ReopenedAnswer, ReopenedCovers } from '@retail/api/pos-client';
 import { and, eq, inArray, ne } from 'drizzle-orm';
-import { callRetail } from '#/configs/cloud.ts';
+import { callRetail, mustWait, type PosLink } from '#/configs/cloud.ts';
 import { db } from '#/db/client.ts';
 import { covers } from '#/db/schema.ts';
 
@@ -11,14 +10,18 @@ import { covers } from '#/db/schema.ts';
  * still waiting to be pushed is the corrected one, which the push settles. Then tells erxes
  * which it has dealt with, the ones this hub no longer has among them.
  */
-export const reopenSentBack = async (posId: string, token: string) => {
-  const { ids } = await callRetail(token, '/covers/reopened', ReopenedCovers, undefined, {
+export const reopenSentBack = async (pos: PosLink) => {
+  const { ids } = await callRetail(pos, '/covers/reopened', ReopenedCovers, undefined, {
     timeoutMs: 10_000,
   });
 
   if (!ids.length) return 0;
 
-  const these = and(eq(covers.posId, posId), inArray(covers.id, ids), eq(covers.status, 'confirm'));
+  const these = and(
+    eq(covers.posId, pos.posId),
+    inArray(covers.id, ids),
+    eq(covers.status, 'confirm'),
+  );
 
   const reopened = await db
     .update(covers)
@@ -33,15 +36,15 @@ export const reopenSentBack = async (posId: string, token: string) => {
 
   const settled = ids.filter((id) => !waiting.some((one) => one.id === id));
 
-  if (settled.length) await callRetail(token, '/covers/reopened', ReopenedAnswer, { ids: settled });
+  if (settled.length) await callRetail(pos, '/covers/reopened', ReopenedAnswer, { ids: settled });
 
   return reopened.length;
 };
 
-/** The same, but a hub that can't reach erxes just has none to open yet. */
-export const reopenSentBackQuietly = (posId: string, token: string) =>
-  reopenSentBack(posId, token).catch((error: unknown) => {
-    if (error instanceof ORPCError && error.code === 'SERVICE_UNAVAILABLE') return 0;
+/** The same, but a hub that can't ask erxes now just has none to open yet. */
+export const reopenSentBackQuietly = (pos: PosLink) =>
+  reopenSentBack(pos).catch((error: unknown) => {
+    if (mustWait(error)) return 0;
 
     throw error;
   });

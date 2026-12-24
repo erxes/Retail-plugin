@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { z } from 'zod';
 
@@ -26,16 +27,30 @@ const Put = z.looseObject({
 });
 
 /**
- * What PosAPI got and gave back. `refuse` answers receipts with an error; `down` drops every
- * connection unanswered, as PosAPI not running.
+ * What PosAPI got and gave back. `refuse` answers receipts with an error; `cut` issues them, but its
+ * answer never arrives; `held` holds the answers back until it resolves.
  */
-export const posApi = {
-  puts: [] as z.infer<typeof Put>[],
-  returns: [] as z.infer<typeof Bill>[],
-  control: { refuse: false, down: false },
-};
+export const posApi: {
+  puts: z.infer<typeof Put>[];
+  returns: z.infer<typeof Bill>[];
+  control: { refuse: boolean; cut: boolean; held?: Promise<void> };
+} = { puts: [], returns: [], control: { refuse: false, cut: false } };
 
 export const BILL_DATE = '2026-11-25 10:00:00';
+
+/** Core's eBarimt config the POS issues with, but for where its PosAPI is: VAT and city tax. */
+export const TAXPAYER = {
+  id: 'ebarimt-1',
+  name: 'Main shop',
+  companyName: 'Cafe LLC',
+  merchantTin: '12345678901',
+  posNo: '',
+  districtCode: '0101',
+  branchNo: '',
+  vatPercent: 10,
+  cityTaxPercent: 1,
+  classificationCode: '1234567',
+};
 
 const bodyOf = async (request: IncomingMessage) => {
   let text = '';
@@ -53,12 +68,6 @@ const handle = async (request: IncomingMessage, response: ServerResponse) => {
     response.end(JSON.stringify(body));
   };
 
-  if (posApi.control.down) {
-    request.socket.destroy();
-
-    return;
-  }
-
   if (request.url !== '/rest/receipt') {
     reply(404, { message: 'not found' });
 
@@ -67,6 +76,13 @@ const handle = async (request: IncomingMessage, response: ServerResponse) => {
 
   if (request.method === 'DELETE') {
     posApi.returns.push(Bill.parse(await bodyOf(request)));
+
+    if (posApi.control.cut) {
+      request.socket.destroy();
+
+      return;
+    }
+
     reply(200, {});
 
     return;
@@ -78,13 +94,22 @@ const handle = async (request: IncomingMessage, response: ServerResponse) => {
     return;
   }
 
-  posApi.puts.push(Put.parse(await bodyOf(request)));
+  const number = posApi.puts.push(Put.parse(await bodyOf(request)));
+
+  await posApi.control.held;
+
+  if (posApi.control.cut) {
+    request.socket.destroy();
+
+    return;
+  }
+
   reply(200, {
     status: 'SUCCESS',
-    id: `bill-${posApi.puts.length}`,
+    id: `bill-${number}`,
     date: BILL_DATE,
     lottery: 'AB 12345678',
-    qrData: `qr-${posApi.puts.length}`,
+    qrData: `qr-${number}`,
   });
 };
 
@@ -117,9 +142,22 @@ export const startPosApi = () =>
     });
   });
 
+/** An address of this machine where no program is: PosAPI not running. */
+export const nobodyAt = async () => {
+  const taken = createServer().listen(0, '127.0.0.1');
+
+  await once(taken, 'listening');
+
+  const address = taken.address();
+
+  await new Promise((done) => taken.close(done));
+
+  return `http://127.0.0.1:${address && typeof address === 'object' ? address.port : 0}`;
+};
+
 /** Forgets what PosAPI got and answers again. */
 export const resetPosApi = () => {
   posApi.puts = [];
   posApi.returns = [];
-  posApi.control = { refuse: false, down: false };
+  posApi.control = { refuse: false, cut: false };
 };

@@ -1,6 +1,7 @@
 import { ORPCError } from '@orpc/server';
 import { and, count, desc, eq, gte, like, lte, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
+import { isAdmin } from '#/auth/roles.ts';
 import { db } from '#/db/client.ts';
 import { orderLogs } from '#/db/schema.ts';
 import { tillProcedure } from '#/orders/orders.ts';
@@ -11,7 +12,7 @@ import { itemActions, writeLog } from './write.ts';
 // The change logs: admins read them; every till writes what its cashier took off a cart.
 
 const assertAdmin = (till: Till) => {
-  if (!till.config.pos.adminIds.includes(till.userId)) {
+  if (!isAdmin(till.config, till.userId)) {
     throw new ORPCError('FORBIDDEN', { message: 'Хандах эрхгүй' });
   }
 };

@@ -1,7 +1,9 @@
 import type { Inputs } from '@retail/pos-server';
+import { stored } from 'erxes-ui';
 import { atom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 import { v4 as uuid } from 'uuid';
+import { z } from 'zod';
 import type { CartItem } from './cart.store';
 import { currentPosIdAtom, currentUserAtom } from './config.store';
 
@@ -31,8 +33,24 @@ const logItems = (items: CartItem[]): CartLogItem[] =>
     description: item.description || null,
   }));
 
-/** The till's own id for the cart while it isn't saved, so its changes group together. */
-export const draftCartIdAtom = atomWithStorage<string | null>('posDraftCartId', null);
+/** The id a cart that isn't saved yet was given, until it is saved or cleared. */
+export const draftIdAtom = stored<string | null>({
+  key: 'posDraftCartId',
+  schema: z.string().nullable(),
+  initial: null,
+});
+
+/**
+ * That id, made the first time it is asked for. The order has it from the first save on, so a save
+ * sent again because its answer was lost is the same order; its changes until then go under it too.
+ */
+export const takeDraftIdAtom = atom(null, (get, set) => {
+  const id = get(draftIdAtom) ?? uuid();
+
+  set(draftIdAtom, id);
+
+  return id;
+});
 
 /** Cart changes waiting to reach the hub: kept until it takes them, so none is lost. */
 export const cartAuditQueueAtom = atomWithStorage<CartAuditEvent[]>('posCartAuditQueue', []);
@@ -55,14 +73,11 @@ export const recordCartAuditAtom = atom(
 
     if (!reduced || !actorId || !posId) return;
 
-    const draftId = get(draftCartIdAtom) ?? uuid();
-
-    set(draftCartIdAtom, draftId);
     set(cartAuditQueueAtom, [
       ...get(cartAuditQueueAtom),
       {
         id: uuid(),
-        cartId: change.orderId ? `order:${change.orderId}` : draftId,
+        cartId: change.orderId ? `order:${change.orderId}` : set(takeDraftIdAtom),
         orderId: change.orderId ?? undefined,
         actorId,
         posId,

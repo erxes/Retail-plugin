@@ -55,7 +55,7 @@ export const Logo = ({ className }: { className?: string }) => {
 
   return (
     <img
-      alt={config.pos.name.trim() || 'POS'}
+      alt={config.pos.name.trim() || 'Касс'}
       src={logo}
       onError={() => setFailed(logo)}
       className={cn('object-contain', className)}

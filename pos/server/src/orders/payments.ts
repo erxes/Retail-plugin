@@ -1,18 +1,29 @@
 import { ORPCError } from '@orpc/server';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
-import { putBack, takeSold } from '#/remainders/remainders.ts';
-import { issuesReceipts, queueReceipt, queueReturns, sendWaiting } from '#/ebarimt/issue.ts';
-import { cancelWaitingInvoices } from '#/invoices/invoices.ts';
-import { db } from '#/db/client.ts';
-import { logOrder } from '#/logs/write.ts';
+import { isAdmin } from '#/auth/roles.ts';
+import { db, type Tx } from '#/db/client.ts';
 import { orders } from '#/db/schema.ts';
+import { issuesReceipts, queueReceipt, queueReturns, type ReceiptBuyer } from '#/ebarimt/queue.ts';
+import { sendWaiting } from '#/ebarimt/send.ts';
+import { cancelWaitingInvoices } from '#/invoices/invoices.ts';
+import {
+  checkNoneOnline,
+  checkPaidOnce,
+  checkTyped,
+  onlineOf,
+  placePaid,
+} from '#/invoices/online.ts';
+import { logOrder } from '#/logs/write.ts';
+import { putBack, takeSold } from '#/remainders/remainders.ts';
 import { announce } from './events.ts';
 import { orderDetail, type OrderDetail, paidSum } from './queries.ts';
 import type { Till } from './save.ts';
-import type { ReceiptBuyer } from '#/ebarimt/issue.ts';
 import type { AddPayment, CancelInput, ReturnInput, Settle } from './shapes.ts';
 import { statusAfter } from './status.ts';
+
+// Each change reads, checks and writes the order in one transaction, so nothing lands between: not
+// another press, another device, nor a payment made online.
 
 const unpaid = (order: OrderDetail) => {
   if (order.paidAt) throw new ORPCError('CONFLICT', { message: 'Захиалга төлөгдсөн байна' });
@@ -24,11 +35,9 @@ const unpaid = (order: OrderDetail) => {
 const changed = async (
   till: Till,
   id: string,
-  change: (order: OrderDetail) => Promise<unknown>,
+  change: (tx: Tx, order: OrderDetail) => Promise<unknown>,
 ) => {
-  const order = await orderDetail(db, till.posId, id);
-
-  await change(order);
+  await db.transaction(async (tx) => change(tx, await orderDetail(tx, till.posId, id)));
   announce({ posId: till.posId, orderId: id, kind: 'order' });
 
   return orderDetail(db, till.posId, id);
@@ -36,7 +45,7 @@ const changed = async (
 
 /** Adds a payment to an unpaid order; together they may not pay more than its total. */
 export const addPayment = (till: Till, input: z.infer<typeof AddPayment>) =>
-  changed(till, input.id, async (found) => {
+  changed(till, input.id, async (tx, found) => {
     const order = unpaid(found);
 
     const adding =
@@ -46,11 +55,18 @@ export const addPayment = (till: Till, input: z.infer<typeof AddPayment>) =>
 
     if (adding <= 0) throw new ORPCError('BAD_REQUEST', { message: 'Төлөх дүнгээ оруулна уу' });
 
+    if (input.paidBefore !== undefined && input.paidBefore !== paidSum(order)) {
+      throw new ORPCError('CONFLICT', {
+        message:
+          'Төлбөр аль хэдийн бүртгэгдсэн байна: төлсөн дүнг шалгаад, үлдэгдэл байвал түүнийг авна уу',
+      });
+    }
+
     if (paidSum(order) + adding > order.totalAmount) {
       throw new ORPCError('BAD_REQUEST', { message: 'Төлөх дүн захиалгын дүнгээс их байна' });
     }
 
-    await db
+    await tx
       .update(orders)
       .set({
         cashAmount: order.cashAmount + input.cashAmount,
@@ -61,89 +77,95 @@ export const addPayment = (till: Till, input: z.infer<typeof AddPayment>) =>
       .where(eq(orders.id, order.id));
   });
 
-/** Takes the payments off an unpaid order, to pay it another way. */
+/**
+ * Takes the payments the cashier typed off an unpaid order, to pay it another way. What was paid
+ * online stays, and what found no room beside them goes on now.
+ */
 export const clearPayments = (till: Till, id: string) =>
-  changed(till, id, async (found) => {
-    unpaid(found);
-    await db
-      .update(orders)
-      .set({ cashAmount: 0, mobileAmount: 0, paidAmounts: [], updatedAt: new Date() })
-      .where(eq(orders.id, id));
-  });
+  changed(till, id, async (tx, found) => {
+    const order = unpaid(found);
+    const left = { cashAmount: 0, mobileAmount: 0, paidAmounts: onlineOf(order) };
 
-const markPaid = async (
-  till: Till,
-  order: OrderDetail,
-  fields: Partial<typeof orders.$inferInsert>,
-  buyer: ReceiptBuyer,
-) => {
-  const now = new Date();
-
-  await db.transaction(async (tx) => {
-    await takeSold(tx, till.posId, order.items);
-
-    if (issuesReceipts(till)) await queueReceipt(tx, till, order.id, buyer);
-
+    checkTyped(order);
     await tx
       .update(orders)
-      .set({
-        ...fields,
-        paidAt: now,
-        updatedAt: now,
-        syncState: 'pending',
-        syncError: null,
-        status: statusAfter({ paid: true, type: order.type }),
-      })
-      .where(eq(orders.id, order.id));
+      .set({ ...left, updatedAt: new Date() })
+      .where(eq(orders.id, id));
+    await placePaid(tx, till.config, { ...order, ...left });
   });
+
+/** Refuses a sale its payments don't cover exactly, or a company's with no register to name. */
+const checkSettled = (found: OrderDetail, input: z.infer<typeof Settle>) => {
+  const order = unpaid(found);
+
+  if (paidSum(order) !== order.totalAmount) {
+    throw new ORPCError('BAD_REQUEST', {
+      message: 'Төлсөн дүн захиалгын дүнтэй тэнцэхгүй байна',
+    });
+  }
+
+  if (input.billType === 'company' && !input.registerNumber) {
+    throw new ORPCError('BAD_REQUEST', { message: 'Байгууллагын регистрийн дугаар оруулна уу' });
+  }
+};
+
+/** Closes the sale by who takes its money: their cash-up counts it. */
+const markPaid = async (
+  tx: Tx,
+  till: Till,
+  order: OrderDetail,
+  { billType, registerNumber, companyName, consumerNo }: z.infer<typeof Settle>,
+) => {
+  const now = new Date();
+  const company = billType === 'company';
+
+  const buyer: ReceiptBuyer = {
+    billType,
+    registerNumber: registerNumber ?? null,
+    companyName: companyName ?? null,
+    consumerNo: consumerNo ?? null,
+  };
+
+  await takeSold(tx, till.posId, order.items);
+
+  if (issuesReceipts(till)) await queueReceipt(tx, till, order.id, buyer);
+
+  await tx
+    .update(orders)
+    .set({
+      billType,
+      registerNumber: company ? buyer.registerNumber : null,
+      companyName: company ? buyer.companyName : null,
+      userId: till.userId,
+      paidAt: now,
+      updatedAt: now,
+      syncState: 'pending',
+      syncError: null,
+      status: statusAfter({ paid: true, type: order.type }),
+    })
+    .where(eq(orders.id, order.id));
 };
 
 /**
- * Closes a sale its payments cover exactly, then issues the eBarimt receipt the buyer asked for and
- * cancels the order's invoices still waiting. A receipt PosAPI refused or never got keeps the sale
- * paid; the cashier sends it again from history.
+ * Closes a sale its payments cover exactly, then issues the eBarimt receipt the buyer asked for. Its
+ * invoices still waiting are cancelled before: one just paid is told while the buyer is here. A
+ * receipt PosAPI refused or never got keeps the sale paid; the cashier sends it again from history.
  */
 export const settle = async (till: Till, input: z.infer<typeof Settle>) => {
-  const paid = await settleOrder(till, input);
-
-  await sendWaiting(till, input.id);
+  // Refused, the sale keeps its invoices.
+  checkSettled(await orderDetail(db, till.posId, input.id), input);
   await cancelWaitingInvoices(till, input.id);
 
-  return orderDetail(db, till.posId, paid.id);
-};
-
-const settleOrder = (till: Till, input: z.infer<typeof Settle>) =>
-  changed(till, input.id, async (found) => {
-    const order = unpaid(found);
-
-    if (paidSum(order) !== order.totalAmount) {
-      throw new ORPCError('BAD_REQUEST', {
-        message: 'Төлсөн дүн захиалгын дүнтэй тэнцэхгүй байна',
-      });
-    }
-
-    if (input.billType === 'company' && !input.registerNumber) {
-      throw new ORPCError('BAD_REQUEST', { message: 'Байгууллагын регистрийн дугаар оруулна уу' });
-    }
-
-    const company = input.billType === 'company';
-
-    await markPaid(
-      till,
-      order,
-      {
-        billType: input.billType,
-        registerNumber: company ? (input.registerNumber ?? null) : null,
-        companyName: company ? (input.companyName ?? null) : null,
-      },
-      {
-        billType: input.billType,
-        registerNumber: input.registerNumber ?? null,
-        companyName: input.companyName ?? null,
-        consumerNo: input.consumerNo ?? null,
-      },
-    );
+  await changed(till, input.id, async (tx, order) => {
+    checkSettled(order, input);
+    await checkPaidOnce(tx, order);
+    await markPaid(tx, till, order, input);
   });
+
+  await sendWaiting(till, input.id);
+
+  return orderDetail(db, till.posId, input.id);
+};
 
 /** Deletes an unpaid order, given the POS's order password when it has one. */
 export const cancel = async (till: Till, { id, password }: z.infer<typeof CancelInput>) => {
@@ -152,11 +174,14 @@ export const cancel = async (till: Till, { id, password }: z.infer<typeof Cancel
   if (orderPassword && password !== orderPassword)
     throw new ORPCError('FORBIDDEN', { message: 'Баталгаажуулах нууц үг буруу байна' });
 
-  const before = unpaid(await orderDetail(db, till.posId, id));
-
+  unpaid(await orderDetail(db, till.posId, id));
   await cancelWaitingInvoices(till, id);
+
   await db.transaction(async (tx) => {
-    await tx.delete(orders).where(and(eq(orders.posId, till.posId), eq(orders.id, id)));
+    const before = unpaid(await orderDetail(tx, till.posId, id));
+
+    await checkNoneOnline(tx, id);
+    await tx.delete(orders).where(eq(orders.id, id));
     await logOrder(tx, {
       posId: till.posId,
       userId: till.userId,
@@ -177,57 +202,58 @@ export const cancel = async (till: Till, { id, password }: z.infer<typeof Cancel
  * Its issued eBarimt receipts are given back at PosAPI once the return is saved.
  */
 export const returnOrder = async (till: Till, input: z.infer<typeof ReturnInput>) => {
-  const returned = await returnSale(till, input);
-
+  await changed(till, input.id, (tx, order) => markReturned(tx, till, order, input));
   await sendWaiting(till, input.id);
 
-  return orderDetail(db, till.posId, returned.id);
+  return orderDetail(db, till.posId, input.id);
 };
 
-const returnSale = (till: Till, input: z.infer<typeof ReturnInput>) =>
-  changed(till, input.id, async (order) => {
-    if (!till.config.pos.adminIds.includes(till.userId)) {
-      throw new ORPCError('FORBIDDEN', { message: 'Захиалгыг зөвхөн админ буцаана' });
-    }
+const markReturned = async (
+  tx: Tx,
+  till: Till,
+  order: OrderDetail,
+  { cashAmount, paidAmounts, description }: z.infer<typeof ReturnInput>,
+) => {
+  if (!isAdmin(till.config, till.userId)) {
+    throw new ORPCError('FORBIDDEN', { message: 'Захиалгыг зөвхөн админ буцаана' });
+  }
 
-    if (!order.paidAt)
-      throw new ORPCError('BAD_REQUEST', { message: 'Төлөгдөөгүй захиалгыг цуцална уу' });
+  if (!order.paidAt)
+    throw new ORPCError('BAD_REQUEST', { message: 'Төлөгдөөгүй захиалгыг цуцална уу' });
 
-    if (order.status === 'return')
-      throw new ORPCError('CONFLICT', { message: 'Захиалга буцаагдсан байна' });
+  if (order.status === 'return')
+    throw new ORPCError('CONFLICT', { message: 'Захиалга буцаагдсан байна' });
 
-    const back = input.cashAmount + input.paidAmounts.reduce((sum, paid) => sum + paid.amount, 0);
+  if (paidSum({ cashAmount, mobileAmount: 0, paidAmounts }) !== paidSum(order)) {
+    throw new ORPCError('BAD_REQUEST', { message: 'Буцаах дүн төлсөн дүнтэй тэнцэх ёстой' });
+  }
 
-    if (back !== paidSum(order)) {
-      throw new ORPCError('BAD_REQUEST', { message: 'Буцаах дүн төлсөн дүнтэй тэнцэх ёстой' });
-    }
+  const now = new Date();
 
-    await db.transaction(async (tx) => {
-      await queueReturns(tx, till, order.id);
-      await putBack(tx, till.posId, order.items);
-      await tx
-        .update(orders)
-        .set({
-          status: 'return',
-          returnInfo: {
-            cashAmount: input.cashAmount,
-            paidAmounts: input.paidAmounts,
-            returnedAt: new Date().toISOString(),
-            returnedBy: till.userId,
-            description: input.description,
-          },
-          updatedAt: new Date(),
-          syncState: 'pending',
-          syncError: null,
-        })
-        .where(eq(orders.id, order.id));
+  await queueReturns(tx, till, order.id);
+  await putBack(tx, till.posId, order.items);
+  await tx
+    .update(orders)
+    .set({
+      status: 'return',
+      returnInfo: {
+        cashAmount,
+        paidAmounts,
+        returnedAt: now.toISOString(),
+        returnedBy: till.userId,
+        description,
+      },
+      updatedAt: now,
+      syncState: 'pending',
+      syncError: null,
+    })
+    .where(eq(orders.id, order.id));
 
-      await logOrder(tx, {
-        posId: till.posId,
-        userId: till.userId,
-        action: 'return',
-        before: order,
-        after: await orderDetail(tx, till.posId, order.id),
-      });
-    });
+  await logOrder(tx, {
+    posId: till.posId,
+    userId: till.userId,
+    action: 'return',
+    before: order,
+    after: await orderDetail(tx, till.posId, order.id),
   });
+};

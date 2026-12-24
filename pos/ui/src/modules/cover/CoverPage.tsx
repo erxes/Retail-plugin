@@ -40,9 +40,10 @@ export const CoverPage = () => {
   return (
     <PageContainer>
       <TillPageHeader items={[{ label: 'Хаалт', icon: IconClockCheck, to: '/cover' }]}>
-        <Button onClick={() => open(NEW_COVER)}>
+        <Button aria-label="Хаалт нэмэх" onClick={() => open(NEW_COVER)}>
           <IconPlus />
-          Хаалт нэмэх
+          <span className="sm:hidden">Нэмэх</span>
+          <span className="max-sm:hidden">Хаалт нэмэх</span>
         </Button>
       </TillPageHeader>
       <RecordSplit panel={panel}>

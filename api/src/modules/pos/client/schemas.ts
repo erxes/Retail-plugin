@@ -11,6 +11,7 @@ import {
   TILL_BUYER_TYPES,
   TILL_ORDER_STATUSES,
   TILL_ORDER_TYPES,
+  TILL_PLATFORMS,
   When,
 } from '#/db/till.ts';
 
@@ -127,3 +128,20 @@ export const TillInvoiceCreate = z.object({
 
 /** `POST /pos-client/invoices/check` and `/invoices/cancel`. */
 export const TillInvoiceRef = z.object({ id: Id });
+
+/** A device setting itself up as a till, with the code the web showed for the POS. */
+export const DeviceConnect = z.object({
+  /** As the shop typed it: case, spaces and dashes don't matter. */
+  code: z.string().trim().min(1).max(40),
+  /**
+   * What the device calls itself at this retail's address, the same each time: with it a device whose
+   * answer was lost sends its code again, and one set up anew comes back as the same till. It calls
+   * itself otherwise at any other address, so what one was told opens no till elsewhere.
+   */
+  deviceKey: Id,
+  platform: z.enum(TILL_PLATFORMS),
+  /** What the device is called: a computer's name, a tablet's model. */
+  model: z.string().trim().max(100),
+  /** The app's version. */
+  version: z.string().trim().max(50),
+});

@@ -1,9 +1,9 @@
 import { ORPCError } from '@orpc/server';
 import type { ClientConfig } from '@retail/api/pos-client';
 import { z } from 'zod';
+import { mayReport } from '#/auth/roles.ts';
 import { productsById } from '#/orders/catalog.ts';
 import { tillProcedure } from '#/orders/orders.ts';
-import { mayReport } from '#/orders/screens.ts';
 import { reportOrders, ReportRange } from './orders.ts';
 
 type Found = Awaited<ReturnType<typeof reportOrders>>;

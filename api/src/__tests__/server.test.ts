@@ -146,6 +146,8 @@ describe('server', () => {
 
     expect(defined.filter((route) => !route.summary?.trim())).toEqual([]);
     expect(defined.filter((route) => !route[PERMISSIONS_EXTENSION]?.length)).toEqual([]);
+    // A till password and a new till's code are the web's alone.
+    expect(defined.filter((route) => route.operationId.startsWith('tillCredentials'))).toEqual([]);
     expect(readIds.toSorted()).toEqual([
       'b2bPortal.list',
       'b2bStores.get',
@@ -188,6 +190,7 @@ describe('server', () => {
       'pos.options',
       'pos.passwords',
       'posCovers.list',
+      'posDevices.list',
       'priceLists.get',
       'priceLists.list',
       'prices.quote',

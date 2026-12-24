@@ -15,6 +15,13 @@
       "when": 1797944435008,
       "tag": "0001_stock_at",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798089126543,
+      "tag": "0002_devices",
+      "breakpoints": true
     }
   ]
 }

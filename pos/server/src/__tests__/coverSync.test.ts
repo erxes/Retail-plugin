@@ -1,9 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vite-plus/test';
-import { pushOutbox } from '#/sync/push.ts';
+import { db } from '#/db/client.ts';
+import { orders } from '#/db/schema.ts';
 import { pushed, sentBack } from './retailApi.ts';
 import {
   type Api,
-  coverSuite,
   countNow,
   GOLOMT,
   KHAN,
@@ -14,9 +15,10 @@ import {
   TEA,
   tick,
 } from './coverHelpers.ts';
-import { till } from './till.ts';
+import { startSuite } from './suite.ts';
+import { pushAll, till } from './till.ts';
 
-const server = coverSuite();
+const server = startSuite();
 
 /** Books a settlement asked of Khan's terminal, or keeps its answer. */
 const ask = (api: Api, id: string, resultId: string, response: string | null = null) =>
@@ -99,7 +101,7 @@ describe('a bank terminal’s settlement', () => {
     expect(resultsOf(fetched, 'golomtCard')?.map((one) => one.response)).toEqual(['g']);
 
     await api.covers.confirm({ id: cover.id });
-    await pushOutbox();
+    await pushAll();
 
     expect(pushed.covers).toMatchObject([
       {
@@ -128,7 +130,7 @@ describe('a cash-up the office sent back', () => {
     expect(await api.covers.reopen()).toEqual({ reopened: 0 });
     expect(sentBack.settled).toEqual([]);
 
-    await pushOutbox();
+    await pushAll();
     expect(await api.covers.reopen()).toEqual({ reopened: 1 });
     expect(sentBack.settled).toEqual([cover.id]);
     expect(await api.covers.detail({ id: cover.id })).toMatchObject({
@@ -138,7 +140,7 @@ describe('a cash-up the office sent back', () => {
 
     await api.covers.save({ id: cover.id, description: 'Counted again' });
     await api.covers.confirm({ id: cover.id });
-    await pushOutbox();
+    await pushAll();
 
     expect(pushed.covers).toMatchObject([
       { id: cover.id, description: null },
@@ -166,7 +168,7 @@ describe('the cleanup of sent orders', () => {
     await cashier.covers.confirm({ id: cover.id });
     await tick();
     await sell(cashier, 'p1', { cashAmount: LATTE });
-    await pushOutbox();
+    await pushAll();
 
     await expect(cashier.sync.deleteOrders({ before: tomorrow() })).rejects.toMatchObject({
       code: 'FORBIDDEN',
@@ -189,13 +191,33 @@ describe('the cleanup of sent orders', () => {
     });
   });
 
-  it('takes the orders of a cashier who makes no cash-ups', async () => {
+  it('keeps the orders of a cashier who has made no cash-up at this till yet', async () => {
+    const { cashier, admin } = await shop();
+
+    // An admin's own cash-up counts none of the cashier's.
+    await sell(admin, 'p1', { cashAmount: LATTE });
+    await admin.covers.confirm({ id: (await countNow(admin)).id });
+    await sell(cashier, 'p2', { cashAmount: TEA });
+    await pushAll();
+
+    expect(await admin.sync.deleteOrders({ before: tomorrow() })).toEqual({ deleted: 1 });
+    expect(partsOf(await countNow(cashier))).toEqual({ cash: [TEA, 0] });
+  });
+
+  it('keeps the orders of a cash-up erxes hasn’t counted yet, and takes those no cashier took', async () => {
     const { cashier, admin } = await shop();
 
     await sell(cashier, 'p2', { cashAmount: TEA });
-    await pushOutbox();
+    await cashier.covers.confirm({ id: (await countNow(cashier)).id });
+
+    const { id } = await sell(admin, 'p1', { cashAmount: LATTE });
+
+    // One from before orders had a cashier.
+    await db.update(orders).set({ userId: null, syncState: 'synced' }).where(eq(orders.id, id));
+    await db.update(orders).set({ syncState: 'synced' });
 
     expect(await admin.sync.deleteOrders({ before: tomorrow() })).toEqual({ deleted: 1 });
+    expect(await cashier.orders.list({})).toMatchObject({ total: 1 });
   });
 });
 

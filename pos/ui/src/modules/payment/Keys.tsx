@@ -14,7 +14,7 @@ const press = (value: string, key: string) => {
 };
 
 export const Keys = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
-  <div className="grid grid-cols-3 gap-2">
+  <div className="grid grid-cols-3 gap-2 snug:gap-1.5">
     {KEYS.map((key) => (
       <Button
         key={key}
@@ -22,7 +22,7 @@ export const Keys = ({ value, onChange }: { value: string; onChange: (value: str
         size="lg"
         tone={key === 'C' || key === 'CE' ? 'muted' : 'default'}
         aria-label={LABELS[key] ?? key}
-        className="h-12 w-full"
+        className="h-12 w-full snug:h-10"
         onClick={() => onChange(press(value, key))}
       >
         {key === 'CE' ? <IconBackspace /> : <span className="text-lg tabular-nums">{key}</span>}

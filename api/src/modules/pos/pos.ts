@@ -1,24 +1,27 @@
 import { ORPCError } from '@orpc/server';
-import { asc, eq, getTableColumns } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, isNull } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import type { Tx } from '#/db/client.ts';
-import { pos, posCovers, posTokens } from '#/db/schema.ts';
+import { pos, posCovers, posDevices } from '#/db/schema.ts';
 import { PaymentType, TILL_ORDER_TYPES } from '#/db/till.ts';
-import { checkReach } from '#/modules/places/access.ts';
+import { checkReach, reachOf, withinReach } from '#/modules/places/access.ts';
 import { sellingPlaceOf } from '#/modules/places/places.ts';
 import { reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 
 // A warehouse's or store's tills, as one POS: who works them, how they take money and what they
-// check. The place's POS hub pulls these with its token (`client/`), and its till sells by them,
-// offline too.
+// check. Each till (`devices.ts`) pulls these with its token (`client/`) and sells by them, offline
+// too.
 
 const { orgId: _orgId, ...columns } = getTableColumns(pos);
 
 const Pos = createSelectSchema(pos, { paymentTypes: z.array(PaymentType) })
   .omit({ orgId: true })
-  .extend({ hasToken: z.boolean() });
+  .extend({
+    /** Its tills: the devices set up for it and not disconnected. */
+    deviceCount: z.int().min(0),
+  });
 
 const Id = z.string().trim().min(1).max(100);
 
@@ -63,56 +66,69 @@ const posErrors = {
 
 export const notFound = () => new ORPCError('NOT_FOUND', { message: 'No such POS' });
 
-/** The POS with whether a hub has a token for it. */
-export const posFor = async (tx: Tx, id: string) => {
-  const [found] = await tx.select(columns).from(pos).where(eq(pos.id, id));
+const shown = (tx: Tx) => ({
+  ...columns,
+  deviceCount: tx.$count(
+    posDevices,
+    and(eq(posDevices.posId, pos.id), isNull(posDevices.disconnectedAt)),
+  ),
+});
+
+const posFor = async (tx: Tx, id: string) => {
+  const [found] = await tx.select(shown(tx)).from(pos).where(eq(pos.id, id));
 
   if (!found) throw notFound();
 
-  const [token] = await tx
-    .select({ posId: posTokens.posId })
-    .from(posTokens)
-    .where(eq(posTokens.posId, id));
-
-  return { ...found, hasToken: token !== undefined };
+  return found;
 };
 
+type Asker = Parameters<typeof checkReach>[0];
+
 /** A POS sells at a warehouse or a store the member works at. */
-const checkPlace = async (tx: Tx, member: { orgId: string; userId: string }, branchId: string) => {
+const checkPlace = async (tx: Tx, member: Asker, branchId: string) => {
   await sellingPlaceOf(tx, branchId);
   await checkReach(member, branchId);
+};
+
+/** The POS, refused to a member who does not work at its place. */
+const posInReach = async (tx: Tx, member: Asker, id: string) => {
+  const found = await posFor(tx, id);
+
+  await checkReach(member, found.branchId);
+
+  return found;
+};
+
+/** Refuses a member who does not work at the POS's place. */
+export const checkPosReach = async (tx: Tx, member: Asker, id: string) => {
+  await posInReach(tx, member, id);
 };
 
 const list = reads(PERMISSIONS.orderView, PERMISSIONS.settingsManage)
   .route({
     method: 'GET',
-    summary: 'List the places’ POSes, with whether a hub is set up for each',
+    summary:
+      'List the POSes of the places the member works at, with how many tills each has connected',
   })
   .input(z.object({}).optional())
   .output(z.object({ items: z.array(Pos) }))
-  .handler(async ({ context: { tx, member } }) => {
-    const rows = await tx.select(columns).from(pos).orderBy(asc(pos.createdAt));
-
-    // Tokens have no row-level security: the hub's request names no organisation.
-    const tokens = await tx
-      .select({ posId: posTokens.posId })
-      .from(posTokens)
-      .where(eq(posTokens.posOrgId, member.orgId));
-
-    const withToken = new Set(tokens.map((token) => token.posId));
-
-    return { items: rows.map((row) => ({ ...row, hasToken: withToken.has(row.id) })) };
-  });
+  .handler(async ({ context: { tx, member } }) => ({
+    items: await tx
+      .select(shown(tx))
+      .from(pos)
+      .where(withinReach(await reachOf(member), pos.branchId))
+      .orderBy(asc(pos.createdAt)),
+  }));
 
 const get = reads(PERMISSIONS.orderView, PERMISSIONS.settingsManage)
   .route({ method: 'GET', summary: 'Get a POS' })
   .input(z.object({ id: Id }))
   .output(Pos)
-  .handler(({ input, context: { tx } }) => posFor(tx, input.id));
+  .handler(({ input, context: { tx, member } }) => posInReach(tx, member, input.id));
 
 const create = writes(PERMISSIONS.settingsManage)
   .route({
-    summary: 'Give a warehouse or store its POS: its hub then sets up with a token issued for it',
+    summary: 'Give a warehouse or store its POS: devices are then set up as its tills',
   })
   .errors(posErrors)
   .input(PosFields.required({ name: true }).extend({ branchId: Id }))
@@ -132,24 +148,24 @@ const create = writes(PERMISSIONS.settingsManage)
   });
 
 const update = writes(PERMISSIONS.settingsManage)
-  .route({ summary: 'Change a POS; its hub pulls the change within a minute' })
+  .route({ summary: 'Change a POS; its tills pull the change within a minute' })
   .input(PosFields.extend({ id: Id }))
   .output(Pos)
-  .handler(async ({ input: { id, ...fields }, context: { tx } }) => {
-    await posFor(tx, id);
+  .handler(async ({ input: { id, ...fields }, context: { tx, member } }) => {
+    await checkPosReach(tx, member, id);
     await tx.update(pos).set(fields).where(eq(pos.id, id));
 
     return posFor(tx, id);
   });
 
 const remove = writes(PERMISSIONS.settingsManage)
-  .route({ summary: 'Remove a POS with its token and cash-ups; its orders stay' })
+  .route({ summary: 'Remove a POS with its tills and cash-ups; its orders stay' })
   .input(z.object({ id: Id }))
   .output(z.object({ id: z.string() }))
-  .handler(async ({ input, context: { tx } }) => {
-    await posFor(tx, input.id);
-    await tx.delete(posTokens).where(eq(posTokens.posId, input.id));
+  .handler(async ({ input, context: { tx, member } }) => {
+    await checkPosReach(tx, member, input.id);
     await tx.delete(posCovers).where(eq(posCovers.posId, input.id));
+    // Its devices and setup codes go with it.
     await tx.delete(pos).where(eq(pos.id, input.id));
 
     return { id: input.id };

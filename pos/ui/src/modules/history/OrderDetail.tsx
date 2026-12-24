@@ -3,13 +3,15 @@ import {
   IconHistory,
   IconInfoCircle,
   IconPackage,
+  IconPrinter,
   IconReceipt,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { Skeleton } from 'erxes-ui';
+import { Button, Skeleton } from 'erxes-ui';
 import { useConfig } from '@/hooks/useConfig';
 import { orpc } from '@/lib/orpc';
 import type { Order, Receipt } from '@/lib/types';
+import { usePrintReceipt } from '@/modules/receipt/Receipt';
 import { OrderChangeLogs } from './OrderChangeLogs';
 import { OrderItems } from './OrderItems';
 import { OrderOverview } from './OrderOverview';
@@ -68,6 +70,7 @@ export const useOrderDetail = (id: string) =>
 
 export const OrderDetail = ({ id, onClose }: { id: string; onClose: () => void }) => {
   const { isAdmin } = useConfig();
+  const printReceipt = usePrintReceipt();
   const { data: order, error } = useOrderDetail(id);
 
   const { data: receipts = [] } = useQuery(
@@ -91,6 +94,19 @@ export const OrderDetail = ({ id, onClose }: { id: string; onClose: () => void }
             <span className="truncate tabular-nums">{order.number}</span>
           ) : (
             <Skeleton className="h-4 w-32" />
+          )
+        }
+        actions={
+          order?.paidAt && (
+            <Button
+              variant="ghost"
+              className="flex-none"
+              aria-label="Баримт хэвлэх"
+              onClick={() => printReceipt(order.id, 'ebarimt')}
+            >
+              <IconPrinter />
+              Хэвлэх
+            </Button>
           )
         }
         onClose={onClose}

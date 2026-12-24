@@ -11,7 +11,8 @@ const ProductsTrail = () => {
   const categoryName = useActiveCategoryName();
 
   return (
-    <Breadcrumb className="min-w-0">
+    // A handheld has no room for it beside the search.
+    <Breadcrumb className="min-w-0 max-sm:hidden">
       <Breadcrumb.List className="flex-nowrap">
         <Breadcrumb.Item className="flex-none">
           <IconPackage className="size-4 text-muted-foreground" aria-hidden />

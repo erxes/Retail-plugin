@@ -2,13 +2,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useState } from 'react';
 import { orpc } from '@/lib/orpc';
-import { currentPosIdAtom } from '@/store/config.store';
+import { configAtom, currentPosIdAtom } from '@/store/config.store';
 import { sessionTokenAtom } from '@/store/session.store';
 import { LoginForm, type LoginValues } from './components/login';
+import { NoCashiers } from './NoCashiers';
 
 export const LoginContainer = () => {
   const [error, setError] = useState<string>();
   const posId = useAtomValue(currentPosIdAtom);
+  const config = useAtomValue(configAtom);
   const setToken = useSetAtom(sessionTokenAtom);
   const queryClient = useQueryClient();
 
@@ -28,6 +30,8 @@ export const LoginContainer = () => {
     setError(undefined);
     login.mutate({ ...values, posId });
   };
+
+  if (config?.users.length === 0) return <NoCashiers />;
 
   return <LoginForm loading={login.isPending} error={error} login={handleLogin} />;
 };

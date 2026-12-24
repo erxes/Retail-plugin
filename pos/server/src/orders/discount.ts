@@ -1,5 +1,6 @@
 import { ORPCError } from '@orpc/server';
 import type { ClientConfig } from '@retail/api/pos-client';
+import { isAdmin } from '#/auth/roles.ts';
 
 /**
  * The percent the cashier's direct discount takes off each sold line, checked against what the
@@ -14,8 +15,7 @@ export const directDiscountPercent = (
 ) => {
   if (!directDiscount || base <= 0) return 0;
 
-  const isAdmin = config.pos.adminIds.includes(userId);
-  const staff = config.pos.permissionConfig[isAdmin ? 'admins' : 'cashiers'];
+  const staff = config.pos.permissionConfig[isAdmin(config, userId) ? 'admins' : 'cashiers'];
   const limit = staff?.directDiscount ? (staff.directDiscountLimit ?? 0) : 0;
 
   if (!limit) {

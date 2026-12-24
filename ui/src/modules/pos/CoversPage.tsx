@@ -95,6 +95,22 @@ const PeriodCell = ({ cover }: { cover: Cover }) => {
   );
 };
 
+/** The POS and which of its tills: a place's cashiers each count at their own. */
+const TillCell = ({ cover, posName }: { cover: Cover; posName: string }) => {
+  const { t } = useTranslation('retail');
+
+  return (
+    <TextCell>
+      {[
+        posName,
+        cover.deviceNumber && t('till-number', 'Till {{number}}', { number: cover.deviceNumber }),
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    </TextCell>
+  );
+};
+
 const columnsOf = (
   t: Translate,
   posName: (id: string) => string,
@@ -103,8 +119,8 @@ const columnsOf = (
   {
     id: 'pos',
     header: head(IconCashRegister, t('pos', 'POS')),
-    size: 180,
-    cell: ({ row }) => <TextCell>{posName(row.original.posId)}</TextCell>,
+    size: 220,
+    cell: ({ row }) => <TillCell cover={row.original} posName={posName(row.original.posId)} />,
   },
   {
     id: 'cashier',

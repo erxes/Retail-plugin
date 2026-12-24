@@ -1,13 +1,12 @@
 import { IconChevronDown, IconCircleCheck, IconPrinter } from '@tabler/icons-react';
 import { Button, DropdownMenu, Spinner, toast } from 'erxes-ui';
 import { useAtomValue, useSetAtom } from 'jotai';
-import { useState } from 'react';
 import { useActiveOrder } from '@/hooks/useActiveOrder';
 import { useCartPrices } from '@/hooks/useCartPrices';
 import { useConfig } from '@/hooks/useConfig';
 import { useSaveOrder } from '@/hooks/useSaveOrder';
 import { formatMoney } from '@/lib/money';
-import { PrintReceipt } from '@/modules/receipt/Receipt';
+import { usePrintReceipt } from '@/modules/receipt/Receipt';
 import { cartAtom, cartChangedAtom } from '@/store/cart.store';
 import { setInitialAtom } from '@/store/order.store';
 import { checkoutDialogOpenAtom, currentPaymentTypeAtom } from '@/store/ui.store';
@@ -60,7 +59,7 @@ const OrderButton = ({
 );
 
 export const BuyAction = () => {
-  const [printing, setPrinting] = useState<string | null>(null);
+  const printReceipt = usePrintReceipt();
   const cart = useAtomValue(cartAtom);
   const changed = useAtomValue(cartChangedAtom);
   const { order } = useActiveOrder();
@@ -79,7 +78,7 @@ export const BuyAction = () => {
   const { save, loading, button } = useSaveOrder((saved, pressed) => {
     if (pressed === 'pay') openPayment();
 
-    if (pressed === 'customer') setPrinting(saved.id);
+    if (pressed === 'customer') printReceipt(saved.id, 'customer');
 
     if (pressed === 'order') {
       setInitial(config.pos.allowTypes[0]);
@@ -103,7 +102,7 @@ export const BuyAction = () => {
       />
       <Button
         size="lg"
-        className="h-9 min-w-0 flex-1 justify-between"
+        className="h-9 min-w-0 flex-1 justify-center @sm:justify-between"
         disabled={disabled}
         onClick={() => (order && !changed ? openPayment() : save('pay'))}
       >
@@ -111,11 +110,11 @@ export const BuyAction = () => {
           {loading && button === 'pay' && <Spinner size="sm" />}
           <span className="truncate">Төлбөр төлөх</span>
         </span>
-        <span className="flex-none tabular-nums">{formatMoney(total, currency)}</span>
+        {/* A narrow cart has it right above. */}
+        <span className="hidden flex-none tabular-nums @sm:inline">
+          {formatMoney(total, currency)}
+        </span>
       </Button>
-      {printing && (
-        <PrintReceipt orderId={printing} kind="customer" onDone={() => setPrinting(null)} />
-      )}
     </div>
   );
 };

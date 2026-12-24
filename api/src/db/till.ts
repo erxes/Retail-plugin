@@ -25,6 +25,11 @@ export const TILL_BUYER_TYPES = ['customer', 'company', 'user'] as const;
 /** Who a till looks up and sells to: a person, or a company. */
 export const BUYER_KINDS = ['customer', 'company'] as const;
 
+/** What a till's app runs on. */
+export const TILL_PLATFORMS = ['windows', 'mac', 'linux', 'android', 'ios'] as const;
+
+export type TillPlatform = (typeof TILL_PLATFORMS)[number];
+
 /** A cash-up is `new` until confirmed; `reconf`: the office sent it back to count again. */
 export const COVER_STATUSES = ['new', 'reconf', 'confirm'] as const;
 

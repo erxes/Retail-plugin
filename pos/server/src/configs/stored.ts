@@ -1,63 +1,111 @@
 import { ORPCError } from '@orpc/server';
 import { ClientConfig } from '@retail/api/pos-client';
-import { eq, getTableColumns } from 'drizzle-orm';
+import { and, eq, getTableColumns, isNotNull } from 'drizzle-orm';
 import { db } from '#/db/client.ts';
 import { poses } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
-import { configRevision, pullConfig } from './cloud.ts';
+import { configRevision, isDisconnected, type PosLink, pullConfig } from './cloud.ts';
 
 /**
- * Pulls the config and keeps it with the token, replacing what the hub had for that POS. Each
- * device reads it again once it sees the new `pulledAt` (`configs.list`).
+ * Each POS's config as its last pull made it: every call reads it, and a whole catalog is in it,
+ * too much to read from the database again.
  */
-export const savePos = async (token: string) => {
-  const pulled = await pullConfig(token);
+const read = new Map<string, { pulledAt: number; config: ClientConfig }>();
 
-  const row = {
-    name: pulled.pos.name,
-    token,
-    config: pulled,
-    revision: pulled.pos.configRevision,
+/**
+ * The POS's config as its retail has it now, as the hub keeps it. Another POS's is refused: an address
+ * could name one POS as it is connected and send another's after.
+ */
+const pull = async ({ posId, retailUrl, token }: PosLink) => {
+  const config = await pullConfig({ retailUrl, token });
+
+  if (config.pos.id !== posId) {
+    throw new ORPCError('BAD_GATEWAY', {
+      message: 'erxes өөр кассын тохиргоо илгээсэн тул хүлээж авсангүй: менежертээ хэлнэ үү',
+    });
+  }
+
+  return {
+    name: config.pos.name,
+    config,
+    revision: config.pos.configRevision,
     pulledAt: new Date(),
   };
+};
+
+const remember = (posId: string, { config, pulledAt }: Awaited<ReturnType<typeof pull>>) => {
+  read.set(posId, { pulledAt: pulledAt.getTime(), config });
+
+  return config;
+};
+
+/** Adds a POS the device was connected to, or gives the one it has its new token and config. */
+export const addPos = async (link: PosLink) => {
+  const fresh = await pull(link);
+  const row = { ...fresh, retailUrl: link.retailUrl, token: link.token };
 
   await db
     .insert(poses)
-    .values({ id: pulled.pos.id, ...row })
+    .values({ id: link.posId, ...row })
     .onConflictDoUpdate({ target: poses.id, set: row });
 
-  return pulled;
+  return remember(link.posId, fresh);
 };
 
 /**
- * Pulls each POS's config whose revision in erxes moved past the one the hub has: settings, menu,
- * prices, tables and till passwords saved in erxes reach the till with no one pressing Sync.
+ * Pulls the POS's config again, replacing what the hub had. Each device reads it again once it sees
+ * the new `pulledAt` (`configs.list`). Connected again meanwhile, the POS has another token, and a
+ * pull of its own; taken off the device, it doesn't come back.
  */
-export const pullChanged = async () => {
-  const all = await db.select({ token: poses.token, revision: poses.revision }).from(poses);
+export const savePos = async (link: PosLink) => {
+  const fresh = await pull(link);
 
-  await Promise.all(
-    all.map(async (pos) => {
-      const { revision } = await configRevision(pos.token);
+  await db
+    .update(poses)
+    .set(fresh)
+    .where(and(eq(poses.id, link.posId), eq(poses.token, link.token)));
 
-      if (revision !== pos.revision) await savePos(pos.token);
-    }),
-  );
+  return remember(link.posId, fresh);
 };
 
-/** Each POS's config as its last pull made it: every call reads it, and a whole catalog is in it. */
-const read = new Map<string, { pulledAt: number; config: ClientConfig }>();
+/** Drops what is remembered of a POS taken off the device. */
+export const forgetPos = (posId: string) => read.delete(posId);
+
+/**
+ * The POSes with a retail to ask: one from before devices had tokens of their own has none until it
+ * is connected again.
+ */
+export const connectedPoses = () =>
+  db
+    .select({
+      posId: poses.id,
+      retailUrl: poses.retailUrl,
+      token: poses.token,
+      revision: poses.revision,
+    })
+    .from(poses)
+    .where(isNotNull(poses.retailUrl));
+
+/**
+ * Pulls the POS's config once its revision in erxes moved past the one the hub has: settings, menu,
+ * prices, tables and till passwords saved in erxes reach the till with no one pressing Sync.
+ */
+export const pullChanged = async (pos: PosLink & { revision: number | null }) => {
+  const { revision } = await configRevision(pos);
+
+  if (revision !== pos.revision) await savePos(pos);
+};
 
 const { config: _config, ...posColumns } = getTableColumns(poses);
 
 /**
  * The hub's POS with its config, or NOT_FOUND. A config an older hub kept, in a shape this one
- * can't read, is pulled again; offline, the till is told to sync once it is back.
+ * can't read, is pulled again; offline, by the first call once the internet is back.
  */
 export const storedPos = async (posId: string) => {
   const [row] = await db.select(posColumns).from(poses).where(eq(poses.id, posId));
 
-  if (!row) throw new ORPCError('NOT_FOUND', { message: 'This hub has no such POS' });
+  if (!row) throw new ORPCError('NOT_FOUND', { message: 'Энэ төхөөрөмжид ийм касс алга' });
 
   const pulledAt = row.pulledAt.getTime();
   const known = read.get(posId);
@@ -75,9 +123,11 @@ export const storedPos = async (posId: string) => {
 
   logger.warn({ posId, issues: parsed.error.issues }, 'the kept config is outdated: pulling again');
 
-  const config = await savePos(row.token).catch((error: unknown) => {
+  const config = await savePos({ ...row, posId }).catch((error: unknown) => {
+    if (isDisconnected(error)) throw error;
+
     throw new ORPCError('SERVICE_UNAVAILABLE', {
-      message: 'Тохиргоо хуучирсан байна: интернэт холбогдсоны дараа Sync Config дарна уу',
+      message: 'Кассын тохиргоо хуучирсан байна: интернэтэд холбогдоход өөрөө шинэчлэгдэнэ',
       cause: error,
     });
   });

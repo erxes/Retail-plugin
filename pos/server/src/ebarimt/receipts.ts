@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { db } from '#/db/client.ts';
 import { receipts } from '#/db/schema.ts';
 import { tillProcedure } from '#/orders/orders.ts';
-import { sendReceipt } from './issue.ts';
+import { sendReceipt } from './send.ts';
 
 /** A receipt as the till prints and lists it: everything but what went to and came from PosAPI. */
 const ReceiptRow = createSelectSchema(receipts).omit({ request: true, response: true });

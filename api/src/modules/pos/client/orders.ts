@@ -1,17 +1,18 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { inTurn, type Tx, withOrg } from '#/db/client.ts';
 import { companies, customers, ebarimtReceipts, orderLines, orders, pos } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
 import { stockPlaceOf } from '#/modules/places/places.ts';
 import { type CoreProduct, lineProduct, lookupProducts } from '#/modules/products/core.ts';
 import { queueJob } from '#/modules/ebarimt/queue.ts';
+import { unreachable } from '#/modules/ebarimt/register.ts';
 import { orderWithLines } from '#/modules/selling/rows.ts';
 import { moveTo } from '#/modules/selling/steps.ts';
 import { referenceOf, syncOrder } from '#/modules/selling/sync.ts';
 import { vatOf } from '#/modules/selling/totals.ts';
 import { nextNumber } from '#/modules/stock/numbers.ts';
 import { notFound } from '../pos.ts';
-import type { PosRef } from './config.ts';
+import type { PosRef } from '../tokens.ts';
 import type { ClientOrder, TillReceipt } from './schemas.ts';
 
 // A till's paid orders come to retail through `/pos-client/orders`: each becomes a delivered POS
@@ -21,8 +22,19 @@ import type { ClientOrder, TillReceipt } from './schemas.ts';
 
 type Order = Awaited<ReturnType<typeof orderWithLines>>;
 
-/** The hub's id for an order is its client key, as an app's is. */
+/** Why an order can't be saved, in the words of the cashier, who reads them beside it on the till. */
+class Refusal extends Error {}
+
+/**
+ * The order as retail has it, or null: the hub's id for it is its client key, as an app's is. A till
+ * that gave up on an answer sends the order again while its first push still runs: one waits here for
+ * the other, and finds what it made.
+ */
 const pushedBefore = async (tx: Tx, branchId: string, hubId: string) => {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`retail_pos_order:${hubId}`}, 0))`,
+  );
+
   const [found] = await tx
     .select({ id: orders.id })
     .from(orders)
@@ -192,7 +204,7 @@ const saveOrder = async (ref: PosRef, pushed: ClientOrder) => {
 
   const unknown = pushed.lines.find((line) => !products.has(line.productId));
 
-  if (unknown) throw new Error(`No such product: ${unknown.productId}`);
+  if (unknown) throw new Refusal(`erxes-д ийм бараа алга: ${unknown.name}. Менежертээ хэлнэ үү`);
 
   return withOrg(ref.orgId, async (tx) => {
     const [settings] = await tx
@@ -202,7 +214,7 @@ const saveOrder = async (ref: PosRef, pushed: ClientOrder) => {
 
     if (!settings) throw notFound();
 
-    if (!pushed.paidAt) throw new Error('Only a paid order comes to retail');
+    if (!pushed.paidAt) throw new Refusal('Төлөгдөөгүй захиалгыг erxes хүлээж авахгүй');
 
     const order =
       (await pushedBefore(tx, settings.branchId, pushed.id)) ??
@@ -221,18 +233,26 @@ const saveOrder = async (ref: PosRef, pushed: ClientOrder) => {
   });
 };
 
-const describe = (error: unknown) =>
-  error instanceof Error ? error.message : 'The order could not be saved';
+const wordsOf = (error: unknown) =>
+  error instanceof Refusal
+    ? error.message
+    : 'erxes энэ захиалгыг хадгалж чадсангүй: менежертээ хэлнэ үү';
 
-/** Each order's id in retail, or why it was refused; one refused leaves the rest saved. */
+/**
+ * Each order's id in retail, or why it was refused; one refused leaves the rest saved. With core out
+ * of reach none can be judged, so the push fails whole: the till keeps it and sends it again, and
+ * what was saved of it is found then.
+ */
 export const saveOrders = (ref: PosRef, pushed: ClientOrder[]) =>
   inTurn(pushed, (order) =>
     saveOrder(ref, order).then(
       (id) => ({ clientId: order.id, id }),
       (error: unknown) => {
+        if (unreachable(error)) throw error;
+
         logger.warn({ err: error, ...ref, clientId: order.id }, 'a till order was refused');
 
-        return { clientId: order.id, error: describe(error) };
+        return { clientId: order.id, error: wordsOf(error) };
       },
     ),
   );

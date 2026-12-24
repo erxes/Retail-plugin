@@ -12,6 +12,7 @@ const Money = ({ amount }: { amount: number }) => {
   return formatMoney(amount, currency);
 };
 
+/** What a product sold for comes before its category: a tablet has no room for both. */
 const columns: RecordTableColumnDef<ProductRow>[] = [
   {
     id: 'rank',
@@ -35,20 +36,6 @@ const columns: RecordTableColumnDef<ProductRow>[] = [
     ),
   },
   {
-    id: 'category',
-    size: 160,
-    header: () => <RecordTable.InlineHead icon={IconCategory} label="Ангилал" />,
-    cell: ({ row }) => (
-      <RecordTableInlineCell>
-        {row.original.category ? (
-          <Badge variant="secondary">{row.original.category}</Badge>
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        )}
-      </RecordTableInlineCell>
-    ),
-  },
-  {
     id: 'count',
     size: 100,
     header: () => <RecordTable.InlineHead icon={IconStack2} label="Тоо" />,
@@ -67,6 +54,20 @@ const columns: RecordTableColumnDef<ProductRow>[] = [
         <span className="font-semibold tabular-nums">
           <Money amount={row.original.amount} />
         </span>
+      </RecordTableInlineCell>
+    ),
+  },
+  {
+    id: 'category',
+    size: 160,
+    header: () => <RecordTable.InlineHead icon={IconCategory} label="Ангилал" />,
+    cell: ({ row }) => (
+      <RecordTableInlineCell>
+        {row.original.category ? (
+          <Badge variant="secondary">{row.original.category}</Badge>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
       </RecordTableInlineCell>
     ),
   },

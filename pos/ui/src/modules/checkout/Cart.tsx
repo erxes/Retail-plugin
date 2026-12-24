@@ -31,11 +31,18 @@ const PickBar = ({
       onCheckedChange={(checked) => onPickAll(checked)}
     />
     <span className="min-w-0 flex-1 font-medium">{picked} сонгосон</span>
-    <Button size="sm" tone="destructive" variant="ghost" disabled={picked === 0} onClick={onRemove}>
+    <Button
+      size="sm"
+      tone="destructive"
+      variant="ghost"
+      className="pointer-coarse:h-8"
+      disabled={picked === 0}
+      onClick={onRemove}
+    >
       <IconTrash />
       Хасах
     </Button>
-    <Button size="sm" variant="ghost" tone="muted" onClick={onDone}>
+    <Button size="sm" variant="ghost" tone="muted" className="pointer-coarse:h-8" onClick={onDone}>
       Болих
     </Button>
   </div>
@@ -64,7 +71,7 @@ const CartHead = ({ onPick }: { onPick: () => void }) => (
   <div
     className={cn(
       CART_COLUMNS.row,
-      'shrink-0 border-b py-1.5 text-xs font-medium text-muted-foreground',
+      'shrink-0 border-b py-1.5 text-xs font-medium text-muted-foreground pointer-coarse:py-0.5',
     )}
   >
     <Button
@@ -73,13 +80,14 @@ const CartHead = ({ onPick }: { onPick: () => void }) => (
       tone="muted"
       aria-label="Сонгож хасах"
       title="Сонгож хасах"
-      className="size-5 flex-none"
+      className="size-5 flex-none pointer-coarse:size-8"
       onClick={onPick}
     >
       <IconListCheck />
     </Button>
     <span className="min-w-0 flex-1">Бараа</span>
-    <span className={cn(CART_COLUMNS.count, 'text-center')}>Тоо</span>
+    {/* A narrow cart has the count under the total (CartItem.tsx). */}
+    <span className={cn(CART_COLUMNS.count, 'hidden text-center @sm:block')}>Тоо</span>
     <span className={CART_COLUMNS.total}>Дүн</span>
     <span className={CART_COLUMNS.more} />
   </div>
@@ -102,7 +110,8 @@ export const Cart = () => {
   if (!cart.length) return <EmptyCart />;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // Never less than a line or two: with a keyboard up, the whole cart scrolls instead.
+    <div className="flex min-h-44 flex-1 flex-col">
       {picking ? (
         <PickBar
           total={cart.length}

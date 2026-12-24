@@ -3,7 +3,7 @@ import { atom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 import type { Order, OrderType } from '@/lib/types';
 import { activeOrderIdAtom, cartAtom, cartChangedAtom } from './cart.store';
-import { draftCartIdAtom } from './cartAudit.store';
+import { draftIdAtom } from './cartAudit.store';
 import { checkoutDialogOpenAtom, currentPaymentTypeAtom } from './ui.store';
 
 export const orderTypeAtom = atomWithStorage<OrderType>('orderType', 'take');
@@ -35,7 +35,7 @@ export const setInitialAtom = atom(null, (_get, set, firstType?: OrderType) => {
   set(cartAtom, []);
   set(cartChangedAtom, false);
   set(activeOrderIdAtom, null);
-  set(draftCartIdAtom, null);
+  set(draftIdAtom, null);
   set(orderTypeAtom, firstType ?? 'take');
   set(descriptionAtom, '');
   set(dueAtAtom, '');
@@ -64,6 +64,7 @@ export const openOrderAtom = atom(null, (get, set, order: Order) => {
   const drafts = sameOrder && get(cartAtom).length === lines.length ? get(cartAtom) : [];
 
   set(activeOrderIdAtom, order.id);
+  set(draftIdAtom, null);
   set(orderTypeAtom, order.type);
   set(descriptionAtom, order.description ?? '');
   // The field keeps the local time it shows, as `new Date(dueAt)` reads it back on save; an ISO

@@ -1,7 +1,16 @@
-import { scrypt, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { scryptAsync } from '@noble/hashes/scrypt.js';
+import { z } from 'zod';
 
-const derive = promisify(scrypt);
+/** The cost retail makes its hashes with, Node's default (api/src/modules/pos/tokens.ts). */
+const COST = { N: 16_384, r: 8, p: 1 };
+
+/** How long the check holds the hub at a time in Node: other devices' calls are answered between. */
+const HOLD_MS = 25;
+
+/** Compares every byte, so how long it takes says nothing of where they differ. */
+const sameBytes = (one: Uint8Array, other: Uint8Array) =>
+  one.length === other.length &&
+  one.reduce((differs, byte, index) => differs | (byte ^ (other[index] ?? 0)), 0) === 0;
 
 /** Whether `password` matches a `scrypt$<salt>$<key>` hash from the retail API's POS settings. */
 export const passwordMatches = async (password: string, hash: string) => {
@@ -9,10 +18,13 @@ export const passwordMatches = async (password: string, hash: string) => {
 
   if (scheme !== 'scrypt' || !salt || !key) return false;
 
-  const expected = Buffer.from(key, 'base64url');
-  const actual = await derive(password, Buffer.from(salt, 'base64url'), expected.length);
+  const expected = z.util.base64urlToUint8Array(key);
 
-  return actual instanceof Buffer && actual.length === expected.length
-    ? timingSafeEqual(actual, expected)
-    : false;
+  const actual = await scryptAsync(password, z.util.base64urlToUint8Array(salt), {
+    ...COST,
+    dkLen: expected.length,
+    asyncTick: HOLD_MS,
+  });
+
+  return sameBytes(actual, expected);
 };

@@ -14,7 +14,7 @@ import { useConfig } from '@/hooks/useConfig';
 import { formatMoney, toMajor, toMinor } from '@/lib/money';
 import { orpc, refreshOrders } from '@/lib/orpc';
 import { shortNumber } from '@/lib/utils';
-import type { Order } from '@/lib/types';
+import type { Order, Receipt } from '@/lib/types';
 import { paidByType, paymentLabel } from '@/modules/payment/labels';
 import { useOrderDetail } from './OrderDetail';
 import { PanelEmpty, PanelLoading, SidePanelHeader } from '@/modules/records/SidePanel';
@@ -75,19 +75,34 @@ const useReturnForm = (order: Order) => {
   return { form, types };
 };
 
+/** The return is saved either way; a tax receipt that didn't go back is the cashier's to see to. */
+const tellReturned = (receipts: Receipt[]) => {
+  const left = receipts.find((receipt) => receipt.kind === 'return' && receipt.status === 'failed');
+
+  if (left)
+    toast({
+      variant: 'warning',
+      title: 'Буцаалт хадгалагдлаа, и-баримт нь буцаагдсангүй',
+      description: left.error ?? 'Захиалгын «И-баримт» хэсгээс дахин илгээнэ үү.',
+    });
+  else toast({ variant: 'success', description: 'Буцаалт амжилттай хадгалагдлаа' });
+};
+
 const useReturn = (onDone: () => void) => {
   const queryClient = useQueryClient();
 
   return useMutation(
     orpc.orders.return.mutationOptions({
-      onSuccess: async () => {
-        toast({ description: 'Буцаалт амжилттай хадгалагдлаа', variant: 'success' });
+      onSuccess: async ({ id }) => {
         onDone();
         await Promise.all([
           refreshOrders(queryClient),
           queryClient.invalidateQueries({ queryKey: orpc.receipts.key() }),
           queryClient.invalidateQueries({ queryKey: orpc.logs.key() }),
         ]);
+        tellReturned(
+          await queryClient.query(orpc.receipts.ofOrder.queryOptions({ input: { orderId: id } })),
+        );
       },
       onError: ({ message }) => toast({ description: message, variant: 'destructive' }),
     }),

@@ -1,10 +1,11 @@
 import { type ClientOrder, PushCoverAnswer, PushOrdersAnswer } from '@retail/api/pos-client';
-import { ORPCError } from '@orpc/server';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, notExists } from 'drizzle-orm';
 import type { z } from 'zod';
-import { callRetail } from '#/configs/cloud.ts';
+import { callRetail, mustWait, type PosLink } from '#/configs/cloud.ts';
 import { db } from '#/db/client.ts';
-import { covers, orderItems, orders, poses, receipts } from '#/db/schema.ts';
+import { covers, orderItems, orders, receipts } from '#/db/schema.ts';
+import { inTurn, oneAtATimeBy } from '#/db/turns.ts';
+import { logger } from '#/logger.ts';
 
 type Order = typeof orders.$inferSelect;
 
@@ -12,7 +13,7 @@ type Item = typeof orderItems.$inferSelect;
 
 type Receipt = typeof receipts.$inferSelect;
 
-/** A receipt as sales keeps it: the hub's own bookkeeping stays here. */
+/** A receipt as retail keeps it: the hub's own bookkeeping stays here. */
 const wireReceipt = ({
   posId: _posId,
   orderId: _orderId,
@@ -61,87 +62,107 @@ const wireOrder = (
   receipts: issued.map(wireReceipt),
 });
 
-/** Sends a POS's waiting orders to retail; each is marked synced, or refused with why. */
-const pushOrders = async (posId: string, token: string) => {
-  const waiting = await db
-    .select()
-    .from(orders)
-    .where(and(eq(orders.posId, posId), eq(orders.syncState, 'pending')))
-    .orderBy(asc(orders.paidAt))
-    .limit(BATCH);
+/** Keeps what came of a pushed order: one changed again while on its way stays pending. */
+const settle = (sent: Order, outcome: { id?: string; error?: string }) =>
+  db
+    .update(orders)
+    .set(
+      outcome.error
+        ? { syncState: 'refused', syncError: outcome.error }
+        : {
+            syncState: 'synced',
+            syncError: null,
+            syncedAt: new Date(),
+            retailId: outcome.id ?? null,
+          },
+    )
+    .where(and(eq(orders.id, sent.id), eq(orders.updatedAt, sent.updatedAt)));
 
-  if (!waiting.length) return 0;
+/** Sends these orders to retail; each is marked synced, or refused with why. */
+const send = async (pos: PosLink, batch: Order[]): Promise<void> => {
+  const ids = batch.map((order) => order.id);
 
   const items = await db
     .select()
     .from(orderItems)
-    .where(
-      inArray(
-        orderItems.orderId,
-        waiting.map((order) => order.id),
-      ),
-    )
+    .where(inArray(orderItems.orderId, ids))
     .orderBy(asc(orderItems.position));
 
   const issued = await db
     .select()
     .from(receipts)
-    .where(
-      inArray(
-        receipts.orderId,
-        waiting.map((order) => order.id),
-      ),
-    )
+    .where(inArray(receipts.orderId, ids))
     .orderBy(asc(receipts.createdAt));
 
-  const answer = await callRetail(token, '/orders', PushOrdersAnswer, {
-    orders: waiting.map((order) =>
+  const body = {
+    orders: batch.map((order) =>
       wireOrder(
         order,
         items.filter((item) => item.orderId === order.id),
         issued.filter((receipt) => receipt.orderId === order.id),
       ),
     ),
-  });
+  };
 
-  // One changed again while it was on its way stays pending for the next push.
-  await Promise.all(
-    answer.orders.map((outcome) => {
-      const sent = waiting.find((order) => order.id === outcome.clientId);
+  const answer = await callRetail(pos, '/orders', PushOrdersAnswer, body).catch(
+    (error: unknown) => {
+      if (mustWait(error) || !(error instanceof Error)) throw error;
 
-      return db
-        .update(orders)
-        .set(
-          outcome.error
-            ? { syncState: 'refused', syncError: outcome.error }
-            : {
-                syncState: 'synced',
-                syncError: null,
-                syncedAt: new Date(),
-                retailId: outcome.id ?? null,
-              },
-        )
-        .where(
-          and(
-            eq(orders.id, outcome.clientId),
-            eq(orders.updatedAt, sent?.updatedAt ?? new Date(0)),
-          ),
-        );
-    }),
+      return error;
+    },
   );
 
-  return waiting.length;
+  if (!(answer instanceof Error)) {
+    const outcomes = new Map(answer.orders.map((outcome) => [outcome.clientId, outcome]));
+
+    // Every order sent is settled, or a full batch of ones left waiting would go again at once.
+    await inTurn(batch, (order) =>
+      settle(order, outcomes.get(order.id) ?? { error: 'erxes энэ захиалгад хариу өгсөнгүй' }),
+    );
+
+    return;
+  }
+
+  // None of them got in: one can't be read, or together they are too big for a proxy on the way. In
+  // halves the others get through, and what is wrong is left alone with why.
+  const [order, ...others] = batch;
+  const half = Math.ceil(batch.length / 2);
+
+  if (order && !others.length) await settle(order, { error: answer.message });
+  else await inTurn([batch.slice(0, half), batch.slice(half)], (part) => send(pos, part));
 };
 
-const pushCovers = async (posId: string, token: string) => {
+/** An order whose eBarimt receipt is still to come: it goes with it, and stays here to be found. */
+const receiptToCome = db
+  .select({ id: receipts.id })
+  .from(receipts)
+  .where(and(eq(receipts.orderId, orders.id), eq(receipts.status, 'pending')));
+
+/** Sends the POS's waiting orders, the first paid first, batch by batch until one isn't full. */
+const pushOrders = async (pos: PosLink): Promise<void> => {
+  const waiting = await db
+    .select()
+    .from(orders)
+    .where(
+      and(eq(orders.posId, pos.posId), eq(orders.syncState, 'pending'), notExists(receiptToCome)),
+    )
+    .orderBy(asc(orders.paidAt))
+    .limit(BATCH);
+
+  if (waiting.length) await send(pos, waiting);
+
+  if (waiting.length === BATCH) await pushOrders(pos);
+};
+
+const pushCovers = async (pos: PosLink) => {
   const waiting = await db
     .select()
     .from(covers)
-    .where(and(eq(covers.posId, posId), eq(covers.syncState, 'pending')));
+    .where(and(eq(covers.posId, pos.posId), eq(covers.syncState, 'pending')));
 
   await Promise.all(
     waiting.map((cover) =>
-      callRetail(token, '/covers', PushCoverAnswer, {
+      callRetail(pos, '/covers', PushCoverAnswer, {
         id: cover.id,
         status: cover.status,
         beginAt: cover.beginAt,
@@ -156,8 +177,7 @@ const pushCovers = async (posId: string, token: string) => {
             .set({ syncState: 'synced', syncError: null })
             .where(eq(covers.id, cover.id)),
         async (error: unknown) => {
-          // Out of reach: it waits for the next push.
-          if (!(error instanceof ORPCError) || error.code === 'SERVICE_UNAVAILABLE') throw error;
+          if (mustWait(error) || !(error instanceof Error)) throw error;
 
           await db
             .update(covers)
@@ -169,22 +189,38 @@ const pushCovers = async (posId: string, token: string) => {
   );
 };
 
-/** Pushes batches until one isn't full. */
-const pushAllOrders = async (posId: string, token: string): Promise<void> => {
-  if ((await pushOrders(posId, token)) === BATCH) await pushAllOrders(posId, token);
+const oneOfPos = oneAtATimeBy();
+
+/**
+ * Pushes the POS's outbox: its paid orders, then its confirmed cash-ups. One push of a POS at a time,
+ * whoever asks: two at once would send the same orders twice.
+ */
+export const pushOutbox = (pos: PosLink) =>
+  oneOfPos(pos.posId, async () => {
+    await pushOrders(pos);
+    await pushCovers(pos);
+  });
+
+/** Puts what retail refused back in the outbox: what refused it may have passed. */
+export const waitAgain = async (posId: string) => {
+  await db
+    .update(orders)
+    .set({ syncState: 'pending' })
+    .where(and(eq(orders.posId, posId), eq(orders.syncState, 'refused')));
+  await db
+    .update(covers)
+    .set({ syncState: 'pending' })
+    .where(and(eq(covers.posId, posId), eq(covers.syncState, 'refused')));
 };
 
-/** Pushes every POS's outbox. */
-export const pushOutbox = async (posId?: string) => {
-  const targets = await db
-    .select({ id: poses.id, token: poses.token })
-    .from(poses)
-    .where(posId ? eq(poses.id, posId) : undefined);
-
-  await Promise.all(
-    targets.map(async (pos) => {
-      await pushAllOrders(pos.id, pos.token);
-      await pushCovers(pos.id, pos.token);
-    }),
-  );
+/** Pushes what waits, and what retail refused before too. */
+export const sendAgain = async (pos: PosLink) => {
+  await waitAgain(pos.posId);
+  await pushOutbox(pos);
 };
+
+/** `sendAgain`, its failure only logged: the next round of the outbox sends the rest. */
+export const sendAgainQuietly = (pos: PosLink) =>
+  sendAgain(pos).catch((error: unknown) => {
+    logger.warn({ err: error, posId: pos.posId }, 'what waits goes with the next round');
+  });

@@ -110,18 +110,11 @@ const PlaceMenu = ({ row }: { row: Row }) => {
   );
 };
 
-/** Whether the place has its POS, and its hub is set up. */
+/** How many tills the place has connected; nothing where it has no POS. */
 const TillsCell = ({ branchId }: { branchId: string }) => {
-  const { t } = useTranslation('retail');
-  const pos = usePosList().data?.items.find((one) => one.branchId === branchId);
+  const tills = usePosList().data?.items.find((one) => one.branchId === branchId)?.deviceCount;
 
-  if (!pos) return <TextCell>{''}</TextCell>;
-
-  return (
-    <TextCell muted={!pos.hasToken}>
-      {pos.hasToken ? t('yes', 'Yes') : t('hub-not-set-up', 'Not set up')}
-    </TextCell>
-  );
+  return <TextCell muted={tills === 0}>{tills ?? ''}</TextCell>;
 };
 
 const YesCell = ({ value }: { value: boolean }) => {

@@ -5,7 +5,7 @@ import { companies, customers } from '#/db/schema.ts';
 import { companiesMatching } from '#/modules/contacts/companies.ts';
 import { customersMatching } from '#/modules/contacts/customers.ts';
 import { findCompany } from '#/modules/ebarimt/register.ts';
-import type { PosRef } from './config.ts';
+import type { PosRef } from '../tokens.ts';
 import type { CompanyLookup, PosBuyer } from './contract.ts';
 import type { PosBuyerCreate, PosBuyerSearch } from './schemas.ts';
 

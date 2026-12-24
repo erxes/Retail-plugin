@@ -25,14 +25,14 @@ const ReportSkeleton = () => (
   <div
     role="status"
     aria-label="Тайлан бэлдэж байна"
-    className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-6 py-6"
+    className="@container mx-auto flex w-full max-w-5xl flex-col gap-4 px-6 py-6"
   >
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 @4xl:grid-cols-4">
       {Array.from({ length: 4 }, (_, index) => (
         <Skeleton key={index} radius="lg" className="h-20" />
       ))}
     </div>
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 @2xl:grid-cols-2">
       <Skeleton radius="lg" className="h-40" />
       <Skeleton radius="lg" className="h-40" />
     </div>

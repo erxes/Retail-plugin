@@ -1,11 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test';
-import { db, sqlite } from '#/db/client.ts';
-import { runMigrations } from '#/db/migrate.ts';
-import { poses } from '#/db/schema.ts';
-import { answer, startRetailApi } from './retailApi.ts';
+import { describe, expect, it } from 'vite-plus/test';
+import { startSuite } from './suite.ts';
 import { till } from './till.ts';
 
-const server = startRetailApi();
+startSuite();
 
 const lets = (limit: number) => ({
   permissionConfig: { cashiers: { directDiscount: true, directDiscountLimit: limit } },
@@ -13,20 +10,6 @@ const lets = (limit: number) => ({
 
 // Two lattes: 1,700,000 before the discount.
 const lattes = { type: 'take' as const, items: [{ productId: 'p1', quantity: 2 }] };
-
-beforeAll(async () => {
-  await runMigrations();
-});
-
-beforeEach(async () => {
-  answer.status = 200;
-  await db.delete(poses);
-});
-
-afterAll(() => {
-  server.close();
-  sqlite.close();
-});
 
 describe('direct discount', () => {
   it('takes a percent off every sold line and keeps it on the order', async () => {

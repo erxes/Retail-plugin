@@ -8,9 +8,9 @@ const Issued = ({ receipt, order }: { receipt: Receipt; order: Order }) => {
   const money = (amount: number) => formatMoney(amount, currency);
 
   return (
-    <div className="receipt-print__section flex items-center gap-2">
-      {receipt.qrData && <QRCodeSVG value={receipt.qrData} size={96} />}
-      <div className="space-y-0.5 text-2xs">
+    <div className="receipt-print__section receipt-print__ebarimt">
+      {receipt.qrData && <QRCodeSVG value={receipt.qrData} className="receipt-print__qr" />}
+      <div className="min-w-0 space-y-0.5 text-2xs">
         <p>
           ДДТД: <span className="font-semibold break-all">{receipt.billId}</span>
         </p>

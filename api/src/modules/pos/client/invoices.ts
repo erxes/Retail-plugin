@@ -7,7 +7,7 @@ import { core } from '#/core.ts';
 import { withOrg } from '#/db/client.ts';
 import { pos } from '#/db/schema.ts';
 import { notFound } from '../pos.ts';
-import type { PosRef } from './config.ts';
+import type { PosRef } from '../tokens.ts';
 import { TillInvoice } from './contract.ts';
 import type { TillInvoiceCreate, TillInvoiceRef } from './schemas.ts';
 
@@ -33,7 +33,9 @@ export const createTillInvoice = async (ref: PosRef, input: z.infer<typeof TillI
   const till = await tillOf(ref);
 
   if (!till.gatewayIds.includes(input.gatewayId))
-    throw new ORPCError('BAD_REQUEST', { message: 'This POS takes no payments through it' });
+    throw new ORPCError('BAD_REQUEST', {
+      message: 'Энэ касс уг хэрэгслээр төлбөр авахаа больсон: тохиргоогоо шинэчилнэ үү',
+    });
 
   const invoice = await core
     .forOrg(ref.orgId)
@@ -64,7 +66,7 @@ const ownInvoice = async ({ orgId, posId }: PosRef, id: string) => {
     invoice.referenceType !== REFERENCE_TYPE ||
     invoice.metadata['posId'] !== posId
   )
-    throw new ORPCError('NOT_FOUND', { message: 'No such invoice' });
+    throw new ORPCError('NOT_FOUND', { message: 'erxes-д энэ кассын ийм нэхэмжлэх алга' });
 
   return invoice;
 };

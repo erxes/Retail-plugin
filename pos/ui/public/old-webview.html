@@ -1,0 +1,87 @@
+<!doctype html>
+<!--
+  What the Android app shows in place of the till where the tablet's WebView is older than the till
+  can run in. Old browsers read it: plain HTML and CSS, nothing loaded, its one script optional.
+-->
+<html lang="mn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>erxes POS</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 0 16px;
+        background: #fafafa;
+        color: #18181b;
+        font-family: Roboto, Arial, sans-serif;
+        font-size: 17px;
+        line-height: 1.5;
+      }
+      .card {
+        box-sizing: border-box;
+        max-width: 480px;
+        margin: 32px auto;
+        padding: 28px 24px;
+        border: 1px solid #e4e4e7;
+        border-radius: 12px;
+        background: #fff;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 22px;
+        line-height: 1.3;
+      }
+      p {
+        margin: 0 0 16px;
+      }
+      ol {
+        margin: 0 0 24px;
+        padding-left: 24px;
+      }
+      li {
+        margin-bottom: 8px;
+      }
+      a {
+        display: block;
+        padding: 14px;
+        border-radius: 8px;
+        background: #4f46e5;
+        color: #fff;
+        font-weight: bold;
+        text-align: center;
+        text-decoration: none;
+      }
+      small {
+        display: block;
+        margin-top: 16px;
+        color: #71717a;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Касс нээхийн өмнө нэг шинэчлэл хийнэ үү</h1>
+      <p>Энэ төхөөрөмжийн «Android System WebView» хуучирсан тул erxes POS ажиллахгүй байна.</p>
+      <ol>
+        <li>Интернэтэд холбогдоод Play Store-ийг нээнэ.</li>
+        <li>
+          «Android System WebView»-г хайж олоод «Шинэчлэх» (Update) дарна. «Google Chrome»-ийг мөн
+          шинэчилнэ: зарим төхөөрөмж түүнийг ашигладаг.
+        </li>
+        <li>erxes POS-ийг бүрэн хаагаад дахин нээнэ.</li>
+      </ol>
+      <a href="market://details?id=com.google.android.webview">Play Store нээх</a>
+      <small id="version"></small>
+    </div>
+    <script>
+      var found = /Chrome\/(\d+)/.exec(navigator.userAgent);
+
+      if (found) {
+        document.getElementById('version').innerHTML =
+          'Одоогийн хувилбар: ' + found[1] + '. Хэрэгтэй нь: 111 ба түүнээс дээш.';
+      }
+    </script>
+  </body>
+</html>

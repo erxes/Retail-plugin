@@ -3,15 +3,17 @@ import { ORPCError } from '@orpc/server';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { logger } from '#/logger.ts';
-import { posOfToken } from '../tokens.ts';
+import { connectDevice, guessLimit } from '../setup/connect.ts';
+import { type PosRef, tillOfToken } from '../tokens.ts';
 import { createBuyer, findBuyerCompany, searchBuyers } from './buyers.ts';
-import { clientConfig, configRevision, pingCore, type PosRef } from './config.ts';
+import { clientConfig, configRevision, pingCore } from './config.ts';
 import { CompanyLookup } from './contract.ts';
 import { reopenedCovers, saveCover, settleReopened } from './covers.ts';
 import { cancelTillInvoice, checkTillInvoice, createTillInvoice } from './invoices.ts';
 import { saveOrders } from './orders.ts';
 import { placeRemainders } from './remainders.ts';
 import {
+  DeviceConnect,
   PosBuyerCreate,
   PosBuyerSearch,
   PushCover,
@@ -21,9 +23,10 @@ import {
   TillInvoiceRef,
 } from './schemas.ts';
 
-// The routes a place's POS hub (pos/server) calls, mounted at /pos-client. It signs each request
-// with its POS's token (`Authorization: Bearer pos_…`), which says the organisation and the POS.
-// Every answer parses with `@retail/api/pos-client` on the hub.
+// The routes a till's hub (pos/server) calls, mounted at /pos-client. It signs each request with
+// the till's token (`Authorization: Bearer pos_…`), which says the organisation, the POS and the
+// till; only `/connect`, which gives it one, takes none. Every answer parses with
+// `@retail/api/pos-client` on the hub.
 
 type Answer = (pos: PosRef, req: Request) => Promise<unknown>;
 
@@ -31,10 +34,12 @@ const signedIn =
   (answer: Answer) =>
   async (req: Request, res: Response): Promise<void> => {
     const token = bearerOf(req.headers.authorization);
-    const pos = token ? await posOfToken(token) : null;
+    const pos = token ? await tillOfToken(token) : null;
 
     if (!pos) {
-      res.status(401).json({ message: 'Unknown POS token: set the hub up again with a new one' });
+      res.status(401).json({
+        message: 'Энэ касс erxes-ээс салсан байна: менежерээс шинэ код авч дахин холбоно уу',
+      });
 
       return;
     }
@@ -42,13 +47,18 @@ const signedIn =
     res.json(await answer(pos, req));
   };
 
-class BadBody extends Error {}
-
-/** The body parsed with `schema`; one that doesn't parse is a 400 with what is wrong. */
+/**
+ * The body parsed with `schema`; one that doesn't parse is a 400 with what is wrong. The cashier
+ * reads it when an order or a cash-up of theirs is the one, so it says first what to do.
+ */
 const bodyOf = <T extends z.ZodType>(schema: T, req: Request): z.infer<T> => {
   const parsed = schema.safeParse(req.body);
 
-  if (!parsed.success) throw new BadBody(z.prettifyError(parsed.error));
+  if (!parsed.success) {
+    throw new ORPCError('BAD_REQUEST', {
+      message: `erxes кассаас ирснийг уншиж чадсангүй: аппаа шинэчилнэ үү (${z.prettifyError(parsed.error)})`,
+    });
+  }
 
   return parsed.data;
 };
@@ -65,8 +75,20 @@ const post = <T extends z.ZodType>(
     signedIn((pos, req) => answer(pos, bodyOf(schema, req))),
   );
 
+/** The till's app version, which it names on every call. */
+const versionOf = (req: Request) =>
+  DeviceConnect.shape.version.min(1).safeParse(req.header('x-till-version')).data;
+
+/** An error that is the caller's own: retail's refusal, or a body that is no JSON or too big. */
+const Refusal = z.object({ status: z.int().min(400).max(499), message: z.string() });
+
 export const posClientRoutes = () => {
   const router = express.Router();
+
+  /** A device sets itself up as one of a place's tills, with a code from the web. */
+  router.post('/connect', guessLimit(), express.json(), async (req, res) => {
+    res.json(await connectDevice(bodyOf(DeviceConnect, req)));
+  });
 
   router.use(express.json({ limit: '5mb' }));
 
@@ -74,7 +96,10 @@ export const posClientRoutes = () => {
   router.get('/config', signedIn(clientConfig));
 
   /** The config's revision now: the hub pulls the config again when it moved. */
-  router.get('/config/revision', signedIn(configRevision));
+  router.get(
+    '/config/revision',
+    signedIn((pos, req) => configRevision(pos, versionOf(req))),
+  );
 
   /** Whether erxes can serve the till now; a 503 while core doesn't answer. */
   router.get('/ping', signedIn(pingCore));
@@ -116,16 +141,12 @@ export const posClientRoutes = () => {
   /** The ones the hub has opened again. */
   post(router, '/covers/reopened', ReopenedAck, settleReopened);
 
-  // A bad body or a refusal says why; anything else is logged.
+  // A refusal says why; anything else is logged.
   router.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    if (error instanceof BadBody) {
-      res.status(400).json({ message: error.message });
+    const refusal = Refusal.safeParse(error).data;
 
-      return;
-    }
-
-    if (error instanceof ORPCError && error.status < 500) {
-      res.status(error.status).json({ message: error.message });
+    if (refusal) {
+      res.status(refusal.status).json({ message: refusal.message });
 
       return;
     }

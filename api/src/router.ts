@@ -58,6 +58,7 @@ import { documentProcedures } from '#/modules/stock/documents.ts';
 import { postProcedures } from '#/modules/stock/post.ts';
 import { reservationProcedures } from '#/modules/stock/reservations.ts';
 import { posCoverProcedures } from '#/modules/pos/covers.ts';
+import { posDeviceProcedures } from '#/modules/pos/devices.ts';
 import { posProcedures } from '#/modules/pos/pos.ts';
 import { posStaffProcedures, tillCredentialProcedures } from '#/modules/pos/staff.ts';
 import { visitProcedures } from '#/modules/visits/visits.ts';
@@ -119,12 +120,13 @@ export const router = {
   insights: insightProcedures,
   reports: { ...reportProcedures, ...salesReportProcedures },
   pos: { ...posProcedures, ...posStaffProcedures },
+  posDevices: posDeviceProcedures,
   posCovers: posCoverProcedures,
 };
 
 /**
  * What the web calls: the documented routes, and the ones that hand over a credential (a till
- * password, a hub's token), which scripts and the assistant are never offered.
+ * password, a new till's code), which scripts and the assistant are never offered.
  */
 export const webRouter = { ...router, tillCredentials: tillCredentialProcedures };
 

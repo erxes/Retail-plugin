@@ -67,6 +67,8 @@ export type ItemInput = z.infer<typeof ItemInput>;
 /** The cart the till saves as an order: new without `id`, the same order again with it. */
 export const OrderInput = z.object({
   id: Id.optional(),
+  /** The id the page gives a new order: sent again because the answer was lost, it is that order. */
+  newId: z.uuid().optional(),
   type: z.enum(ORDER_TYPES).default('take'),
   items: z.array(ItemInput).min(1).max(500),
   description: Text.nullish(),
@@ -89,6 +91,11 @@ export const CancelInput = OrderId.extend({ password: z.string().max(100).option
 
 export const AddPayment = z.object({
   id: Id,
+  /**
+   * What the page saw as paid on the order. When it is another sum now, nothing is added: a payment
+   * sent again because its answer was lost is not counted twice.
+   */
+  paidBefore: Amount.optional(),
   cashAmount: Amount.default(0),
   mobileAmount: Amount.default(0),
   paidAmounts: z.array(PaidAmount).max(30).default([]),

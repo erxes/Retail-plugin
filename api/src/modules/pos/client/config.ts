@@ -5,25 +5,27 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 import { core } from '#/core.ts';
 import { type Tx, withOrg } from '#/db/client.ts';
-import { pos, posPasswords, priceListItems, priceLists, productTerms } from '#/db/schema.ts';
+import {
+  pos,
+  posDevices,
+  posPasswords,
+  priceListItems,
+  priceLists,
+  productTerms,
+} from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
 import { catalogCopy, type CatalogCopy } from '#/modules/products/catalogCopy.ts';
 import { lineProduct } from '#/modules/products/core.ts';
 import { termsOf } from '#/modules/products/terms.ts';
 import { configProblem, configsOf, pickConfig } from '#/modules/ebarimt/register.ts';
 import { notFound } from '../pos.ts';
+import type { PosRef } from '../tokens.ts';
 import {
   type ClientConfig,
   EbarimtTaxpayer,
   OfferedGateway,
   type TillProduct,
 } from './contract.ts';
-
-/** Which organisation and POS a hub's token opens. */
-export interface PosRef {
-  orgId: string;
-  posId: string;
-}
 
 type Settings = typeof pos.$inferSelect;
 
@@ -53,10 +55,18 @@ const revisionOf = async (tx: Tx, posId: string, catalog: CatalogCopy) => {
   return Number.parseInt(createHash('md5').update(fingerprint).digest('hex').slice(0, 7), 16);
 };
 
-export const configRevision = async ({ orgId, posId }: PosRef) => {
+/** The revision now. A till asks as long as it runs, so this keeps when it was last seen. */
+export const configRevision = async ({ orgId, posId, device }: PosRef, version?: string) => {
   const catalog = await catalogCopy(orgId);
 
-  return withOrg(orgId, async (tx) => ({ revision: await revisionOf(tx, posId, catalog) }));
+  return withOrg(orgId, async (tx) => {
+    await tx
+      .update(posDevices)
+      .set({ lastSeenAt: sql`now()`, version })
+      .where(eq(posDevices.id, device.id));
+
+    return { revision: await revisionOf(tx, posId, catalog) };
+  });
 };
 
 /** The products with their shelf prices and the open price lists' tiers for the place. */
@@ -221,6 +231,7 @@ const tillPos = (settings: Settings, revision: number) => ({
 export const clientConfig = async ({
   orgId,
   posId,
+  device,
 }: PosRef): Promise<z.input<typeof ClientConfig>> => {
   const catalog = await catalogCopy(orgId);
 
@@ -260,6 +271,7 @@ export const clientConfig = async ({
 
   return {
     pos: tillPos(settings, read.revision),
+    device,
     currency: 'MNT',
     products: read.products,
     categories: read.categories,

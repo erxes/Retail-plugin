@@ -1,12 +1,14 @@
 import { IconPrinter } from '@tabler/icons-react';
 import { Button, cn } from 'erxes-ui';
-import { type ReactNode, useState } from 'react';
+import { useAtomValue } from 'jotai';
+import type { ReactNode } from 'react';
 import { useConfig } from '@/hooks/useConfig';
 import { formatDate } from '@/lib/dates';
 import { formatNum, toMajor } from '@/lib/money';
 import type { ReportPart } from '@/lib/types';
 import { paymentLabel } from '@/modules/payment/labels';
-import { PrintPortal } from '@/modules/receipt/PrintPortal';
+import { usePrint } from '@/modules/print/usePrint';
+import { printJobsAtom } from '@/store/print.store';
 import { cashierName, categoryName, productLabel } from './reportTotals';
 
 type Category = ReportPart['categories'][number];
@@ -160,22 +162,17 @@ export const ReportReceipt = ({
   from: Date;
   to: Date;
 }) => {
-  const [printing, setPrinting] = useState(false);
+  const print = usePrint();
+  const printing = useAtomValue(printJobsAtom).length > 0;
+  const paper = <ReportPaper report={report} from={from} to={to} />;
 
   return (
     <div className="flex w-(--thermal-preview-paper-width) flex-col gap-3">
-      <div className="report-preview__paper border shadow-xs">
-        <ReportPaper report={report} from={from} to={to} />
-      </div>
-      <Button size="lg" className="w-full" disabled={printing} onClick={() => setPrinting(true)}>
+      <div className="report-preview__paper border shadow-xs">{paper}</div>
+      <Button size="lg" className="w-full" disabled={printing} onClick={() => print(paper)}>
         <IconPrinter />
         Хэвлэх
       </Button>
-      {printing && (
-        <PrintPortal onDone={() => setPrinting(false)}>
-          <ReportPaper report={report} from={from} to={to} />
-        </PrintPortal>
-      )}
     </div>
   );
 };

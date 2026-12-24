@@ -5,7 +5,7 @@ import { db } from '#/db/client.ts';
 import { changes } from './events.ts';
 import { addPayment, cancel, clearPayments, returnOrder, settle } from './payments.ts';
 import { listOrders, orderDetail, ordersWithItems } from './queries.ts';
-import { addOrder, editOrder, previewOrder } from './save.ts';
+import { previewOrder, saveOrder } from './save.ts';
 import {
   AddPayment,
   CancelInput,
@@ -25,6 +25,7 @@ export const tillProcedure = signedIn.use(({ context, next }) =>
     context: {
       till: {
         posId: context.pos.id,
+        retailUrl: context.pos.retailUrl,
         token: context.pos.token,
         config: context.pos.config,
         userId: context.user.id,
@@ -37,9 +38,7 @@ export const tillProcedure = signedIn.use(({ context, next }) =>
 const save = tillProcedure
   .input(OrderInput)
   .output(OrderWithItems)
-  .handler(({ context: { till }, input }) =>
-    input.id ? editOrder(till, input.id, input) : addOrder(till, input),
-  );
+  .handler(({ context: { till }, input }) => saveOrder(till, input));
 
 /** The cart priced as saving it would: its lines, total and coupon, before it is saved. */
 const preview = tillProcedure

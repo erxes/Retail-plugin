@@ -1,14 +1,16 @@
 import { IconPrinter } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Skeleton } from 'erxes-ui';
-import { useState } from 'react';
+import { useAtomValue } from 'jotai';
 import { orpc } from '@/lib/orpc';
-import { PrintPortal } from '@/modules/receipt/PrintPortal';
+import { usePrint } from '@/modules/print/usePrint';
 import { SidePanelHeader } from '@/modules/records/SidePanel';
+import { printJobsAtom } from '@/store/print.store';
 import { CoverReceipt } from './CoverReceipt';
 
 export const CoverPrintPanel = ({ id, onClose }: { id: string; onClose: () => void }) => {
-  const [printing, setPrinting] = useState(false);
+  const print = usePrint();
+  const printing = useAtomValue(printJobsAtom).length > 0;
   const { data: cover, error } = useQuery(orpc.covers.detail.queryOptions({ input: { id } }));
 
   return (
@@ -34,16 +36,14 @@ export const CoverPrintPanel = ({ id, onClose }: { id: string; onClose: () => vo
         <Button variant="outline" onClick={onClose}>
           Болих
         </Button>
-        <Button disabled={!cover} onClick={() => setPrinting(true)}>
+        <Button
+          disabled={!cover || printing}
+          onClick={() => cover && print(<CoverReceipt cover={cover} />)}
+        >
           <IconPrinter />
           Хэвлэх
         </Button>
       </div>
-      {printing && cover && (
-        <PrintPortal onDone={() => setPrinting(false)}>
-          <CoverReceipt cover={cover} />
-        </PrintPortal>
-      )}
     </>
   );
 };

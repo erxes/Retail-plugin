@@ -13,7 +13,7 @@ export const SyncOrders = () => {
   const send = useMutation(
     orpc.sync.now.mutationOptions({
       onSuccess: async () => {
-        toast({ variant: 'success', title: 'Захиалгыг erxes руу илгээлээ' });
+        toast({ variant: 'success', title: 'Захиалгыг erxes рүү илгээлээ' });
         await queryClient.invalidateQueries({ queryKey: orpc.sync.key() });
       },
       onError: showError,
@@ -44,15 +44,16 @@ export const SyncState = () => {
   return (
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Илгээх" value={data?.pending ?? 0} />
-        <Stat label="Илгээсэн" value={data?.synced ?? 0} />
+        <Stat label="Илгээгдээгүй" value={data?.pending ?? 0} />
+        <Stat label="Илгээгдсэн" value={data?.synced ?? 0} />
         <Stat label="Татгалзсан" value={refused.length} alert={refused.length > 0} />
-        <Stat label="Хаалт" value={data?.coversWaiting ?? 0} />
+        <Stat label="Илгээгдээгүй хаалт" value={data?.coversWaiting ?? 0} />
       </div>
       {refused.length > 0 && (
         <Alert variant="destructive">
-          <Alert.Title>erxes татгалзсан захиалга</Alert.Title>
+          <Alert.Title>erxes эдгээр захиалгаас татгалзсан</Alert.Title>
           <Alert.Description>
+            <p>Шалтгааныг менежертээ хэлж засуулаад «Захиалга илгээх» дарна уу.</p>
             <ul className="flex flex-col gap-1">
               {refused.map((one) => (
                 <li key={one.id}>

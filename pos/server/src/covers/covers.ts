@@ -2,6 +2,7 @@ import { ORPCError } from '@orpc/server';
 import type { CoverDetail } from '@retail/api/pos-client';
 import { and, desc, eq, gte, lte } from 'drizzle-orm';
 import { z } from 'zod';
+import { isAdmin } from '#/auth/roles.ts';
 import { db } from '#/db/client.ts';
 import { covers } from '#/db/schema.ts';
 import { writeLog } from '#/logs/write.ts';
@@ -10,7 +11,7 @@ import type { Till } from '#/orders/save.ts';
 import { fetchAmounts } from './amounts.ts';
 import { reopenSentBackQuietly } from './reopen.ts';
 import { CoverInput, CoverRow, TerminalInput } from './shapes.ts';
-import { coverOf, editableCover, isAdmin, meaningful, settlingBanks } from './stored.ts';
+import { coverOf, editableCover, meaningful, settlingBanks } from './stored.ts';
 import { saveTerminalResult } from './terminal.ts';
 
 const CoverId = z.object({ id: z.string().min(1) });
@@ -33,7 +34,7 @@ const list = tillProcedure
       .where(
         and(
           eq(covers.posId, till.posId),
-          isAdmin(till) ? undefined : eq(covers.userId, till.userId),
+          isAdmin(till.config, till.userId) ? undefined : eq(covers.userId, till.userId),
           input.from ? gte(covers.endAt, input.from) : undefined,
           input.to ? lte(covers.endAt, input.to) : undefined,
         ),
@@ -86,29 +87,26 @@ const save = tillProcedure
   .input(CoverInput)
   .output(CoverRow)
   .handler(({ context: { till }, input }) =>
-    db.transaction(
-      async (tx) => {
-        const cover = await editableCover(tx, till, input.id);
-        const types = input.details.map((one) => one.paidType);
+    db.transaction(async (tx) => {
+      const cover = await editableCover(tx, till, input.id);
+      const types = input.details.map((one) => one.paidType);
 
-        if (new Set(types).size !== types.length) {
-          throw new ORPCError('BAD_REQUEST', { message: 'Төлбөрийн төрөл давхардсан байна' });
-        }
+      if (new Set(types).size !== types.length) {
+        throw new ORPCError('BAD_REQUEST', { message: 'Төлбөрийн төрөл давхардсан байна' });
+      }
 
-        await tx
-          .update(covers)
-          .set({
-            description: input.description ?? null,
-            details: countedInto(till, cover.details, input.details),
-            updatedBy: till.userId,
-            updatedAt: new Date(),
-          })
-          .where(eq(covers.id, cover.id));
+      await tx
+        .update(covers)
+        .set({
+          description: input.description ?? null,
+          details: countedInto(till, cover.details, input.details),
+          updatedBy: till.userId,
+          updatedAt: new Date(),
+        })
+        .where(eq(covers.id, cover.id));
 
-        return coverOf(tx, till, cover.id);
-      },
-      { behavior: 'immediate' },
-    ),
+      return coverOf(tx, till, cover.id);
+    }),
   );
 
 /**
@@ -120,46 +118,42 @@ const confirm = tillProcedure
   .input(CoverId)
   .output(CoverRow)
   .handler(({ context: { till }, input }) =>
-    db.transaction(
-      async (tx) => {
-        const cover = await editableCover(tx, till, input.id);
+    db.transaction(async (tx) => {
+      const cover = await editableCover(tx, till, input.id);
 
-        const waiting = cover.details.some((one) =>
-          one.terminalResults.some((result) => result.response === undefined),
-        );
+      const waiting = cover.details.some((one) =>
+        one.terminalResults.some((result) => result.response === undefined),
+      );
 
-        if (waiting) {
-          throw new ORPCError('CONFLICT', {
-            message: 'Терминалын хүлээгдэж буй үр дүнг эхлээд хадгална уу',
-          });
-        }
+      if (waiting) {
+        throw new ORPCError('CONFLICT', {
+          message: 'Терминалын хүлээгдэж буй үр дүнг эхлээд хадгална уу',
+        });
+      }
 
-        const unsettled = settlingBanks(till).find(
-          (bank) =>
-            !cover.details.some((one) => one.paidType === bank && one.terminalResults.length),
-        );
+      const unsettled = settlingBanks(till).find(
+        (bank) => !cover.details.some((one) => one.paidType === bank && one.terminalResults.length),
+      );
 
-        if (unsettled) {
-          throw new ORPCError('CONFLICT', {
-            message: `Банкны терминалаас хаалтаа татна уу: ${unsettled}`,
-          });
-        }
+      if (unsettled) {
+        throw new ORPCError('CONFLICT', {
+          message: `Банкны терминалаас хаалтаа татна уу: ${unsettled}`,
+        });
+      }
 
-        await tx
-          .update(covers)
-          .set({
-            status: 'confirm',
-            syncState: 'pending',
-            syncError: null,
-            updatedBy: till.userId,
-            updatedAt: new Date(),
-          })
-          .where(eq(covers.id, cover.id));
+      await tx
+        .update(covers)
+        .set({
+          status: 'confirm',
+          syncState: 'pending',
+          syncError: null,
+          updatedBy: till.userId,
+          updatedAt: new Date(),
+        })
+        .where(eq(covers.id, cover.id));
 
-        return coverOf(tx, till, cover.id);
-      },
-      { behavior: 'immediate' },
-    ),
+      return coverOf(tx, till, cover.id);
+    }),
   );
 
 /** Deletes a cash-up not yet confirmed, logging what it held, its terminals' answers included. */
@@ -167,26 +161,23 @@ const remove = tillProcedure
   .input(CoverId)
   .output(CoverId)
   .handler(({ context: { till }, input }) =>
-    db.transaction(
-      async (tx) => {
-        const cover = await editableCover(tx, till, input.id);
+    db.transaction(async (tx) => {
+      const cover = await editableCover(tx, till, input.id);
 
-        await tx.delete(covers).where(eq(covers.id, cover.id));
-        await writeLog(tx, {
-          posId: till.posId,
-          source: 'cover',
-          action: 'delete',
-          userId: till.userId,
-          coverId: cover.id,
-          changes: (['beginAt', 'endAt', 'status', 'description', 'details'] as const).map(
-            (field) => ({ field, oldValue: cover[field], newValue: null }),
-          ),
-        });
+      await tx.delete(covers).where(eq(covers.id, cover.id));
+      await writeLog(tx, {
+        posId: till.posId,
+        source: 'cover',
+        action: 'delete',
+        userId: till.userId,
+        coverId: cover.id,
+        changes: (['beginAt', 'endAt', 'status', 'description', 'details'] as const).map(
+          (field) => ({ field, oldValue: cover[field], newValue: null }),
+        ),
+      });
 
-        return { id: cover.id };
-      },
-      { behavior: 'immediate' },
-    ),
+      return { id: cover.id };
+    }),
   );
 
 /** Books a settlement asked of a bank's terminal, then keeps its answer (`saveTerminalResult`). */
@@ -199,7 +190,7 @@ const terminalResult = tillProcedure
 const reopen = tillProcedure
   .output(z.object({ reopened: z.int().min(0) }))
   .handler(async ({ context: { till } }) => ({
-    reopened: await reopenSentBackQuietly(till.posId, till.token),
+    reopened: await reopenSentBackQuietly(till),
   }));
 
 export const coverProcedures = {

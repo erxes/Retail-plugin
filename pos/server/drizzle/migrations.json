@@ -1,0 +1,43 @@
+[
+  {
+    "sql": [
+      "CREATE TABLE `covers` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`pos_id` text NOT NULL,\n\t`user_id` text NOT NULL,\n\t`updated_by` text,\n\t`status` text DEFAULT 'new' NOT NULL,\n\t`begin_at` integer NOT NULL,\n\t`end_at` integer NOT NULL,\n\t`description` text,\n\t`details` text DEFAULT '[]' NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL,\n\t`sync_state` text DEFAULT 'local' NOT NULL,\n\t`sync_error` text,\n\t`orders_deleted_at` integer,\n\tFOREIGN KEY (`pos_id`) REFERENCES `poses`(`id`) ON UPDATE no action ON DELETE cascade\n);\n",
+      "\nCREATE INDEX `covers_pos_end_idx` ON `covers` (`pos_id`,`end_at`);",
+      "\nCREATE TABLE `invoices` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`pos_id` text NOT NULL,\n\t`order_id` text NOT NULL,\n\t`gateway_id` text NOT NULL,\n\t`amount` integer NOT NULL,\n\t`status` text DEFAULT 'pending' NOT NULL,\n\t`payment` text NOT NULL,\n\t`created_by` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL,\n\tFOREIGN KEY (`pos_id`) REFERENCES `poses`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON UPDATE no action ON DELETE cascade\n);\n",
+      "\nCREATE INDEX `invoices_order_idx` ON `invoices` (`order_id`);",
+      "\nCREATE TABLE `order_items` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`order_id` text NOT NULL,\n\t`product_id` text NOT NULL,\n\t`name` text NOT NULL,\n\t`quantity` real NOT NULL,\n\t`unit_price` integer NOT NULL,\n\t`discount_percent` real DEFAULT 0 NOT NULL,\n\t`discount` integer DEFAULT 0 NOT NULL,\n\t`description` text,\n\t`position` integer NOT NULL,\n\t`created_at` integer NOT NULL,\n\tFOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON UPDATE no action ON DELETE cascade\n);\n",
+      "\nCREATE INDEX `order_items_order_idx` ON `order_items` (`order_id`,`position`);",
+      "\nCREATE TABLE `order_logs` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`pos_id` text NOT NULL,\n\t`source` text NOT NULL,\n\t`action` text NOT NULL,\n\t`order_id` text,\n\t`order_number` text,\n\t`cover_id` text,\n\t`cart_id` text,\n\t`user_id` text NOT NULL,\n\t`changes` text DEFAULT '[]' NOT NULL,\n\t`occurred_at` integer NOT NULL,\n\tFOREIGN KEY (`pos_id`) REFERENCES `poses`(`id`) ON UPDATE no action ON DELETE cascade\n);\n",
+      "\nCREATE INDEX `order_logs_pos_time_idx` ON `order_logs` (`pos_id`,`occurred_at`);",
+      "\nCREATE INDEX `order_logs_order_idx` ON `order_logs` (`order_id`);",
+      "\nCREATE TABLE `orders` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`pos_id` text NOT NULL,\n\t`number` text NOT NULL,\n\t`status` text DEFAULT 'new' NOT NULL,\n\t`type` text DEFAULT 'take' NOT NULL,\n\t`user_id` text,\n\t`description` text,\n\t`due_at` integer,\n\t`buyer_type` text,\n\t`buyer_id` text,\n\t`buyer_name` text,\n\t`bill_type` text,\n\t`register_number` text,\n\t`company_name` text,\n\t`total_amount` integer DEFAULT 0 NOT NULL,\n\t`direct_discount` real DEFAULT 0 NOT NULL,\n\t`direct_is_amount` integer DEFAULT false NOT NULL,\n\t`cash_amount` integer DEFAULT 0 NOT NULL,\n\t`mobile_amount` integer DEFAULT 0 NOT NULL,\n\t`paid_amounts` text DEFAULT '[]' NOT NULL,\n\t`delivery_info` text,\n\t`return_info` text,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL,\n\t`paid_at` integer,\n\t`sync_state` text DEFAULT 'local' NOT NULL,\n\t`sync_error` text,\n\t`synced_at` integer,\n\t`retail_id` text,\n\tFOREIGN KEY (`pos_id`) REFERENCES `poses`(`id`) ON UPDATE no action ON DELETE cascade\n);\n",
+      "\nCREATE UNIQUE INDEX `orders_pos_number_key` ON `orders` (`pos_id`,`number`);",
+      "\nCREATE INDEX `orders_pos_created_idx` ON `orders` (`pos_id`,`created_at`);",
+      "\nCREATE INDEX `orders_sync_idx` ON `orders` (`sync_state`);",
+      "\nCREATE TABLE `poses` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`name` text NOT NULL,\n\t`token` text NOT NULL,\n\t`config` text NOT NULL,\n\t`revision` integer,\n\t`pulled_at` integer NOT NULL\n);\n",
+      "\nCREATE TABLE `receipts` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`pos_id` text NOT NULL,\n\t`order_id` text NOT NULL,\n\t`kind` text NOT NULL,\n\t`status` text DEFAULT 'pending' NOT NULL,\n\t`ebarimt_id` text,\n\t`return_of_id` text,\n\t`type` text,\n\t`register_number` text,\n\t`customer_tin` text,\n\t`customer_name` text,\n\t`consumer_no` text,\n\t`total_amount` integer DEFAULT 0 NOT NULL,\n\t`total_vat` integer DEFAULT 0 NOT NULL,\n\t`total_city_tax` integer DEFAULT 0 NOT NULL,\n\t`bill_id` text,\n\t`bill_date` text,\n\t`lottery` text,\n\t`qr_data` text,\n\t`error` text,\n\t`request` text,\n\t`response` text,\n\t`sent_at` integer,\n\t`inactive_at` integer,\n\t`created_by` text,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL,\n\tFOREIGN KEY (`pos_id`) REFERENCES `poses`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON UPDATE no action ON DELETE cascade\n);\n",
+      "\nCREATE INDEX `receipts_order_idx` ON `receipts` (`order_id`,`created_at`);",
+      "\nCREATE TABLE `remainders` (\n\t`pos_id` text NOT NULL,\n\t`product_id` text NOT NULL,\n\t`remainder` real NOT NULL,\n\t`fetched_at` integer NOT NULL,\n\tPRIMARY KEY(`pos_id`, `product_id`),\n\tFOREIGN KEY (`pos_id`) REFERENCES `poses`(`id`) ON UPDATE no action ON DELETE cascade\n);\n",
+      "\nCREATE TABLE `sessions` (\n\t`token_hash` text PRIMARY KEY NOT NULL,\n\t`pos_id` text NOT NULL,\n\t`user_id` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\tFOREIGN KEY (`pos_id`) REFERENCES `poses`(`id`) ON UPDATE no action ON DELETE cascade\n);\n"
+    ],
+    "folderMillis": 1797341604997,
+    "hash": "6fd742b018c75964637da0a9a4fb085b6f7c515695ecf07139740e52325cc65a"
+  },
+  {
+    "sql": [
+      "ALTER TABLE `poses` ADD `stock_at` integer;",
+      "\nALTER TABLE `remainders` DROP COLUMN `fetched_at`;"
+    ],
+    "folderMillis": 1797944435008,
+    "hash": "a29f1272c24d8ad484afbd3c9b24bb1b54cfa1a3a1697b9ebde75eabc785eb80"
+  },
+  {
+    "sql": [
+      "CREATE TABLE `device` (\n\t`key` text PRIMARY KEY NOT NULL\n);\n",
+      "\nALTER TABLE `poses` ADD `retail_url` text;",
+      "\n-- A config kept until now doesn't say which till this is: a place had one hub, so it is the first.\nUPDATE `poses` SET `config` = json_set(`config`, '$.device', json('{\"id\":\"\",\"number\":1}')) WHERE json_valid(`config`);\n"
+    ],
+    "folderMillis": 1798089126543,
+    "hash": "ae4cc122b529a0903d2629e26cf07be985c4f3855eaf5a0a6b5aed44abe7e0d3"
+  }
+]

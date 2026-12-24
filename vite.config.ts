@@ -10,12 +10,14 @@ const reactDoctor = 'react-doctor --no-score --no-supply-chain --blocking warnin
 
 const tracked = { input: [{ auto: true }, 'pnpm-lock.yaml'] };
 
-// The POS hub's server is a plugin's api/ again, run in the shop: every preset rule for a path in
-// api/ holds for the same path in pos/server.
+// The POS hub's server and its Windows app are a plugin's api/ again, run in the shop: every preset
+// rule for a path in api/ holds for the same path in them.
 const presetOverrides = preset.overrides.map((override) => ({
   ...override,
   files: override.files.flatMap((glob) =>
-    glob.startsWith('api/') ? [glob, `pos/server/${glob.slice('api/'.length)}`] : [glob],
+    glob.startsWith('api/')
+      ? ['api', 'pos/server', 'pos/desktop'].map((dir) => `${dir}/${glob.slice('api/'.length)}`)
+      : [glob],
   ),
 }));
 
@@ -59,12 +61,21 @@ export default defineConfig({
       'coverage/**',
       'api/drizzle/**',
       'pos/server/drizzle/**',
+      // The Android and Xcode projects, whose formatters are their own.
+      'pos/mobile/{android,ios}/**',
+      'pos/desktop/release/**',
       'pnpm-lock.yaml',
     ],
   },
   lint: {
     ...preset,
-    ignorePatterns: ['**/node_modules/**', '**/dist/**', 'coverage/**'],
+    ignorePatterns: [
+      '**/node_modules/**',
+      '**/dist/**',
+      'coverage/**',
+      'pos/mobile/{android,ios}/**',
+      'pos/desktop/release/**',
+    ],
     overrides: [...presetOverrides, ...(tillOverride ? [tillOverride, tillConfigs] : [])],
   },
   test: {
@@ -108,14 +119,26 @@ export default defineConfig({
           environment: 'node',
           // The files share the database file and the stand-in's port.
           fileParallelism: false,
-          // Its own file each run: libSQL's in-memory database drops data between connections.
+          // Its own file each run, so a run never starts from what another left.
           env: {
-            DATA_URL: `file:${join(tmpdir(), `retail-pos-test-${process.pid}.db`)}`,
-            // The tests' stand-in for the retail API listens here (src/__tests__/retailApi.ts).
-            RETAIL_URL: 'http://127.0.0.1:29417',
+            DATA_FILE: join(tmpdir(), `retail-pos-test-${process.pid}.db`),
             LOG_LEVEL: 'silent',
           },
         },
+      },
+      {
+        root: 'pos/ui',
+        resolve: { alias: { '@': resolve(import.meta.dirname, 'pos/ui/src') } },
+        test: {
+          name: 'pos-ui',
+          include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+          environment: 'happy-dom',
+          server: { deps: { inline: [/@erxes\/ui/] } },
+        },
+      },
+      {
+        root: 'pos/desktop',
+        test: { name: 'pos-desktop', include: ['src/**/*.test.ts'], environment: 'node' },
       },
     ],
   },

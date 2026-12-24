@@ -1,20 +1,45 @@
-import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { migrate } from 'drizzle-orm/libsql/migrator';
+import { sql } from 'drizzle-orm';
+import migrations from '../../drizzle/migrations.json' with { type: 'json' };
 import { db } from './client.ts';
+import { inTurn } from './turns.ts';
 
-/** `drizzle/` next to `src/` in development (src/db/) and next to `dist/` in the bundle. */
-const migrationsFolder = () => {
-  const candidates = ['../../drizzle', '../drizzle'].map((dir) =>
-    resolve(import.meta.dirname, dir),
+type Migration = (typeof migrations)[number];
+
+/** Where drizzle's own migrators record what a database has had, as they do: an old one goes on. */
+const applied = sql.identifier('__drizzle_migrations');
+
+const apply = (migration: Migration) =>
+  db.transaction(async (tx) => {
+    await inTurn(migration.sql, (statement) => tx.run(sql.raw(statement)));
+    await tx.run(
+      sql`insert into ${applied} ("hash", "created_at") values (${migration.hash}, ${migration.folderMillis})`,
+    );
+  });
+
+/**
+ * Applies the migrations the database lacks, each whole or not at all. They come in one file
+ * (`writeMigrations.ts`), as a tablet's hub has no folder to read them from.
+ */
+export const runMigrations = async (all: Migration[] = migrations) => {
+  await db.run(
+    sql`create table if not exists ${applied} (id serial primary key, hash text not null, created_at numeric)`,
   );
 
-  const found = candidates.find((dir) => existsSync(join(dir, 'meta', '_journal.json')));
+  const [last] = await db.values<[number]>(
+    sql`select created_at from ${applied} order by created_at desc limit 1`,
+  );
 
-  if (!found) throw new Error(`No migrations in ${candidates.join(' or ')}`);
+  const missing = all.filter((migration) => !last || last[0] < migration.folderMillis);
 
-  return found;
+  if (!missing.length) return;
+
+  // A table is changed by building it anew and dropping the old one, which with foreign keys on
+  // deletes every row that refers to it. They can't be turned off inside a transaction.
+  await db.run(sql`pragma foreign_keys = off`);
+
+  try {
+    await inTurn(missing, apply);
+  } finally {
+    await db.run(sql`pragma foreign_keys = on`);
+  }
 };
-
-/** Applies the migrations the database lacks. One hub owns its file, so no lock is needed. */
-export const runMigrations = () => migrate(db, { migrationsFolder: migrationsFolder() });

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { onError } from '@/lib/onError';
 import { orpc, refreshOrders } from '@/lib/orpc';
 import type { Order } from '@/lib/types';
+import { takeDraftIdAtom } from '@/store/cartAudit.store';
 import { forgetOrderAtom, openOrderAtom } from '@/store/order.store';
 import { useOrderInput } from './useOrderInput';
 
@@ -16,6 +17,7 @@ export const useSaveOrder = (onSaved?: (order: Order, button: Button) => void) =
   const input = useOrderInput();
   const openOrder = useSetAtom(openOrderAtom);
   const forgetOrder = useSetAtom(forgetOrderAtom);
+  const takeDraftId = useSetAtom(takeDraftIdAtom);
   const [button, setButton] = useState<Button>('order');
 
   const mutation = useMutation(
@@ -29,6 +31,8 @@ export const useSaveOrder = (onSaved?: (order: Order, button: Button) => void) =
       onError: (error, saved) => {
         if (!(saved.id && error instanceof ORPCError && error.code === 'NOT_FOUND')) {
           onError(error.message);
+          // Refused over money already paid for it, online or at another device: the order has it.
+          void refreshOrders(queryClient);
 
           return;
         }
@@ -38,6 +42,7 @@ export const useSaveOrder = (onSaved?: (order: Order, button: Button) => void) =
         mutation.mutate({
           ...saved,
           id: undefined,
+          newId: takeDraftId(),
           items: saved.items.map((item) => ({
             ...item,
             id: item.id && (keys.get(item.id) ?? item.id),
@@ -49,7 +54,7 @@ export const useSaveOrder = (onSaved?: (order: Order, button: Button) => void) =
 
   const save = (pressed: Button) => {
     setButton(pressed);
-    mutation.mutate(input);
+    mutation.mutate(input.id ? input : { ...input, newId: takeDraftId() });
   };
 
   return { save, loading: mutation.isPending, button };

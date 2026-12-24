@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router';
 import { useConfig } from '@/hooks/useConfig';
 import type { OrderRow } from '@/lib/types';
 import { useOpenOrder } from '@/modules/orders/ActiveOrders';
-import { PrintReceipt } from '@/modules/receipt/Receipt';
+import { usePrintReceipt } from '@/modules/receipt/Receipt';
 import { OrderCancel } from './OrderCancel';
 import { useHistoryPanel } from './useHistoryPanel';
 
@@ -30,7 +30,7 @@ const useOrderActions = (order: OrderRow) => {
   const { choose, dialog } = useOpenOrder(() => void navigate('/'));
   const { isAdmin } = useConfig();
   const [, setPanel] = useHistoryPanel();
-  const [printing, setPrinting] = useState(false);
+  const printReceipt = usePrintReceipt();
   const [cancelling, setCancelling] = useState(false);
   const paid = Boolean(order.paidAt);
 
@@ -53,7 +53,7 @@ const useOrderActions = (order: OrderRow) => {
       label: 'Баримт хэвлэх',
       icon: IconPrinter,
       disabled: !paid,
-      onSelect: () => setPrinting(true),
+      onSelect: () => printReceipt(order.id, 'ebarimt'),
     },
     {
       value: 'return',
@@ -75,9 +75,6 @@ const useOrderActions = (order: OrderRow) => {
   const dialogs = (
     <>
       {dialog}
-      {printing && (
-        <PrintReceipt orderId={order.id} kind="ebarimt" onDone={() => setPrinting(false)} />
-      )}
       <OrderCancel order={order} open={cancelling} onOpenChange={setCancelling} />
     </>
   );

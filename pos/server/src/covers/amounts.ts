@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { CoverDetail } from '@retail/api/pos-client';
 import { and, desc, eq, gte, lt, ne } from 'drizzle-orm';
 import { db, type Tx } from '#/db/client.ts';
@@ -52,7 +51,7 @@ const checkEnd = (
   }
 
   if (cover?.ordersDeletedAt) {
-    throw refused('Энэ хаалтын захиалгууд hub-аас цэвэрлэгдсэн тул дүнг дахин татахгүй');
+    throw refused('Энэ хаалтын захиалгууд кассаас цэвэрлэгдсэн тул дүнг дахин татахгүй');
   }
 
   // Moving it would leave orders between the two in neither, or in both.
@@ -93,39 +92,34 @@ const partsOf = (till: Till, kept: CoverDetail[], byType: Map<string, number>) =
  * an admin fetching a cashier's counts that cashier's orders.
  */
 export const fetchAmounts = (till: Till, input: { id?: string; endAt: Date }) =>
-  db.transaction(
-    async (tx) => {
-      const cover = input.id ? await editableCover(tx, till, input.id) : undefined;
-      const userId = cover?.userId ?? till.userId;
-      const around = await neighbours(tx, till.posId, userId, cover);
+  db.transaction(async (tx) => {
+    const cover = input.id ? await editableCover(tx, till, input.id) : undefined;
+    const userId = cover?.userId ?? till.userId;
+    const around = await neighbours(tx, till.posId, userId, cover);
 
-      checkEnd(input.endAt, cover, around);
+    checkEnd(input.endAt, cover, around);
 
-      const { byType, first } = await takingsOf(tx, {
-        posId: till.posId,
-        userId,
-        after: around.before,
-        endAt: input.endAt,
-      });
+    const { byType, first } = await takingsOf(tx, {
+      posId: till.posId,
+      userId,
+      after: around.before,
+      endAt: input.endAt,
+    });
 
-      const now = new Date();
-      const id = cover?.id ?? randomUUID();
+    const now = new Date();
+    const id = cover?.id ?? crypto.randomUUID();
 
-      const fields = {
-        beginAt: around.before ?? first ?? input.endAt,
-        endAt: input.endAt,
-        details: partsOf(till, cover?.details ?? [], byType),
-        updatedBy: till.userId,
-        updatedAt: now,
-      };
+    const fields = {
+      beginAt: around.before ?? first ?? input.endAt,
+      endAt: input.endAt,
+      details: partsOf(till, cover?.details ?? [], byType),
+      updatedBy: till.userId,
+      updatedAt: now,
+    };
 
-      if (cover) await tx.update(covers).set(fields).where(eq(covers.id, id));
-      else
-        await tx
-          .insert(covers)
-          .values({ ...fields, id, posId: till.posId, userId, createdAt: now });
+    if (cover) await tx.update(covers).set(fields).where(eq(covers.id, id));
+    else
+      await tx.insert(covers).values({ ...fields, id, posId: till.posId, userId, createdAt: now });
 
-      return coverOf(tx, till, id);
-    },
-    { behavior: 'immediate' },
-  );
+    return coverOf(tx, till, id);
+  });

@@ -7,8 +7,9 @@ import { type Place, usePlace } from '@/places/usePlaces.ts';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { orpc } from '~/orpc.ts';
+import { PosDevices } from './PosDevices.tsx';
 import { PosForm } from './PosForm.tsx';
-import { HubCard, TillPasswords } from './PosHub.tsx';
+import { TillPasswords } from './TillPasswords.tsx';
 import { usePosList, usePosRefresh } from './usePos.ts';
 
 /** A place without tills yet: its POS opens here, named after it. */
@@ -34,7 +35,7 @@ const OpenPos = ({ place }: { place: Place }) => {
         <Empty.Description>
           {t(
             'no-tills-hint',
-            'Open its POS: the tills here then sell through a hub in the place, offline too, and their paid orders take goods from its stock.',
+            'Open its POS and add the devices that sell here. Each sells with no internet too, and its paid orders take goods from this place’s stock.',
           )}
         </Empty.Description>
       </Empty.Header>
@@ -51,7 +52,7 @@ const OpenPos = ({ place }: { place: Place }) => {
   );
 };
 
-/** A warehouse's or store's tills: its POS, the hub that runs them and who signs in. */
+/** A warehouse's or store's tills: the devices, how they sell and who signs in. */
 export const PlacePos = ({ contentId }: TRecordSlotProps) => {
   const { t } = useTranslation('retail');
   const place = usePlace(contentId);
@@ -74,7 +75,7 @@ export const PlacePos = ({ contentId }: TRecordSlotProps) => {
   return (
     <DetailScroll>
       <div className="flex flex-col gap-4 p-4">
-        <HubCard pos={pos} />
+        <PosDevices pos={pos} />
         <PosForm key={pos.updatedAt.toISOString()} pos={pos} />
         <TillPasswords pos={pos} />
       </div>

@@ -11,7 +11,7 @@ export const SyncConfig = ({ children, ...props }: ButtonProps) => {
   const sync = useMutation(
     orpc.configs.sync.mutationOptions({
       onSuccess: async () => {
-        toast({ variant: 'success', title: 'Кассын тохиргоо, бараа, ширээг шинэчиллээ' });
+        toast({ variant: 'success', title: 'Кассын тохиргоо, барааг шинэчиллээ' });
         await queryClient.invalidateQueries({ queryKey: orpc.configs.key() });
       },
       onError: ({ message }) => toast({ variant: 'destructive', title: message }),

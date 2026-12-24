@@ -39,11 +39,12 @@ const useCancel = (order: OrderRow, close: () => void) => {
 
         toast({ variant: 'destructive', description: error.message });
         close();
+        void refreshOrders(queryClient);
       },
     }),
   );
 
-  return { cancel, wrong, setWrong, hasPassword: Boolean(config.pos.orderPassword) };
+  return { cancel, wrong, setWrong, hasPassword: config.pos.orderPassword };
 };
 
 const PasswordField = ({
@@ -56,7 +57,7 @@ const PasswordField = ({
   onChange: () => void;
 }) => (
   <div className="flex flex-col gap-2">
-    <Label htmlFor="cancel-password">Нууц үг</Label>
+    <Label htmlFor="cancel-password">Захиалга устгах нууц үг</Label>
     <Input
       ref={ref}
       id="cancel-password"

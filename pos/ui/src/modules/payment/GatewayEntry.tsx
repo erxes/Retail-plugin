@@ -159,7 +159,7 @@ const AskAmount = ({ gatewayId }: { gatewayId: string }) => {
   if (!order) return null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 snug:gap-2.5">
       <PaymentTypeInput entry={entry} rest={unpaid - entry.amount} />
       <p className="text-sm text-muted-foreground">Интернэт холболт шаардлагатай</p>
       <AmountKeys entry={entry} />

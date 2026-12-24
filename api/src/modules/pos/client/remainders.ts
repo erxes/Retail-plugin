@@ -6,7 +6,7 @@ import { stockPlaceOf } from '#/modules/places/places.ts';
 import { freeAt } from '#/modules/stock/free.ts';
 import { presentAt } from '#/modules/stock/present.ts';
 import { notFound } from '../pos.ts';
-import type { PosRef } from './config.ts';
+import type { PosRef } from '../tokens.ts';
 import type { PosRemainders } from './contract.ts';
 
 /**

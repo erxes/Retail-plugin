@@ -11,7 +11,11 @@ export const ChangeDue = ({ orderId }: { orderId: string | undefined }) => {
   if (!change || change.orderId !== orderId) return null;
 
   return (
-    <div className="rounded-lg border border-success/40 bg-success/10 px-4 py-3 text-center">
+    // A toast comes up over it: the buyer waits for this while the sale's own is still shown.
+    <div
+      data-save-bar
+      className="rounded-lg border border-success/40 bg-success/10 px-4 py-3 text-center"
+    >
       <p className="text-sm text-muted-foreground">
         Авсан {formatMoney(change.given, currency)} · Хариулт өгөх
       </p>

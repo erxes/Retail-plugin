@@ -1,33 +1,43 @@
 import { createHash, randomBytes, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
-import { and, eq } from 'drizzle-orm';
-import { db, type Tx } from '#/db/client.ts';
-import { posTokens } from '#/db/schema.ts';
+import { and, eq, isNull } from 'drizzle-orm';
+import { withOrg } from '#/db/client.ts';
+import { posDevices } from '#/db/schema.ts';
 
-// A place's POS hub signs its requests with its POS's token; only the token's hash is kept, so a
-// leaked database opens no till. A cashier signs in at the till with a till password, whose scrypt
-// hash goes to the till with its config, so the till checks a sign-in itself, offline too.
+// Each till signs its calls with a token of its own. The token names its organisation, so the till
+// is read under row-level security, and only the token's hash is kept, so a leaked database opens
+// no till. A cashier signs in at the till with a till password, whose scrypt hash goes to the till
+// with its config, so the till checks a sign-in itself, offline too.
 
-const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
+/** Which organisation, POS and till a token opens. */
+export interface PosRef {
+  orgId: string;
+  posId: string;
+  device: { id: string; number: number };
+}
 
-/** Gives the POS a new token and returns it; the one before stops working. */
-export const issueToken = async (tx: Tx, orgId: string, posId: string) => {
-  const token = `pos_${randomBytes(32).toString('base64url')}`;
+export const hashOf = (secret: string) => createHash('sha256').update(secret).digest('hex');
 
-  await tx.delete(posTokens).where(and(eq(posTokens.posOrgId, orgId), eq(posTokens.posId, posId)));
-  await tx.insert(posTokens).values({ tokenHash: hashOf(token), posOrgId: orgId, posId });
+/** `pos_<organisation>.<random>` */
+export const newToken = (orgId: string) => `pos_${orgId}.${randomBytes(32).toString('base64url')}`;
 
-  return token;
-};
+/** What a token opens; null for one unknown, or whose till a manager disconnected. */
+export const tillOfToken = async (token: string): Promise<PosRef | null> => {
+  const orgId = /^pos_(.+)\.[\w-]+$/.exec(token)?.[1];
 
-/** The organisation and POS a token opens, or null. Read before any organisation is known. */
-export const posOfToken = async (token: string) => {
-  const [row] = await db
-    .select({ orgId: posTokens.posOrgId, posId: posTokens.posId })
-    .from(posTokens)
-    .where(eq(posTokens.tokenHash, hashOf(token)));
+  if (!orgId) return null;
 
-  return row ?? null;
+  const [till] = await withOrg(orgId, (tx) =>
+    tx
+      .select({
+        posId: posDevices.posId,
+        device: { id: posDevices.id, number: posDevices.number },
+      })
+      .from(posDevices)
+      .where(and(eq(posDevices.tokenHash, hashOf(token)), isNull(posDevices.disconnectedAt))),
+  );
+
+  return till ? { orgId, ...till } : null;
 };
 
 const derive = promisify(scrypt);

@@ -53,7 +53,8 @@ const KindToggle = ({ entry }: { entry: AmountEntry }) => {
       aria-label="Хувиар оруулах"
       pressed={percent}
       onPressedChange={(pressed) => entry.switchKind(pressed ? 'percent' : 'amount')}
-      className="size-11 flex-none"
+      // A handheld has room for the amount alone: the tabs under it do the same.
+      className="size-11 flex-none max-md:hidden"
     >
       {percent ? (
         <IconPercentage stroke={3} />
@@ -68,7 +69,7 @@ export const PaymentTypeInput = ({ entry, rest }: { entry: AmountEntry; rest: nu
   const { currency } = useConfig();
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border bg-background px-4 py-3 shadow-xs">
+    <div className="flex items-center justify-between gap-4 rounded-lg border bg-background px-4 py-3 shadow-xs max-md:px-2 snug:py-1">
       <div className="flex min-w-0 flex-auto items-center gap-1">
         <KindToggle entry={entry} />
         <Input
@@ -94,7 +95,8 @@ export const PaymentTypeInput = ({ entry, rest }: { entry: AmountEntry; rest: nu
 
 export const AmountKeys = ({ entry }: { entry: AmountEntry }) => (
   <Tabs<AmountKind> value={entry.kind} onValueChange={entry.switchKind}>
-    <Tabs.List variant="segment" className="mb-3 grid w-full grid-cols-2">
+    {/* On a screen that is low but wide, the ₮ or % beside the amount switches it. */}
+    <Tabs.List variant="segment" className="mb-3 grid w-full grid-cols-2 snug:mb-2 md:short:hidden">
       <Tabs.Trigger value="amount" variant="segment">
         Дүнгээр
       </Tabs.Trigger>

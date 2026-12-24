@@ -21,14 +21,14 @@ import type { OrderFilter } from './shapes.ts';
 
 export type Order = typeof orders.$inferSelect;
 
-/** The order with its lines, or NOT_FOUND when the POS has no such order. */
-export const orderDetail = async (tx: Tx, posId: string, id: string) => {
+/** The order with its lines, or null when the POS has no such order. */
+export const findOrder = async (tx: Tx, posId: string, id: string) => {
   const [order] = await tx
     .select()
     .from(orders)
     .where(and(eq(orders.posId, posId), eq(orders.id, id)));
 
-  if (!order) throw new ORPCError('NOT_FOUND', { message: 'Захиалга олдсонгүй' });
+  if (!order) return null;
 
   const items = await tx
     .select()
@@ -39,7 +39,16 @@ export const orderDetail = async (tx: Tx, posId: string, id: string) => {
   return { ...order, items };
 };
 
-export type OrderDetail = Awaited<ReturnType<typeof orderDetail>>;
+export type OrderDetail = NonNullable<Awaited<ReturnType<typeof findOrder>>>;
+
+/** The order with its lines, or NOT_FOUND when the POS has no such order. */
+export const orderDetail = async (tx: Tx, posId: string, id: string) => {
+  const order = await findOrder(tx, posId, id);
+
+  if (!order) throw new ORPCError('NOT_FOUND', { message: 'Захиалга олдсонгүй' });
+
+  return order;
+};
 
 /** What the payments on an order add up to. */
 export const paidSum = (order: Pick<Order, 'cashAmount' | 'mobileAmount' | 'paidAmounts'>) =>

@@ -16,7 +16,7 @@ export const ToggleRemainder = () => {
       pressed={toggleRemainder}
       onPressedChange={setToggleRemainder}
     >
-      Үлд
+      Үлд<span className="-ml-2 hidden sm:inline">эгдэлтэй</span>
     </Toggle>
   );
 };

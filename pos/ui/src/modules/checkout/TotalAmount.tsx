@@ -14,7 +14,7 @@ const ReceiptTotal = ({ total }: { total: number }) => {
 
   return (
     <div className="col-span-2 flex flex-col gap-1.5 px-0.5">
-      <div className="flex items-center justify-between text-xs text-muted-foreground">
+      <div className="flex items-center justify-between text-xs text-muted-foreground short:hidden">
         <span>Бараа</span>
         <span className="tabular-nums">
           {cart.length} нэр төрөл · {cart.reduce((sum, item) => sum + item.quantity, 0)} ширхэг

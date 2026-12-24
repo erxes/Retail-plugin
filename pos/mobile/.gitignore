@@ -1,0 +1,26 @@
+# What `cap sync` writes: the till's build and the paths of Capacitor's modules in node_modules
+android/app/src/main/assets/
+android/app/src/main/res/xml/config.xml
+android/app/capacitor.build.gradle
+android/capacitor.settings.gradle
+android/capacitor-cordova-android-plugins/
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/App/config.xml
+ios/App/CapApp-SPM/Package.swift
+ios/App/CapApp-SPM/symlinks/
+ios/capacitor-cordova-ios-plugins/
+
+# Gradle's and Android Studio's own
+android/**/build/
+android/.gradle/
+android/.kotlin/
+android/.idea/
+android/local.properties
+*.iml
+
+# Xcode's own
+ios/App/build/
+ios/App/App.xcodeproj/project.xcworkspace/
+ios/App/CapApp-SPM/.swiftpm/
+xcuserdata/

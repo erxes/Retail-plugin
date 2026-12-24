@@ -181,7 +181,7 @@ const GatesRow = ({ control }: { control: Control<PlaceValues> }) => {
   );
 };
 
-/** «1 шинэ салбар · 6 хаалга · 1 касс»: what opening it adds, before it saves. */
+/** «1 шинэ салбар · 6 хаалга · касстай»: what opening it adds, before it saves. */
 const Summary = ({ control }: { control: Control<PlaceValues> }) => {
   const { t } = useTranslation('retail');
   const values = useWatch({ control });
@@ -209,7 +209,7 @@ const Summary = ({ control }: { control: Control<PlaceValues> }) => {
       ? t('department-reused', 'its department core has')
       : t('department-new', '1 new department'),
     t('gates-count', { count: gates, defaultValue: '{{count}} gates' }),
-    values.withPos ? t('tills-one', '1 till') : t('tills-none', 'no tills'),
+    values.withPos ? t('tills-some', 'with tills') : t('tills-none', 'no tills'),
   ];
 
   return (

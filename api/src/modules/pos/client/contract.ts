@@ -124,9 +124,16 @@ export const OfferedGateway = PaymentGateway.pick({
   pays: true,
 });
 
+/** `POST /pos-client/connect`: the token the device signs every later call with. */
+export const DeviceConnected = z.object({ token: z.string(), posId: z.string() });
+
+/** Which of the POS's tills the device is: the first is 1, and its number tells its orders apart. */
+export const TillDevice = z.object({ id: z.string(), number: z.int().min(1) });
+
 /** `GET /pos-client/config`: the POS, its products, categories and till users. */
 export const ClientConfig = z.object({
   pos: TillPos,
+  device: TillDevice,
   currency: z.string(),
   products: z.array(TillProduct),
   categories: z.array(TillCategory),
@@ -206,6 +213,7 @@ export { Id };
 
 export {
   ClientOrder,
+  DeviceConnect,
   PosBuyerCreate,
   PosBuyerSearch,
   PushCover,
@@ -228,4 +236,6 @@ export {
   TILL_BUYER_TYPES,
   TILL_ORDER_STATUSES,
   TILL_ORDER_TYPES,
+  TILL_PLATFORMS,
+  type TillPlatform,
 } from '#/db/till.ts';

@@ -14,9 +14,23 @@ import { LinePrice } from './LinePrice';
 
 export const CART_COLUMNS = {
   row: 'flex items-center gap-2 px-3',
-  count: 'w-21 flex-none',
+  count: 'w-21 flex-none pointer-coarse:w-28',
   total: 'min-w-14 flex-none text-right',
   more: 'w-6 flex-none',
+};
+
+/**
+ * Where a line's parts are. On a narrow cart, a handheld's or a small tablet's, the count goes under
+ * the total, so the name keeps its room.
+ */
+const PLACES = {
+  line: 'grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 @sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]',
+  name: 'col-start-1 row-start-1',
+  price: 'col-start-1 row-start-2',
+  count:
+    'col-span-2 col-start-2 row-start-2 justify-self-end @sm:col-span-1 @sm:row-span-2 @sm:row-start-1',
+  total: 'col-start-2 row-start-1 @sm:col-start-3 @sm:row-span-2',
+  more: 'col-start-3 row-start-1 @sm:col-start-4 @sm:row-span-2',
 };
 
 const itemVariants = {
@@ -51,7 +65,8 @@ const Count = ({ item }: { item: Item }) => {
     <div
       className={cn(
         CART_COLUMNS.count,
-        'flex h-7 items-center rounded-md border bg-background',
+        PLACES.count,
+        'flex h-7 items-center rounded-md border bg-background pointer-coarse:h-9',
         most !== undefined && quantity > most && 'border-destructive',
       )}
     >
@@ -60,7 +75,7 @@ const Count = ({ item }: { item: Item }) => {
         size="icon"
         tone="muted"
         aria-label="Хасах"
-        className="size-6 flex-none"
+        className="size-6 flex-none pointer-coarse:size-8.5"
         onClick={() => change({ key, quantity: quantity - 1 })}
       >
         <IconMinus />
@@ -85,7 +100,7 @@ const Count = ({ item }: { item: Item }) => {
         size="icon"
         tone="muted"
         aria-label="Нэмэх"
-        className="size-6 flex-none"
+        className="size-6 flex-none pointer-coarse:size-8.5"
         disabled={most !== undefined && quantity >= most}
         onClick={() => set(quantity + 1)}
       >
@@ -142,6 +157,62 @@ const BoxButton = ({ product }: { product: Product | undefined }) => {
   );
 };
 
+/** What the line is of, how many, and what they come to; its trigger opens the rest of it. */
+const Line = ({
+  item,
+  line,
+  product,
+}: {
+  item: Item;
+  line: PricedLine | undefined;
+  product: Product | undefined;
+}) => {
+  const { currency } = useConfig();
+  const { name, unitPrice, quantity } = item;
+  const shown = product?.name ?? name;
+  const boxes = boxWords(quantity, product?.packSize ?? null);
+
+  const total = line
+    ? Math.round(line.quantity * line.unitPrice) - line.discount
+    : Math.round(quantity * unitPrice);
+
+  return (
+    <div className={PLACES.line}>
+      <p title={shown} className={cn(PLACES.name, 'line-clamp-2 text-sm font-medium')}>
+        {shown}
+      </p>
+      <div
+        className={cn(
+          PLACES.price,
+          'flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground',
+        )}
+      >
+        <span className="tabular-nums">{quantity} ×</span>
+        <LinePrice unitPrice={line?.unitPrice ?? unitPrice} shelfPrice={unitPrice} />
+        {boxes && <span className="tabular-nums">· {boxes}</span>}
+      </div>
+      <Count item={item} />
+      <span className={cn(CART_COLUMNS.total, PLACES.total, 'text-sm font-semibold tabular-nums')}>
+        {toMajor(total, currency).toLocaleString()}
+      </span>
+      <Collapsible.Trigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            tone="muted"
+            aria-label="Нэмэлт мэдээлэл"
+            title="Нэмэлт мэдээлэл"
+            className={cn(CART_COLUMNS.more, PLACES.more, 'size-6 pointer-coarse:size-8')}
+          />
+        }
+      >
+        <Collapsible.TriggerIcon />
+      </Collapsible.Trigger>
+    </div>
+  );
+};
+
 export const CartItem = ({
   item,
   line,
@@ -154,16 +225,9 @@ export const CartItem = ({
   /** Picking lines to take off: whether this one is picked, and how to change it. */
   picking?: { picked: boolean; onPick: (picked: boolean) => void };
 }) => {
-  const { config, currency } = useConfig();
-  const { productId, name, unitPrice, quantity, description } = item;
-  const product = menuOf(config).find((one) => one.id === productId);
-  const shown = product?.name ?? name;
-  const boxes = boxWords(quantity, product?.packSize ?? null);
-  const [noteOpen, setNoteOpen] = useState(Boolean(description));
-
-  const lineTotal = line
-    ? Math.round(line.quantity * line.unitPrice) - line.discount
-    : Math.round(quantity * unitPrice);
+  const { config } = useConfig();
+  const product = menuOf(config).find((one) => one.id === item.productId);
+  const [noteOpen, setNoteOpen] = useState(Boolean(item.description));
 
   return (
     <Collapsible open={noteOpen} onOpenChange={setNoteOpen}>
@@ -181,39 +245,12 @@ export const CartItem = ({
         <div className={cn(CART_COLUMNS.row, 'py-2')}>
           {picking && (
             <Checkbox
-              aria-label={`${shown} сонгох`}
+              aria-label={`${product?.name ?? item.name} сонгох`}
               checked={picking.picked}
               onCheckedChange={(checked) => picking.onPick(checked)}
             />
           )}
-          <div className="min-w-0 flex-1">
-            <p title={shown} className="truncate text-sm font-medium">
-              {shown}
-            </p>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
-              <span className="tabular-nums">{quantity} ×</span>
-              <LinePrice unitPrice={line?.unitPrice ?? unitPrice} shelfPrice={unitPrice} />
-              {boxes && <span className="tabular-nums">· {boxes}</span>}
-            </div>
-          </div>
-          <Count item={item} />
-          <span className={cn(CART_COLUMNS.total, 'text-sm font-semibold tabular-nums')}>
-            {toMajor(lineTotal, currency).toLocaleString()}
-          </span>
-          <Collapsible.Trigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                tone="muted"
-                aria-label="Нэмэлт мэдээлэл"
-                title="Нэмэлт мэдээлэл"
-                className={cn(CART_COLUMNS.more, 'size-6')}
-              />
-            }
-          >
-            <Collapsible.TriggerIcon />
-          </Collapsible.Trigger>
+          <Line item={item} line={line} product={product} />
         </div>
         <Collapsible.Panel>
           <BoxButton product={product} />

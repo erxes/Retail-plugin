@@ -1,5 +1,7 @@
-import { randomBytes, scryptSync } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import {
+  DeviceConnect,
   PushCover,
   ReopenedAck,
   type TillInvoice,
@@ -8,94 +10,47 @@ import {
 } from '@retail/api/pos-client';
 import express from 'express';
 import { z } from 'zod';
+import { config } from './retailConfig.ts';
 
-// A stand-in for the retail API's `/pos-client/config`, on the port vite.config.ts gives the hub.
+// A stand-in for the retail API's `/pos-client`. It connects a device with the one code it knows
+// and answers only the devices it gave a token, as retail does. It listens on a port the system
+// picks, so tests run at once on one machine don't meet.
 
-export const TOKEN = `pos_${'a'.repeat(43)}`;
-export const PASSWORD = 'Till-pass-1';
+/** The code the web showed for the POS. */
+export const CODE = 'K7QF3MWX9P';
 
-const hash = (password: string) => {
-  const salt = randomBytes(16);
-
-  return `scrypt$${salt.toString('base64url')}$${scryptSync(password, salt, 32).toString('base64url')}`;
+/** The devices the stand-in knows, and how it answers the next one that connects. */
+export const devices: {
+  asked: z.infer<typeof DeviceConnect>[];
+  /** The device that used the code: only that one may send it again. */
+  usedBy: string | null;
+  /** The POS the code is for. */
+  posId: string;
+  tokens: Set<string>;
+  /** The app version each call named. */
+  versions: Set<string | undefined>;
+  /** `lost`: it takes the code, but its answer never arrives. */
+  answer: 'given' | 'lost' | 'too many';
+} = {
+  asked: [],
+  usedBy: null,
+  posId: 'pos-1',
+  tokens: new Set(),
+  versions: new Set(),
+  answer: 'given',
 };
-
-const when = '2026-11-22T00:00:00.000Z';
-
-const product = (id: string, name: string, price: number) => ({
-  id,
-  code: id,
-  name,
-  barcodes: [`487${id}`],
-  categoryId: 'cat-1',
-  unit: 'pcs',
-  packSize: null,
-  price,
-  tiers: [],
-  classificationCode: null,
-  cityTax: false,
-});
-
-const pos = (name: string, configRevision: number) => ({
-  id: 'pos-1',
-  name,
-  branchId: 'store-1',
-  adminIds: ['admin-1'],
-  cashierIds: ['cashier-1'],
-  paymentTypes: [],
-  allowTypes: ['take', 'save', 'delivery'],
-  beginNumber: null,
-  maxSkipNumber: null,
-  banFractions: false,
-  showRemainder: false,
-  checkRemainder: false,
-  checkExcludeCategoryIds: [],
-  issueEbarimt: false,
-  orderPassword: null,
-  permissionConfig: {},
-  uiOptions: {},
-  initialCategoryIds: [],
-  configRevision,
-  lastSyncedAt: when,
-  createdAt: when,
-  updatedAt: when,
-});
-
-/** A till user with the tests' password. */
-export const user = (id: string, email: string, isAdmin: boolean) => ({
-  id,
-  email,
-  fullName: email.split('@')[0] ?? null,
-  firstName: null,
-  lastName: null,
-  isAdmin,
-  passwordHash: hash(PASSWORD),
-});
-
-/** A config as the retail API sends it, with the given POS name, till users and revision. */
-export const config = (
-  name = 'Main till',
-  users = [user('cashier-1', 'cashier@shop.test', false)],
-  revision = 0,
-) => ({
-  pos: pos(name, revision),
-  currency: 'MNT',
-  products: [product('p1', 'Latte', 850_000), product('p2', 'Tea', 400_000)],
-  categories: [{ id: 'cat-1', name: 'Drinks', code: 'drinks', parentId: null }],
-  users,
-  ebarimt: null,
-  paymentGateways: [],
-});
 
 /**
  * What `/pos-client/config` answers next, and the revision `/pos-client/config/revision` says
  * erxes is at; tests change them.
  */
-export const answer: { status: number; body: unknown; revision: number } = {
-  status: 200,
-  body: config(),
-  revision: 0,
-};
+export const answer: {
+  status: number;
+  body: unknown;
+  revision: number;
+  /** Holds the next config asked for back until it resolves. */
+  held?: Promise<void>;
+} = { status: 200, body: config(), revision: 0 };
 
 const Pushed = z.object({
   orders: z.array(
@@ -103,21 +58,177 @@ const Pushed = z.object({
   ),
 });
 
-/** What the hub pushed to `/pos-client/orders` and `/covers`, and orders the fake refuses. */
+/**
+ * What the hub pushed to `/pos-client/orders` and `/covers`; the orders the stand-in refuses, and
+ * the ones that make it refuse the whole push, as retail does with what it can't read.
+ */
 export const pushed: {
   orders: z.infer<typeof Pushed>['orders'];
   covers: unknown[];
   refuse: Set<string>;
-} = { orders: [], covers: [], refuse: new Set() };
+  unreadable: Set<string>;
+  /** Core is out of reach: retail can judge none, and fails the push whole. */
+  coreDown: boolean;
+  /** A proxy in front of retail takes no more orders than these at once. */
+  most: number;
+  /** How many pushes of orders were open at one moment, at the most. */
+  atOnce: number;
+  /** Holds the answer to each push of orders back until it resolves. */
+  held?: Promise<void>;
+} = {
+  orders: [],
+  covers: [],
+  refuse: new Set(),
+  unreadable: new Set(),
+  coreDown: false,
+  most: Infinity,
+  atOnce: 0,
+};
 
-const app = express().use(express.json());
+/** The store's free stock, by product id, that `/pos-client/remainders` answers; tests change it. */
+export const stock = new Map<string, number>();
 
-app.post('/pos-client/orders', (req, res) => {
-  const body = Pushed.parse(req.body);
+/** The cash-ups the office sent back, by the hub's ids, and the ones the hub said it dealt with. */
+export const sentBack: { ids: string[]; settled: string[] } = { ids: [], settled: [] };
 
-  pushed.orders.push(...body.orders);
+/** How the stand-in erxes answers `/pos-client/ping`: up, down (503), or an API without it (404). */
+export const erxes: {
+  ping: 200 | 404 | 503;
+  /** Holds the invoices core made back until it resolves. */
+  invoiceHeld?: Promise<void>;
+  /** Holds the stock back until it resolves, as it was when it was asked for. */
+  stockHeld?: Promise<void>;
+} = { ping: 200 };
+
+/** Core's invoices the stand-in made, by id; tests pay them. */
+export const coreInvoices = new Map<string, TillInvoice>();
+
+/** The stand-in as it starts: nothing connected, nothing pushed, the config as it is. */
+export const resetRetailApi = () => {
+  devices.asked = [];
+  devices.usedBy = null;
+  devices.posId = 'pos-1';
+  devices.answer = 'given';
+  answer.status = 200;
+  answer.body = config();
+  answer.revision = 0;
+  answer.held = undefined;
+  pushed.orders = [];
+  pushed.covers = [];
+  pushed.coreDown = false;
+  pushed.most = Infinity;
+  pushed.atOnce = 0;
+  pushed.held = undefined;
+  sentBack.ids = [];
+  sentBack.settled = [];
+  erxes.ping = 200;
+  erxes.invoiceHeld = undefined;
+  erxes.stockHeld = undefined;
+
+  for (const kept of [
+    devices.tokens,
+    devices.versions,
+    pushed.refuse,
+    pushed.unreadable,
+    stock,
+    coreInvoices,
+  ])
+    kept.clear();
+};
+
+const routes = express.Router().use(express.json({ limit: '5mb' }));
+
+routes.post('/connect', (req, res) => {
+  const asked = DeviceConnect.parse(req.body);
+
+  devices.asked.push(asked);
+  devices.versions.add(req.get('x-till-version'));
+
+  if (devices.answer === 'too many') {
+    res.status(429).json({ message: 'Too many wrong codes: wait a while' });
+
+    return;
+  }
+
+  const code = asked.code.toUpperCase().replace(/[^A-Z\d]/g, '');
+
+  if (code !== CODE || (devices.usedBy && devices.usedBy !== asked.deviceKey)) {
+    res.status(400).json({ message: 'This code is wrong or used' });
+
+    return;
+  }
+
+  devices.usedBy = asked.deviceKey;
+
+  if (devices.answer === 'lost') {
+    req.socket.destroy();
+
+    return;
+  }
+
+  const token = `device_${randomBytes(16).toString('hex')}`;
+
+  // The device's token before this one is no good any more.
+  devices.tokens.clear();
+  devices.tokens.add(token);
+  res.json({ token, posId: devices.posId });
+});
+
+// Every other call is signed with a token the stand-in gave.
+routes.use((req, res, next) => {
+  devices.versions.add(req.get('x-till-version'));
+
+  if (devices.tokens.has((req.get('authorization') ?? '').replace('Bearer ', ''))) next();
+  else res.status(401).json({ message: 'Unknown device' });
+});
+
+routes.get('/config', async (_req, res) => {
+  const { held } = answer;
+
+  answer.held = undefined;
+  await held;
+  res.status(answer.status).json(answer.body);
+});
+
+routes.get('/config/revision', (_req, res) => {
+  res.status(answer.status).json({ revision: answer.revision });
+});
+
+routes.get('/ping', (_req, res) => {
+  if (erxes.ping === 200) res.json({ ok: true });
+  else res.status(erxes.ping).json({ message: `The stand-in answers ${String(erxes.ping)}` });
+});
+
+let open = 0;
+
+routes.post('/orders', async (req, res) => {
+  const { orders } = Pushed.parse(req.body);
+
+  if (orders.length > pushed.most) {
+    res.status(413).type('html').send('<h1>413 Request Entity Too Large</h1>');
+
+    return;
+  }
+
+  if (pushed.coreDown) {
+    res.status(503).json({ message: 'erxes products could not be reached. Try again shortly.' });
+
+    return;
+  }
+
+  if (orders.some((order) => pushed.unreadable.has(order.id))) {
+    res.status(400).json({ message: 'The stand-in can’t read an order' });
+
+    return;
+  }
+
+  pushed.orders.push(...orders);
+  open += 1;
+  pushed.atOnce = Math.max(pushed.atOnce, open);
+  await pushed.held;
+  open -= 1;
   res.json({
-    orders: body.orders.map((order) =>
+    orders: orders.map((order) =>
       pushed.refuse.has(order.id)
         ? { clientId: order.id, error: 'Refused by the fake' }
         : { clientId: order.id, id: `retail-${order.id}` },
@@ -134,35 +245,33 @@ const BOLD = {
   code: null,
 };
 
-app.post('/pos-client/buyers/search', (_req, res) => {
+routes.post('/buyers/search', (_req, res) => {
   res.json({ buyers: [BOLD] });
 });
 
-app.post('/pos-client/buyers', (_req, res) => {
+routes.post('/buyers', (_req, res) => {
   res.json(BOLD);
 });
 
 /** The one company the stand-in tax office knows. */
 export const ACME = { regNo: '1234567', tin: '10000000001', name: 'Acme LLC' };
 
-app.post('/pos-client/companies/find', (req, res) => {
+routes.post('/companies/find', (req, res) => {
   const { no } = z.object({ no: z.string() }).parse(req.body);
 
   if (no === ACME.regNo) res.json({ tin: ACME.tin, name: ACME.name });
   else res.status(400).json({ message: `No company with registration number ${no}` });
 });
 
-/** The store's free stock, by product id, that `/pos-client/remainders` answers; tests change it. */
-export const stock = new Map<string, number>();
+routes.get('/remainders', async (_req, res) => {
+  const remainders = [...stock].map(([productId, remainder]) => ({ productId, remainder }));
 
-app.get('/pos-client/remainders', (_req, res) => {
-  res.json({
-    remainders: [...stock].map(([productId, remainder]) => ({ productId, remainder })),
-  });
+  await erxes.stockHeld;
+  res.json({ remainders });
 });
 
 // Checked with the retail API's own schemas, so a cash-up it would refuse fails the push here too.
-app.post('/pos-client/covers', (req, res) => {
+routes.post('/covers', (req, res) => {
   const cover = PushCover.safeParse(req.body);
 
   if (!cover.success) {
@@ -175,14 +284,11 @@ app.post('/pos-client/covers', (req, res) => {
   res.json({ id: 'sales-cover' });
 });
 
-/** The cash-ups the office sent back, by the hub's ids, and the ones the hub said it dealt with. */
-export const sentBack: { ids: string[]; settled: string[] } = { ids: [], settled: [] };
-
-app.get('/pos-client/covers/reopened', (_req, res) => {
+routes.get('/covers/reopened', (_req, res) => {
   res.json({ ids: sentBack.ids });
 });
 
-app.post('/pos-client/covers/reopened', (req, res) => {
+routes.post('/covers/reopened', (req, res) => {
   const { ids } = ReopenedAck.parse(req.body);
 
   sentBack.settled.push(...ids);
@@ -190,44 +296,7 @@ app.post('/pos-client/covers/reopened', (req, res) => {
   res.json({ ok: true });
 });
 
-/** How the stand-in erxes answers `/pos-client/ping`: up, down (503), or an API without it (404). */
-export const erxes: { ping: 200 | 404 | 503 } = { ping: 200 };
-
-app.get('/pos-client/ping', (_req, res) => {
-  if (erxes.ping === 200) res.json({ ok: true });
-  else res.status(erxes.ping).json({ message: `The stand-in answers ${String(erxes.ping)}` });
-});
-
-/** A route only the tests' POS token opens, as the retail API refuses any other. */
-const signed =
-  (send: (res: express.Response) => void) => (req: express.Request, res: express.Response) => {
-    if (req.headers.authorization !== `Bearer ${TOKEN}`) {
-      res.status(401).json({ message: 'Unknown POS token: set the POS up again in erxes' });
-
-      return;
-    }
-
-    send(res);
-  };
-
-app.get(
-  '/pos-client/config',
-  signed((res) => {
-    res.status(answer.status).json(answer.body);
-  }),
-);
-
-app.get(
-  '/pos-client/config/revision',
-  signed((res) => {
-    res.status(answer.status).json({ revision: answer.revision });
-  }),
-);
-
-/** Core's invoices the stand-in made, by id; tests pay them. */
-export const coreInvoices = new Map<string, TillInvoice>();
-
-app.post('/pos-client/invoices', (req, res) => {
+routes.post('/invoices', async (req, res) => {
   const asked = TillInvoiceCreate.parse(req.body);
   const id = `invoice-${coreInvoices.size + 1}`;
 
@@ -249,11 +318,12 @@ app.post('/pos-client/invoices', (req, res) => {
   };
 
   coreInvoices.set(id, invoice);
+  await erxes.invoiceHeld;
   res.json(invoice);
 });
 
 const invoiceRoute = (path: string, change: (invoice: TillInvoice) => TillInvoice) =>
-  app.post(path, (req, res) => {
+  routes.post(path, (req, res) => {
     const { id } = TillInvoiceRef.parse(req.body);
     const invoice = coreInvoices.get(id);
 
@@ -267,10 +337,27 @@ const invoiceRoute = (path: string, change: (invoice: TillInvoice) => TillInvoic
     res.json(coreInvoices.get(id));
   });
 
-invoiceRoute('/pos-client/invoices/check', (invoice) => invoice);
+invoiceRoute('/invoices/check', (invoice) => invoice);
 
-invoiceRoute('/pos-client/invoices/cancel', (invoice) =>
+invoiceRoute('/invoices/cancel', (invoice) =>
   invoice.status === 'pending' ? { ...invoice, status: 'cancelled' } : invoice,
 );
 
-export const startRetailApi = () => app.listen(29_417, '127.0.0.1');
+const server = express()
+  .use('/pos-client', routes)
+  .use('/apps/retail/pos-client', routes)
+  .listen(0, '127.0.0.1');
+
+await once(server, 'listening');
+
+const address = server.address();
+
+if (!address || typeof address === 'string') throw new Error('The stand-in is not on a port');
+
+export const RETAIL_URL = `http://127.0.0.1:${address.port}`;
+
+/** The same retail under a path, as where a shop has one address for everything. */
+export const RETAIL_UNDER_PATH = `${RETAIL_URL}/apps/retail`;
+
+/** The stand-in, answering at `RETAIL_URL` until its caller closes it. */
+export const startRetailApi = () => server;

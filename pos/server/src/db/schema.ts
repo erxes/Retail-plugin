@@ -19,10 +19,15 @@ import {
 } from '@retail/api/pos-client';
 import type { LogChange } from '#/logs/shapes.ts';
 
-/** A POS this hub sells for: the token erxes showed once, and the config it last pulled. */
+/** The device's own name for itself, one row; each retail is told another made of it (`configs/connect.ts`). */
+export const thisDevice = sqliteTable('device', { key: text().primaryKey() });
+
+/** A POS this device sells for: where its retail is, the device's token there, and its config. */
 export const poses = sqliteTable('poses', {
   id: text().primaryKey(),
   name: text().notNull(),
+  /** The retail it was connected to; none for a POS from before devices had tokens of their own. */
+  retailUrl: text(),
   token: text().notNull(),
   /** `/pos-client/config` as sent; read back through `ClientConfig` (`configs/stored.ts`). */
   config: text({ mode: 'json' }).notNull(),
@@ -242,7 +247,10 @@ export const receipts = sqliteTable(
     error: text(),
     request: text({ mode: 'json' }).$type<Record<string, unknown>>(),
     response: text({ mode: 'json' }).$type<unknown>(),
-    /** When a send last took it; a pending one taken two minutes ago was interrupted. */
+    /**
+     * When it last went out to PosAPI with its answer not known: a failed one with it may have been
+     * issued, one without it never was.
+     */
     sentAt: integer({ mode: 'timestamp_ms' }),
     /** Returned, or never issued before its order was: no longer counts. */
     inactiveAt: integer({ mode: 'timestamp_ms' }),

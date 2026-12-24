@@ -1,12 +1,18 @@
 import { boolean, index, integer, jsonb, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { id, table } from './table.ts';
-import { COVER_STATUSES, type CoverDetail, type PaymentType, TILL_ORDER_TYPES } from './till.ts';
+import {
+  COVER_STATUSES,
+  type CoverDetail,
+  type PaymentType,
+  TILL_ORDER_TYPES,
+  TILL_PLATFORMS,
+} from './till.ts';
 
 export const POS_BRANCH_KEY = 'retail_pos_org_branch_key';
 
 /**
- * A store's tills: the POS hub in the store sells as it says, offline too, and pushes its paid
- * orders and cash-ups back. One per store.
+ * A place's tills: each device set up as one (`posDevices`) sells as this says, offline too, and
+ * pushes its paid orders and cash-ups back. One per place.
  */
 export const pos = table(
   'pos',
@@ -47,9 +53,60 @@ export const pos = table(
 );
 
 /**
- * Which POS a hub's token opens. No org_id: the hub's request names no organisation, so this is
- * how it is found. Only the token's SHA-256 is kept.
+ * A device set up as one of a place's tills: a Windows till, an Android tablet, each with its own
+ * token and number. One disconnected stays here, so it comes back as the same till.
  */
+export const posDevices = table(
+  'pos_devices',
+  {
+    id: id(),
+    orgId: text().notNull(),
+    posId: text()
+      .notNull()
+      .references(() => pos.id, { onDelete: 'cascade' }),
+    /** The first till is 1. A till's order numbers carry it, so it never passes to another. */
+    number: integer().notNull(),
+    /** The device's own name for itself, made once by its app. */
+    deviceKey: text().notNull(),
+    platform: text({ enum: TILL_PLATFORMS }).notNull(),
+    model: text().notNull(),
+    version: text().notNull(),
+    /** The SHA-256 of the token it signs its calls with; only the device has the token. */
+    tokenHash: text().notNull(),
+    /** The member whose code it was set up with. */
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** When it was last set up with a code: the first time, or again. */
+    connectedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** A manager disconnected it: its token opens nothing until it is set up again. */
+    disconnectedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('retail_pos_devices_org_pos_number_key').on(t.orgId, t.posId, t.number),
+    uniqueIndex('retail_pos_devices_org_pos_device_key').on(t.orgId, t.posId, t.deviceKey),
+    uniqueIndex('retail_pos_devices_org_token_key').on(t.orgId, t.tokenHash),
+  ],
+);
+
+/**
+ * The codes new tills are set up with, by the code's SHA-256. No org_id: a device setting up names
+ * no organisation, so this is how its POS is found.
+ */
+export const posSetupCodes = table('pos_setup_codes', {
+  codeHash: text().primaryKey(),
+  posOrgId: text().notNull(),
+  posId: text()
+    .notNull()
+    .references(() => pos.id, { onDelete: 'cascade' }),
+  createdBy: text().notNull(),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+  /** The `deviceKey` it set up: no other device may use it. */
+  usedBy: text(),
+});
+
+/** Retired: the one token a place's hub had, before each till got its own (`posDevices`). */
 export const posTokens = table(
   'pos_tokens',
   {
@@ -92,6 +149,8 @@ export const posCovers = table(
     id: id(),
     orgId: text().notNull(),
     posId: text().notNull(),
+    /** The till it was counted at: sent back, it opens there and nowhere else. */
+    deviceId: text(),
     /** The hub's own id for it: sent again, it updates the same one. */
     hubId: text().notNull(),
     userId: text(),

@@ -6,12 +6,13 @@ import { posPasswords } from '#/db/schema.ts';
 import { configsOf } from '#/modules/ebarimt/register.ts';
 import { callsCore, reads, writes } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
-import { posFor } from './pos.ts';
-import { hashPassword, issueToken } from './tokens.ts';
+import { checkPosReach } from './pos.ts';
+import { newSetupCode } from './setup/codes.ts';
+import { hashPassword } from './tokens.ts';
 
-// Who signs in at a till, and the token a place's hub sets up with. Setting a till password or
-// issuing a token hands a credential over, so those two are the web's own (`tillCredentials`) and
-// never offered to scripts or the assistant.
+// Who signs in at a till, and the code a new till is set up with. Setting a till password or making
+// a code hands a credential over, so those two are the web's own (`tillCredentials`) and never
+// offered to scripts or the assistant.
 
 const Id = z.string().trim().min(1).max(100);
 
@@ -97,17 +98,17 @@ const setPassword = writes(PERMISSIONS.settingsManage)
     return { userId: input.userId };
   });
 
-const issueHubToken = writes(PERMISSIONS.settingsManage)
-  .route({ summary: 'Issue the token a store’s hub sets up with; the one before stops working' })
+const addDevice = writes(PERMISSIONS.settingsManage)
+  .route({ summary: 'Make the code and link one device is set up as a till with, within 24 hours' })
   .input(z.object({ posId: Id }))
-  .output(z.object({ token: z.string() }))
+  .output(z.object({ code: z.string(), link: z.string(), expiresAt: z.date() }))
   .handler(async ({ input, context: { tx, member } }) => {
-    await posFor(tx, input.posId);
+    await checkPosReach(tx, member, input.posId);
 
-    return { token: await issueToken(tx, member.orgId, input.posId) };
+    return newSetupCode(tx, member, input.posId);
   });
 
 export const posStaffProcedures = { passwords: listPasswords, removePassword, options };
 
 /** Handed over to the web only: they take or give a credential. */
-export const tillCredentialProcedures = { setPassword, issueHubToken };
+export const tillCredentialProcedures = { setPassword, addDevice };

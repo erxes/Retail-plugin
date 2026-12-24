@@ -18,6 +18,8 @@ import { runJob } from '#/jobs.ts';
 import { logger } from '#/logger.ts';
 import { router, webRouter } from '#/router.ts';
 import { posClientRoutes } from '#/modules/pos/client/routes.ts';
+import { SETUP_PATH } from '#/modules/pos/setup/codes.ts';
+import { setupPage } from '#/modules/pos/setup/page.ts';
 import { portalRoutes } from '#/modules/portal/server.ts';
 import { exportOpening, importOpening, OPENING_STOCK } from '#/modules/stock/opening.ts';
 
@@ -54,6 +56,8 @@ export const createApp = (log = logger) => {
   const app = express();
 
   app.disable('x-powered-by');
+  // The proxies in front, on private addresses, say who calls: `req.ip` for portals and limits.
+  app.set('trust proxy', 'loopback, linklocal, uniquelocal');
   app.use(pinoHttp({ logger: log }));
   app.use(
     ['/api/rpc', '/api/v1', '/api/openapi', '/ui'],
@@ -66,6 +70,7 @@ export const createApp = (log = logger) => {
 
   app.use(portalRoutes());
   app.use('/pos-client', posClientRoutes());
+  app.get(SETUP_PATH, setupPage);
 
   app.get('/api/openapi/member.json', async (_req, res) => {
     res.json(await memberDoc);

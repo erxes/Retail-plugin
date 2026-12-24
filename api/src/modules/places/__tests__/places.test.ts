@@ -89,7 +89,7 @@ describe('places', () => {
       gates: [],
     });
     await expect(manager.pos.list()).resolves.toMatchObject({
-      items: [{ name: 'Төв дэлгүүр', branchId: store.branchId, hasToken: false }],
+      items: [{ name: 'Төв дэлгүүр', branchId: store.branchId, deviceCount: 0 }],
     });
     await expect(
       manager.places.update({ branchId: store.branchId, aimag: 'ovorkhangai', address: '' }),

@@ -11,7 +11,8 @@ const OrderBar = () => {
   const [orderDate, orderNum] = (order?.number ?? '').split('_');
 
   return (
-    <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-background px-3">
+    // A handheld's tab says as much, and on a low screen the lines need its room more.
+    <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-background px-3 max-md:hidden short:hidden">
       <h2 className="flex-none text-sm font-medium">Захиалга</h2>
       <Badge variant="secondary" size="sm" title={orderDate || undefined}>
         {orderNum ? `#${orderNum}` : 'Шинэ'}

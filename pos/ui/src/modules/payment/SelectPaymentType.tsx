@@ -11,9 +11,12 @@ import { useSetAtom } from 'jotai';
 import type { ReactNode } from 'react';
 import { useActiveOrder } from '@/hooks/useActiveOrder';
 import { useConfig } from '@/hooks/useConfig';
-import { OFFLINE_HINT, useOnline } from '@/hooks/useSyncStatus';
+import { useErxesOff } from '@/hooks/useSyncStatus';
 import { currentPaymentTypeAtom } from '@/store/ui.store';
 import { GATEWAY_PREFIX, isBank, paymentLabel } from './labels';
+
+/** Two beside each other once each has the room for its name: a till held upright has not. */
+const TERMS = 'grid gap-3 @md:grid-cols-2';
 
 const Term = ({
   icon: TermIcon,
@@ -42,10 +45,10 @@ const Term = ({
         <span className="flex size-10 flex-none items-center justify-center rounded-md bg-primary/10 text-primary-text">
           <TermIcon className="size-5" />
         </span>
-        <span className="min-w-0 text-left">
-          <span className="block truncate">{title}</span>
+        <span className="min-w-0 text-left whitespace-normal">
+          <span className="line-clamp-2">{title}</span>
           {hint && (
-            <span className="block truncate text-xs font-normal text-muted-foreground">{hint}</span>
+            <span className="line-clamp-2 text-xs font-normal text-muted-foreground">{hint}</span>
           )}
         </span>
       </span>
@@ -59,19 +62,19 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
     <p className="pb-2 pt-6 text-xs font-medium uppercase tracking-wide text-muted-foreground">
       {title}
     </p>
-    <div className="grid grid-cols-2 gap-3">{children}</div>
+    <div className={TERMS}>{children}</div>
   </>
 );
 
 export const SelectPaymentType = () => {
   const { config } = useConfig();
   const { unpaid } = useActiveOrder();
-  const online = useOnline();
+  const off = useErxesOff();
   const types = config.pos.paymentTypes.filter((one) => !one.online);
 
   return (
-    <>
-      <div className="grid grid-cols-2 gap-3">
+    <div className="@container">
+      <div className={TERMS}>
         <Term icon={IconWallet} title="Бэлнээр" type="cash" disabled={unpaid <= 0} />
         {types.map((one) => (
           <Term
@@ -89,14 +92,14 @@ export const SelectPaymentType = () => {
             <Term
               icon={IconQrcode}
               title={gateway.name}
-              hint={online ? 'QR код уншуулна' : OFFLINE_HINT}
+              hint={off ?? 'QR код уншуулна'}
               type={`${GATEWAY_PREFIX}${gateway.id}`}
               key={gateway.id}
-              disabled={unpaid <= 0 || !online}
+              disabled={unpaid <= 0 || off !== null}
             />
           ))}
         </Group>
       )}
-    </>
+    </div>
   );
 };

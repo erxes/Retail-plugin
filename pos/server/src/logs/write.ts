@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Tx } from '#/db/client.ts';
 import { orderLogs } from '#/db/schema.ts';
 import type { OrderDetail } from '#/orders/queries.ts';
@@ -84,7 +83,7 @@ type Log = Omit<typeof orderLogs.$inferInsert, 'changes' | 'id' | 'occurredAt'> 
 export const writeLog = (tx: Tx, { id, occurredAt, ...log }: Log) =>
   tx
     .insert(orderLogs)
-    .values({ ...log, id: id ?? randomUUID(), occurredAt: occurredAt ?? new Date() })
+    .values({ ...log, id: id ?? crypto.randomUUID(), occurredAt: occurredAt ?? new Date() })
     .onConflictDoNothing();
 
 /** Logs an order saved, cancelled or returned, when anything changed. */

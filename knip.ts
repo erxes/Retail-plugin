@@ -16,6 +16,11 @@ const config: KnipConfig = {
     },
     'pos/server': { project: ['src/**/*.ts'] },
     'pos/ui': { project: ['src/**/*.{ts,tsx,css}'] },
+    'pos/desktop': {
+      entry: ['src/{main,hubProcess,preload}.ts', 'test/**/*.test.ts'],
+      project: ['{src,test}/**/*.ts'],
+    },
+    'pos/mobile': { project: ['*.ts'] },
   },
 };
 

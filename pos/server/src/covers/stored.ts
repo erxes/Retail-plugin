@@ -2,12 +2,11 @@ import { ORPCError } from '@orpc/server';
 import { CoverDetail } from '@retail/api/pos-client';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { isAdmin } from '#/auth/roles.ts';
 import type { Tx } from '#/db/client.ts';
 import { covers } from '#/db/schema.ts';
 import type { Till } from '#/orders/save.ts';
 import { BANK_CARD_TYPES } from './shapes.ts';
-
-export const isAdmin = (till: Till) => till.config.pos.adminIds.includes(till.userId);
 
 /** What the cashier asked can't be done, said in their words. */
 export const refused = (message: string) => new ORPCError('BAD_REQUEST', { message });
@@ -21,7 +20,7 @@ export const coverOf = async (tx: Tx, till: Till, id: string) => {
       and(
         eq(covers.posId, till.posId),
         eq(covers.id, id),
-        isAdmin(till) ? undefined : eq(covers.userId, till.userId),
+        isAdmin(till.config, till.userId) ? undefined : eq(covers.userId, till.userId),
       ),
     );
 

@@ -81,7 +81,7 @@ export const ReportBreakdown = ({
   const top = totals.cashiers[0]?.amount ?? 0;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 @2xl:grid-cols-2">
       <InfoCard title="Төлбөрийн хэлбэр">
         <InfoCard.Content>
           {totals.payments.map(({ type, label, amount }) => (

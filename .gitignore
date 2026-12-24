@@ -12,5 +12,11 @@ coverage/
 
 # dev/setup.sh
 dev/secrets
-.runtime-pos/
 pos/server/pos.db*
+
+# What the Windows POS app's build writes
+pos/desktop/release/
+
+# The key the Android app is signed with: this repo is public
+*.keystore
+*.jks

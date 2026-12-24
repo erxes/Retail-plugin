@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it } from 'vite-plus/test';
 import { PlacePos } from '@/pos/PlacePos.tsx';
 import { button, renderAsOwner, type Sent, standIn } from '~/test/api.tsx';
 import { click, settle } from '~/test/render.ts';
-
-const WHEN = new Date('2026-12-15T10:00:00Z');
+import { DEVICE, POS, WHEN } from './stand-ins.ts';
 
 const PLACE = {
   id: 'place-1',
@@ -21,33 +20,6 @@ const PLACE = {
   createdBy: 'owner',
   createdAt: WHEN,
   updatedAt: WHEN,
-};
-
-const POS = {
-  id: 'pos-1',
-  name: 'Мөрөн агуулах',
-  branchId: 'branch-1',
-  adminIds: ['owner'],
-  cashierIds: ['cashier'],
-  paymentTypes: [{ type: 'card', title: 'Карт' }],
-  gatewayIds: [],
-  allowTypes: ['take'],
-  beginNumber: null,
-  maxSkipNumber: null,
-  banFractions: false,
-  showRemainder: true,
-  checkRemainder: false,
-  issueEbarimt: false,
-  ebarimtId: null,
-  orderPassword: null,
-  cashierDiscountLimit: 5,
-  adminDiscountLimit: 10,
-  cashierSeesReport: false,
-  lastSyncedAt: null,
-  createdBy: 'owner',
-  createdAt: WHEN,
-  updatedAt: WHEN,
-  hasToken: false,
 };
 
 /** What the stand-in API holds and what the page sent it, by procedure. */
@@ -72,10 +44,8 @@ const answerOf = (path: string, input: Record<string, unknown>) => {
       poses = poses.map((pos) => ({ ...pos, ...input, updatedAt: new Date() }));
 
       return poses[0];
-    case 'tillCredentials/issueHubToken':
-      poses = poses.map((pos) => ({ ...pos, hasToken: true }));
-
-      return { token: 'pos_shown-once' };
+    case 'posDevices/list':
+      return { items: poses.length > 0 ? [DEVICE] : [] };
     default:
       throw new Error(`No stand-in for ${path}`);
   }
@@ -107,7 +77,7 @@ describe('a place’s Tills tab', () => {
     poses = [POS];
     await tab();
 
-    expect(document.body.textContent).toContain('Not set up');
+    expect(document.body.textContent).toContain('Till 1');
 
     await click(document.querySelector('#setting-banFractions'));
     await click(button('Save'));
@@ -121,16 +91,5 @@ describe('a place’s Tills tab', () => {
       paymentTypes: [{ type: 'card', title: 'Карт' }],
       cashierDiscountLimit: 5,
     });
-  });
-
-  it('shows the hub’s token once it is issued', async () => {
-    poses = [POS];
-    await tab();
-    await click(button('Issue a token'));
-    await settle();
-
-    expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe(
-      'pos_shown-once',
-    );
   });
 });

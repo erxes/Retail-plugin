@@ -129,19 +129,30 @@ logic, as sales and core have theirs; branches stay core's units.
 - Prices (`prices.ts`): a line's unit price is the lowest of the product's shelf price and what
   active price lists give it in the branch now, from its quantity up. The VAT (10%) is inside the
   total. Every amount is in minor units, 1/100 MNT.
-- POS (`api/src/modules/pos`, `pos/`): a warehouse's or store's tills sell through the POS hub in
-  the place (`pos/AGENTS.md`), offline too. A place has one POS, opened with it (`places.open`
-  `withPos`) or from its Tills tab: its cashiers and admins, payment types, gateways, eBarimt and
-  checks (`pos.*`); a till sells what is free at its place, the count orders see. Whether a place has tills
-  is whether it has a POS: `retail_places.pos_enabled` stays, unused. The hub sets up with a
-  token and a cashier signs in with
-  a till password (`tillCredentials`, the web's only: they hand over a credential). The hub calls
-  `/pos-client` with its token: the config (every product on sale, with its box, all its barcodes,
-  shelf prices and price list tiers, so it prices as retail does), its revision (a fingerprint of
-  what the config reads), the free stock of the goods the store has (one it leaves out has none), buyers among retail's contacts, QPay invoices through core, and its paid
-  orders, each a delivered `pos` order at the store whose goods leave its stock, given back on a
-  return; their eBarimt receipts come from the till and are recorded, not issued again. Cash-ups
-  (`posCovers`) come from the till; the office can send one back to be counted again.
+- POS (`api/src/modules/pos`, `pos/`): a warehouse's or store's tills are devices running the erxes
+  POS app (`pos/AGENTS.md`): a Windows machine, an Android tablet or an iPad, each a till on its own,
+  offline too. A place has one POS, opened with it (`places.open` `withPos`) or from its Tills tab: its
+  cashiers and admins, payment types, gateways, eBarimt and checks (`pos.*`); a till sells what is
+  free at its place, the count orders see. Whether a place has tills is whether it has a POS:
+  `retail_places.pos_enabled` stays, unused. Its devices (`retail_pos_devices`, `posDevices`) are
+  numbered 1, 2, 3 for their order numbers, and a device keeps its number for good.
+  `tillCredentials.addDevice` makes a code for one device, good for 24 hours
+  (`retail_pos_setup_codes`), and a link to `/pos` (`setup/`), the public page where the device
+  downloads the app and opens it with the code. The app trades the code at `/pos-client/connect` for
+  its own token, `pos_<organisation>.<random>`, kept as a hash. A disconnected till gets 401 until a
+  new code sets it up again as the same till. `retail_pos_tokens`, the one token a place's hub had,
+  stays in the schema, unused. A cashier signs in with a till password (`tillCredentials` is the
+  web's only: it hands over credentials). A till calls `/pos-client` with its token: the config
+  (every product on sale, with its box, all its barcodes, shelf prices and price list tiers, so it
+  prices as retail does), its revision (a fingerprint of what the config reads, asked every 30 s,
+  which keeps when the till was last seen and its app's version), the free stock of the goods the
+  store has (one it leaves out has none), buyers among retail's contacts, QPay invoices through core,
+  and its paid orders, each a delivered `pos` order at the store whose goods leave its stock, given
+  back on a return; their eBarimt receipts come from the till and are recorded, not issued again.
+  While core is out of reach a push of orders fails whole, to be sent again; an order retail can't
+  take is refused alone, in Mongolian, as its cashier reads why. Cash-ups (`posCovers`) come from the
+  till; the office can send one back to be counted again, which only the till it was counted at hears
+  of. The office's `pos.*` and `posCovers.*` keep to the places the member works at.
 - eBarimt (`api/src/modules/ebarimt`): with the setting on, a billed sale gets its tax receipt
   from the PosAPI of core's default eBarimt config; a received return replaces it with one for what
   the buyer keeps, and a returned order takes it back. The order's transaction queues the receipt

@@ -1,20 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { pushOutbox } from '#/sync/push.ts';
 import { pushed } from './retailApi.ts';
-import {
-  coverSuite,
-  countNow,
-  KHAN,
-  LATTE,
-  partsOf,
-  sell,
-  shop,
-  TEA,
-  tick,
-} from './coverHelpers.ts';
-import { till } from './till.ts';
+import { countNow, KHAN, LATTE, partsOf, sell, shop, TEA, tick } from './coverHelpers.ts';
+import { startSuite } from './suite.ts';
+import { pushAll, till } from './till.ts';
 
-coverSuite();
+startSuite();
 
 describe('a cash-up’s amounts', () => {
   it('counts the cashier’s takings since their last cash-up, from the first sale on', async () => {
@@ -176,7 +166,7 @@ describe('counting a cash-up', () => {
     const cover = await countNow(api);
 
     await api.covers.confirm({ id: cover.id });
-    await pushOutbox();
+    await pushAll();
 
     expect(pushed.covers).toMatchObject([
       {

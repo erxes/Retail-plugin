@@ -5,7 +5,7 @@ import { useAtom, useSetAtom } from 'jotai';
 import { useState } from 'react';
 import { useDebounce } from 'use-debounce';
 import { useHotkey } from '@/hooks/useHotkey';
-import { OFFLINE_HINT, useOnline } from '@/hooks/useSyncStatus';
+import { useErxesOff } from '@/hooks/useSyncStatus';
 import { orpc } from '@/lib/orpc';
 import { cartChangedAtom } from '@/store/cart.store';
 import { type Buyer, buyerAtom } from '@/store/order.store';
@@ -124,26 +124,31 @@ const KindSwitch = ({ kind, onSwitch }: { kind: Kind; onSwitch: () => void }) =>
 const FieldText = ({
   buyer,
   label,
-  online,
+  off,
 }: {
   buyer: Buyer | null;
   label: string;
-  online: boolean;
+  /** Why no buyer can be looked up now. */
+  off: string | null;
 }) => {
   if (buyer) return <span className="truncate">{buyer.name}</span>;
 
   return (
     <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
       <span className="truncate">
-        {online ? `${label} сонгох` : `${label} сонгох боломжгүй: ${OFFLINE_HINT}`}
+        {off ? `${label} сонгох боломжгүй · ${off}` : `${label} сонгох`}
       </span>
-      {online && <Kbd variant="foreground">F9</Kbd>}
+      {!off && (
+        <Kbd variant="foreground" className="pointer-coarse:hidden">
+          F9
+        </Kbd>
+      )}
     </span>
   );
 };
 
 export const BuyerPicker = () => {
-  const online = useOnline();
+  const off = useErxesOff();
   const [buyer, setBuyer] = useAtom(buyerAtom);
   const setChanged = useSetAtom(cartChangedAtom);
   const [searchKind, setSearchKind] = useState<Kind>('customer');
@@ -152,7 +157,7 @@ export const BuyerPicker = () => {
   const kind = buyer?.kind ?? searchKind;
   const label = KIND_LABELS[kind];
 
-  useHotkey('F9', () => setOpen(online));
+  useHotkey('F9', () => setOpen(off === null));
 
   const choose = (next: Buyer | null) => {
     setBuyer(next && { id: next.id, kind: next.kind, name: next.name, code: next.code });
@@ -173,7 +178,7 @@ export const BuyerPicker = () => {
         <KindSwitch kind={kind} onSwitch={switchKind} />
         <Popover open={open} onOpenChange={setOpen}>
           <Popover.Trigger
-            disabled={!online}
+            disabled={off !== null}
             render={
               <Button
                 variant="outline"
@@ -184,7 +189,7 @@ export const BuyerPicker = () => {
               />
             }
           >
-            <FieldText buyer={buyer} label={label} online={online} />
+            <FieldText buyer={buyer} label={label} off={off} />
           </Popover.Trigger>
           {buyer && (
             <Button

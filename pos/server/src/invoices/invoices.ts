@@ -4,17 +4,18 @@ import { and, desc, eq } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { callRetail, needsInternet } from '#/configs/cloud.ts';
-import { db } from '#/db/client.ts';
-import { invoices, orders } from '#/db/schema.ts';
+import { db, type Tx } from '#/db/client.ts';
+import { invoices } from '#/db/schema.ts';
 import { logger } from '#/logger.ts';
 import { announce } from '#/orders/events.ts';
-import { orderDetail, paidSum } from '#/orders/queries.ts';
+import { orderDetail, type OrderDetail, paidSum } from '#/orders/queries.ts';
 import type { Till } from '#/orders/save.ts';
 import { Amount } from '#/orders/shapes.ts';
+import { onlineSums, placePaid } from './online.ts';
 
 // Online payments at the till: the retail API asks core for an invoice through one of the POS's
 // gateways (QPay and others), the till shows its QR and links, and asks after it until the payer
-// paid. Paid, its amount is a payment on the order under the gateway's key. Needs the internet.
+// paid. Paid, its amount is a payment on the order (`online.ts`). Needs the internet.
 
 type Invoice = typeof invoices.$inferSelect;
 
@@ -35,84 +36,68 @@ const invoiceOf = async (till: Till, id: string) => {
   return found;
 };
 
-/** What the order's waiting invoices ask for. */
-const waitingOf = async (orderId: string) =>
-  (
-    await db
-      .select({ amount: invoices.amount })
-      .from(invoices)
-      .where(and(eq(invoices.orderId, orderId), eq(invoices.status, 'pending')))
-  ).reduce((sum, invoice) => sum + invoice.amount, 0);
-
 /**
  * Keeps what core says of the invoice. The first time it reads paid, what it paid goes on the
- * order as a payment of the gateway, unless the order was paid another way meanwhile.
+ * order, unless the order was closed, or typed full, another way meanwhile.
  */
 const applyStatus = async (till: Till, invoice: Invoice, now: TillInvoice) => {
   if (now.status === invoice.status) return invoice;
 
-  const paid = await db.transaction(async (tx) => {
+  const amount = Math.min(now.paidAmount ?? invoice.amount, invoice.amount);
+
+  await db.transaction(async (tx) => {
     const [changed] = await tx
       .update(invoices)
-      .set({ status: now.status, updatedAt: new Date() })
+      .set({ status: now.status, amount, updatedAt: new Date() })
       .where(and(eq(invoices.id, invoice.id), eq(invoices.status, invoice.status)))
       .returning();
 
-    if (!changed || changed.status !== 'paid') return false;
+    if (changed?.status !== 'paid') return;
 
     const order = await orderDetail(tx, till.posId, invoice.orderId);
-    const amount = now.paidAmount ?? invoice.amount;
+    const placed = order.paidAt ? [] : await placePaid(tx, till.config, order);
 
-    if (order.paidAt || paidSum(order) + amount > order.totalAmount) {
+    if (!placed.some((paid) => paid.info?.invoiceId === invoice.id)) {
       logger.warn(
-        { invoiceId: invoice.id, orderId: order.id, amount },
-        'invoice paid after the order was paid another way: refund it in erxes',
+        { invoiceId: invoice.id, orderId: order.id, amount, closed: order.paidAt !== null },
+        'invoice paid after the order was paid another way: refund it in erxes once it is closed',
       );
-
-      return false;
     }
-
-    const gateway = till.config.paymentGateways.find((one) => one.id === invoice.gatewayId);
-
-    await tx
-      .update(orders)
-      .set({
-        paidAmounts: [
-          ...order.paidAmounts,
-          {
-            type: gateway?.key ?? 'gateway',
-            amount,
-            info: { invoiceId: invoice.id, gatewayId: invoice.gatewayId },
-          },
-        ],
-        updatedAt: new Date(),
-      })
-      .where(eq(orders.id, order.id));
-
-    return true;
   });
 
-  if (paid) announce({ posId: till.posId, orderId: invoice.orderId, kind: 'order' });
+  announce({ posId: till.posId, orderId: invoice.orderId, kind: 'order' });
 
   return invoiceOf(till, invoice.id);
 };
 
-/** Cancels the order's invoices still waiting, as it is paid another way or deleted. */
+/** How long a sale may be held up by erxes for its waiting invoices. */
+const CANCEL_MS = 10_000;
+
+const askToCancel = (till: Till, id: string, timeoutMs?: number) =>
+  callRetail(till, '/invoices/cancel', TillInvoice, { id }, { timeoutMs });
+
+/**
+ * Cancels the order's invoices still waiting, before it is closed, deleted or priced below them. One
+ * the payer paid first goes on the order instead; one erxes can't be asked about still waits.
+ */
 export const cancelWaitingInvoices = async (till: Till, orderId: string) => {
   const waiting = await db
     .select()
     .from(invoices)
-    .where(and(eq(invoices.orderId, orderId), eq(invoices.status, 'pending')));
+    .where(
+      and(
+        eq(invoices.posId, till.posId),
+        eq(invoices.orderId, orderId),
+        eq(invoices.status, 'pending'),
+      ),
+    );
 
   await Promise.all(
     waiting.map((invoice) =>
-      callRetail(till.token, '/invoices/cancel', TillInvoice, { id: invoice.id })
+      askToCancel(till, invoice.id, CANCEL_MS)
         .then((now) => applyStatus(till, invoice, now))
         .catch((error: unknown) => {
-          logger.warn(
-            { err: error, invoiceId: invoice.id, orderId },
-            'invoice not cancelled: cancel it in erxes',
-          );
+          logger.warn({ err: error, invoiceId: invoice.id, orderId }, 'invoice not cancelled');
         }),
     ),
   );
@@ -124,22 +109,57 @@ export const InvoiceCreate = z.object({
   amount: Amount.min(1),
 });
 
+/** Refuses an invoice the order has no room for, beside its payments and its waiting invoices. */
+const checkRoom = async (tx: Tx, order: OrderDetail, amount: number) => {
+  if (order.paidAt) throw new ORPCError('CONFLICT', { message: 'Захиалга төлөгдсөн байна' });
+
+  const { waiting } = await onlineSums(tx, order.id);
+
+  if (paidSum(order) + waiting + amount > order.totalAmount) {
+    throw new ORPCError('BAD_REQUEST', { message: 'Төлөх дүн захиалгын үлдэгдлээс их байна' });
+  }
+};
+
+/** Keeps the invoice for its order as it is now: it may have been paid or changed meanwhile. */
+const keep = (till: Till, orderId: string, gatewayId: string, invoice: TillInvoice) =>
+  db.transaction(async (tx) => {
+    await checkRoom(tx, await orderDetail(tx, till.posId, orderId), invoice.amount);
+
+    const now = new Date();
+
+    const [saved] = await tx
+      .insert(invoices)
+      .values({
+        id: invoice.id,
+        posId: till.posId,
+        orderId,
+        gatewayId,
+        amount: invoice.amount,
+        status: invoice.status,
+        payment: invoice.payment,
+        createdBy: till.userId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    if (!saved) throw new Error(`Invoice ${invoice.id} was not kept`);
+
+    return saved;
+  });
+
 /** An invoice for part or all of what the order has left, through one of the POS's gateways. */
 const create = async (till: Till, input: z.infer<typeof InvoiceCreate>) => {
   const order = await orderDetail(db, till.posId, input.orderId);
 
-  if (order.paidAt) throw new ORPCError('CONFLICT', { message: 'Захиалга төлөгдсөн байна' });
-
   if (!till.config.paymentGateways.some((gateway) => gateway.id === input.gatewayId)) {
-    throw new ORPCError('BAD_REQUEST', { message: 'Энэ төлбөрийн хэрэгсэл POS-д алга' });
+    throw new ORPCError('BAD_REQUEST', { message: 'Энэ төлбөрийн хэрэгсэл касст алга' });
   }
 
-  if (paidSum(order) + (await waitingOf(order.id)) + input.amount > order.totalAmount) {
-    throw new ORPCError('BAD_REQUEST', { message: 'Төлөх дүн захиалгын үлдэгдлээс их байна' });
-  }
+  await checkRoom(db, order, input.amount);
 
   const invoice = await online(
-    callRetail(till.token, '/invoices', TillInvoice, {
+    callRetail(till, '/invoices', TillInvoice, {
       orderId: order.id,
       number: order.number,
       amount: input.amount,
@@ -147,27 +167,14 @@ const create = async (till: Till, input: z.infer<typeof InvoiceCreate>) => {
     }),
   );
 
-  const now = new Date();
+  return keep(till, order.id, input.gatewayId, invoice).catch(async (error: unknown) => {
+    // No payer has seen it: it goes, so none can pay it.
+    await askToCancel(till, invoice.id).catch((failure: unknown) => {
+      logger.warn({ err: failure, invoiceId: invoice.id }, 'invoice not kept nor cancelled');
+    });
 
-  const [saved] = await db
-    .insert(invoices)
-    .values({
-      id: invoice.id,
-      posId: till.posId,
-      orderId: order.id,
-      gatewayId: input.gatewayId,
-      amount: invoice.amount,
-      status: invoice.status,
-      payment: invoice.payment,
-      createdBy: till.userId,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
-
-  if (!saved) throw new Error(`Invoice ${invoice.id} was not kept`);
-
-  return saved;
+    throw error;
+  });
 };
 
 /** Asks the retail API whether a waiting invoice is paid. */
@@ -179,7 +186,7 @@ const check = async (till: Till, id: string) => {
   return applyStatus(
     till,
     invoice,
-    await online(callRetail(till.token, '/invoices/check', TillInvoice, { id })),
+    await online(callRetail(till, '/invoices/check', TillInvoice, { id })),
   );
 };
 
@@ -189,11 +196,7 @@ const cancel = async (till: Till, id: string) => {
 
   if (invoice.status !== 'pending') return invoice;
 
-  return applyStatus(
-    till,
-    invoice,
-    await online(callRetail(till.token, '/invoices/cancel', TillInvoice, { id })),
-  );
+  return applyStatus(till, invoice, await online(askToCancel(till, id)));
 };
 
 /** The order's invoices, newest first. */

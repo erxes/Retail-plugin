@@ -39,8 +39,8 @@ export const AuthShell = ({
   action?: ReactNode;
   children: ReactNode;
 }) => (
-  <main className="flex min-h-dvh w-full justify-center overflow-y-auto bg-sidebar px-4 py-8 sm:pt-28">
-    <div className="flex w-full max-w-md flex-col gap-8">
+  <main className="flex min-h-dvh w-full justify-center overflow-y-auto bg-sidebar px-4 py-8 sm:pt-28 snug:py-4">
+    <div className="flex w-full max-w-md flex-col gap-8 snug:gap-4">
       <Logo className="mx-auto h-10 w-16 text-primary-text" />
       <Card className="relative">
         <Card.Header className="items-center text-center">

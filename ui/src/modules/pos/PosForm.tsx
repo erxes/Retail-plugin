@@ -227,7 +227,7 @@ const Controls = ({ control, locked }: { control: Control<PosValues>; locked: bo
   );
 };
 
-/** A POS's settings, saved together; its hub pulls them within a minute. */
+/** A POS's settings, saved together; its tills pull them within a minute. */
 export const PosForm = ({ pos }: { pos: Pos }) => {
   const { t } = useTranslation('retail');
   const refresh = usePosRefresh();

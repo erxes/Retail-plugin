@@ -1,16 +1,16 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { bytesToHex, randomBytes } from '@noble/hashes/utils.js';
 import { ORPCError } from '@orpc/server';
 import { eq } from 'drizzle-orm';
 import { storedPos } from '#/configs/stored.ts';
 import { db } from '#/db/client.ts';
 import { sessions } from '#/db/schema.ts';
+import { hashOf } from '#/hash.ts';
 import { base } from '#/orpc.ts';
-
-const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
+import { isAdmin } from './roles.ts';
 
 /** Signs a cashier in on a device; the device keeps the token and sends it as a Bearer. */
 export const openSession = async (posId: string, userId: string) => {
-  const token = randomBytes(32).toString('base64url');
+  const token = bytesToHex(randomBytes(32));
 
   await db
     .insert(sessions)
@@ -26,7 +26,7 @@ export const bearer = (authorization: string | undefined) =>
   authorization?.startsWith('Bearer ') ? authorization.slice('Bearer '.length) : undefined;
 
 /** The signed-in cashier and their POS, or UNAUTHORIZED. */
-const sessionOf = async (authorization: string | undefined) => {
+export const sessionOf = async (authorization: string | undefined) => {
   const token = bearer(authorization);
 
   const [session] = token
@@ -44,10 +44,21 @@ const sessionOf = async (authorization: string | undefined) => {
   // Removed from the POS, or its password taken away, at the last config pull.
   if (!user) {
     await db.delete(sessions).where(eq(sessions.tokenHash, session.tokenHash));
-    throw new ORPCError('UNAUTHORIZED', { message: 'Энэ POS-д нэвтрэх эрхгүй байна' });
+    throw new ORPCError('UNAUTHORIZED', { message: 'Энэ касст нэвтрэх эрхгүй байна' });
   }
 
   return { pos, user };
+};
+
+/** Whether the caller is signed in to the POS as one of its admins. */
+export const isAdminOf = async (authorization: string | undefined, posId: string) => {
+  const session = await sessionOf(authorization).catch((error: unknown) => {
+    if (error instanceof ORPCError && error.code === 'UNAUTHORIZED') return null;
+
+    throw error;
+  });
+
+  return session?.pos.id === posId && isAdmin(session.pos.config, session.user.id);
 };
 
 /** A procedure for a signed-in cashier: `context.pos` and `context.user`. */

@@ -37,7 +37,11 @@ export const BillType = ({
             <span className="flex items-center gap-3">
               <Icon className="size-4 flex-none" />
               <span className="flex-auto">{label}</span>
-              {kbd && <Kbd variant="foreground">{kbd}</Kbd>}
+              {kbd && (
+                <Kbd variant="foreground" className="pointer-coarse:hidden">
+                  {kbd}
+                </Kbd>
+              )}
             </span>
           </ChoiceboxGroup.Item>
         ))}

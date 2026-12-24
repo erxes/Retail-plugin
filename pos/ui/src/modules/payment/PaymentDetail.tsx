@@ -1,22 +1,29 @@
-import { IconCircleCheck, IconHash, IconX } from '@tabler/icons-react';
+import { IconAlertCircle, IconCircleCheck, IconHash, IconX } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button, cn, Dialog, Spinner, toast } from 'erxes-ui';
+import { Alert, Button, cn, Dialog, Spinner, toast } from 'erxes-ui';
+import { useState } from 'react';
 import { useActiveOrder } from '@/hooks/useActiveOrder';
 import { useConfig } from '@/hooks/useConfig';
 import { formatMoney } from '@/lib/money';
-import { orpc } from '@/lib/orpc';
+import { orpc, refreshOrders } from '@/lib/orpc';
 import { Ebarimt } from './Ebarimt';
 import { PaidTypes } from './PaidTypes';
 import { orderSequence } from '@/lib/utils';
 
-const ClearPayments = ({ orderId }: { orderId: string }) => {
+/** Takes what the cashier typed off the order. What was paid online stays, or goes on it now. */
+const ClearPayments = ({ orderId, onCleared }: { orderId: string; onCleared: () => void }) => {
   const queryClient = useQueryClient();
 
   const clear = useMutation(
     orpc.orders.clearPayments.mutationOptions({
-      onSuccess: (saved) =>
-        queryClient.setQueryData(orpc.orders.detail.queryKey({ input: { id: saved.id } }), saved),
-      onError: ({ message }) => toast({ variant: 'destructive', description: message }),
+      onSuccess: (saved) => {
+        queryClient.setQueryData(orpc.orders.detail.queryKey({ input: { id: saved.id } }), saved);
+        onCleared();
+      },
+      onError: async ({ message }) => {
+        toast({ variant: 'destructive', description: message });
+        await refreshOrders(queryClient);
+      },
     }),
   );
 
@@ -34,6 +41,17 @@ const ClearPayments = ({ orderId }: { orderId: string }) => {
     </Button>
   );
 };
+
+/** Brings what it is on into view: on a handheld the payments are under the fold. */
+const intoView = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'center' });
+
+/** Why the sale can't be closed as it was paid, over the button that puts it right. */
+const Refusal = ({ why }: { why: string }) => (
+  <Alert ref={intoView} variant="destructive" className="mt-2">
+    <IconAlertCircle aria-hidden />
+    <Alert.Description>{why}</Alert.Description>
+  </Alert>
+);
 
 const Progress = ({ paid, total, isPaid }: { paid: number; total: number; isPaid: boolean }) => {
   const { currency } = useConfig();
@@ -75,11 +93,12 @@ export const PaymentDetail = ({
 }) => {
   const { order, paid, unpaid, paidUp: isPaid } = useActiveOrder();
   const { currency } = useConfig();
+  const [refusal, setRefusal] = useState<string>();
   const total = order?.totalAmount ?? 0;
 
   return (
     <div className="flex flex-auto flex-col">
-      <div className="flex h-16 flex-none items-center justify-between border-b px-5">
+      <div className="flex h-16 flex-none items-center justify-between border-b px-5 snug:h-12">
         <div className="flex items-center gap-1 text-sm font-semibold">
           <IconHash className="size-4 text-muted-foreground" />
           {order ? orderSequence(order.number) : '—'}
@@ -88,7 +107,7 @@ export const PaymentDetail = ({
           <IconX />
         </Dialog.Close>
       </div>
-      <div className="flex flex-none flex-col gap-4 px-5 py-6">
+      <div className="flex flex-none flex-col gap-4 px-5 py-6 snug:gap-2 snug:py-4">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Нийт төлөх
@@ -104,9 +123,10 @@ export const PaymentDetail = ({
         {paid === 0 && (
           <p className="py-6 text-center text-xs text-muted-foreground">Төлбөр хийгдээгүй байна</p>
         )}
+        {refusal && <Refusal why={refusal} />}
         {order && paid > 0 && (
           <div>
-            <ClearPayments orderId={order.id} />
+            <ClearPayments orderId={order.id} onCleared={() => setRefusal(undefined)} />
           </div>
         )}
       </div>
@@ -122,7 +142,7 @@ export const PaymentDetail = ({
             {formatMoney(unpaid, currency)}
           </span>
         </div>
-        <Ebarimt open={ebarimtOpen} onOpenChange={onEbarimtOpen} />
+        <Ebarimt open={ebarimtOpen} onOpenChange={onEbarimtOpen} onRefused={setRefusal} />
       </div>
     </div>
   );

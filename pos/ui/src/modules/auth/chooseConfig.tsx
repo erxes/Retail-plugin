@@ -9,10 +9,10 @@ const PosList = ({ posId, onSelect }: { posId: string | null; onSelect: (id: str
   const configs = useAtomValue(configsAtom) ?? [];
 
   return (
-    <Command label="POS сонгох">
-      <Command.Input placeholder="POS хайх..." />
+    <Command label="Касс сонгох">
+      <Command.Input placeholder="Касс хайх…" />
       <Command.List>
-        <Command.Empty>POS олдсонгүй.</Command.Empty>
+        <Command.Empty>Касс олдсонгүй.</Command.Empty>
         <Command.Group>
           {configs.map((conf) => (
             <Command.Item
@@ -39,7 +39,7 @@ export const ChooseConfig = () => {
   const setPosId = useSetAtom(posIdAtom);
 
   const selectedName =
-    configs.find((conf) => conf.id === posId)?.name.trim() || (posId ? 'POS' : undefined);
+    configs.find((conf) => conf.id === posId)?.name.trim() || (posId ? 'Касс' : undefined);
 
   const handleChange = (next: string) => {
     setOpen(false);
@@ -64,7 +64,7 @@ export const ChooseConfig = () => {
         <Popover open={open} onOpenChange={setOpen}>
           <Combobox.Trigger id={id}>
             <IconBuildingStore aria-hidden className="size-4 text-muted-foreground" />
-            <Combobox.Value value={selectedName} placeholder="Select point of sale" />
+            <Combobox.Value value={selectedName} placeholder="Касс сонгох" />
           </Combobox.Trigger>
           <Combobox.Content>
             <PosList posId={posId} onSelect={handleChange} />

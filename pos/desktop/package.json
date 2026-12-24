@@ -1,0 +1,96 @@
+{
+  "name": "@retail/pos-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "erxes POS for Windows: the till and its hub in one app",
+  "author": "erxes",
+  "type": "module",
+  "main": "dist/main.mjs",
+  "scripts": {
+    "dev": "pnpm build && electron .",
+    "build": "vp pack",
+    "installer": "pnpm build && electron-builder --win --publish never",
+    "unpacked": "pnpm build && electron-builder --dir --publish never",
+    "test:app": "vp test run app.test"
+  },
+  "devDependencies": {
+    "@retail/pos-ui": "link:../ui",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.12",
+    "playwright-core": "1.66.1",
+    "zod": "^4.6.7"
+  },
+  "build": {
+    "appId": "io.erxes.pos",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist",
+      "assets"
+    ],
+    "extraResources": [
+      {
+        "from": "../server/dist",
+        "to": "hub",
+        "filter": [
+          "**/*",
+          "!**/*.map"
+        ]
+      },
+      {
+        "from": "../ui/dist",
+        "to": "till",
+        "filter": [
+          "**/*",
+          "!**/*.map"
+        ]
+      }
+    ],
+    "extraMetadata": {
+      "name": "erxes-pos",
+      "description": "Дэлгүүрийн касс"
+    },
+    "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "resetAdHocDarwinSignature": true
+    },
+    "electronLanguages": [
+      "en-US",
+      "ru"
+    ],
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/erxes/Retail-plugin/releases/download/pos",
+      "useMultipleRangeRequest": false
+    },
+    "win": {
+      "target": {
+        "target": "nsis",
+        "arch": "x64"
+      },
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "erxes-POS-Setup.${ext}",
+      "installerLanguages": [
+        "mn_MN"
+      ],
+      "packElevateHelper": false
+    },
+    "mac": {
+      "target": "dir",
+      "icon": "../ui/public/icons/icon-512x512.png"
+    },
+    "protocols": {
+      "name": "erxes POS",
+      "schemes": [
+        "erxes-pos"
+      ]
+    }
+  },
+  "productName": "erxes POS"
+}

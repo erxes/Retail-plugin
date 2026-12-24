@@ -1,11 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test';
-import { db, sqlite } from '#/db/client.ts';
-import { runMigrations } from '#/db/migrate.ts';
-import { poses } from '#/db/schema.ts';
-import { answer, startRetailApi } from './retailApi.ts';
+import { describe, expect, it } from 'vite-plus/test';
+import { startSuite } from './suite.ts';
 import { till } from './till.ts';
 
-const server = startRetailApi();
+startSuite();
 
 // The signed-in cashier is one of the POS's admins.
 const admin = () => till({ adminIds: ['cashier-1'] });
@@ -22,20 +19,6 @@ const line = (quantity: number) => ({
   quantity,
   unitPrice: 850_000,
   status: 'new' as const,
-});
-
-beforeAll(async () => {
-  await runMigrations();
-});
-
-beforeEach(async () => {
-  answer.status = 200;
-  await db.delete(poses);
-});
-
-afterAll(() => {
-  server.close();
-  sqlite.close();
 });
 
 describe('change logs', () => {

@@ -1,6 +1,7 @@
 import { AppBreadcrumb, AppLayout, PageContainer, PageHeader, ScrollArea } from 'erxes-ui';
 import type { ReactNode } from 'react';
-import { AppearanceSettings } from './DeviceSettings';
+import { AppearanceSettings } from './AppearanceSettings';
+import { DeviceSettings } from './DeviceSettings';
 import { GolomtConfig } from './GolomtConfig';
 import { ProfileSettings } from './ProfileSettings';
 import { SettingsNavigation } from './SettingsNavigation';
@@ -9,6 +10,7 @@ import { type SettingsSectionKey, useSettingsSections } from './useSettingsSecti
 
 const SECTION_CONTENT: Record<SettingsSectionKey, () => ReactNode> = {
   profile: () => <ProfileSettings />,
+  device: () => <DeviceSettings />,
   appearance: () => <AppearanceSettings />,
   terminal: () => <GolomtConfig />,
   sync: () => <SyncSettings />,
@@ -25,8 +27,8 @@ export const SettingsPage = () => {
             <AppBreadcrumb items={[{ label: active.label, icon: active.icon }]} />
           </PageHeader.Start>
         </PageHeader>
-        <ScrollArea className="flex-1">
-          <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-6">
+        <ScrollArea className="min-h-0 flex-1" fitWidth>
+          <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-6 max-sm:p-3">
             {SECTION_CONTENT[active.value]()}
           </div>
         </ScrollArea>

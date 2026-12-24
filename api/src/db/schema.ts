@@ -330,6 +330,8 @@ export {
   POS_COVER_KEY,
   POS_PASSWORD_KEY,
   posCovers,
+  posDevices,
   posPasswords,
+  posSetupCodes,
   posTokens,
 } from './pos.ts';

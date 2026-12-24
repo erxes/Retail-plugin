@@ -1,53 +1,17 @@
 import { IconPrinter } from '@tabler/icons-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog, Spinner, toast } from 'erxes-ui';
+import { Button, Dialog, Spinner } from 'erxes-ui';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useEffect, useState } from 'react';
 import { useActiveOrder } from '@/hooks/useActiveOrder';
 import { useConfig } from '@/hooks/useConfig';
-import { orpc, refreshOrders } from '@/lib/orpc';
 import type { BillType as Bill } from '@/lib/types';
-import { PrintReceipt } from '@/modules/receipt/Receipt';
+import { usePrintReceipt } from '@/modules/receipt/Receipt';
+import { DialogClose } from '@/modules/records/DialogClose';
 import { buyerAtom, setInitialAtom } from '@/store/order.store';
 import { BillType } from './BillType';
 import { ChangeDue } from './ChangeDue';
 import { useCompanyCheck } from './CheckRegister';
-import { shortNumber } from '@/lib/utils';
-
-const useSettle = (onSettled: (id: string) => void) => {
-  const queryClient = useQueryClient();
-
-  return useMutation(
-    orpc.orders.settle.mutationOptions({
-      onSuccess: async (paid) => {
-        await refreshOrders(queryClient);
-
-        const issued = await queryClient.query(
-          orpc.receipts.ofOrder.queryOptions({ input: { orderId: paid.id } }),
-        );
-
-        const failed = issued.find((receipt) => receipt.status === 'failed');
-
-        if (failed) {
-          toast({
-            variant: 'warning',
-            title: 'И-баримт гарсангүй',
-            description: `${failed.error ? `${failed.error}. ` : ''}Түүхээс дахин илгээнэ үү.`,
-          });
-        } else {
-          toast({
-            variant: 'success',
-            title: 'Төлбөр амжилттай төлөгдлөө',
-            description: `Захиалга ${shortNumber(paid.number)}`,
-          });
-        }
-
-        onSettled(paid.id);
-      },
-      onError: ({ message }) => toast({ variant: 'destructive', description: message }),
-    }),
-  );
-};
+import { useSettle } from './useSettle';
 
 const useBuyerCodes = () => {
   const buyer = useAtomValue(buyerAtom);
@@ -59,46 +23,40 @@ const useBuyerCodes = () => {
   };
 };
 
-const useReceiptPrint = () => {
-  const { config } = useConfig();
-  const setInitial = useSetAtom(setInitialAtom);
-  const [printing, setPrinting] = useState<string | null>(null);
-
-  const element = printing && (
-    <PrintReceipt
-      orderId={printing}
-      kind="ebarimt"
-      onDone={() => {
-        setPrinting(null);
-        setInitial(config.pos.allowTypes[0]);
-      }}
-    />
-  );
-
-  return { print: setPrinting, element };
-};
-
 export const Ebarimt = ({
   open,
   onOpenChange,
+  onRefused,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Why the sale can't be closed yet: the payments under this dialog need seeing to. */
+  onRefused: (why: string) => void;
 }) => {
+  const { config } = useConfig();
   const { order, paidUp } = useActiveOrder();
+  const setInitial = useSetAtom(setInitialAtom);
   const { companyCode, consumerNo } = useBuyerCodes();
   const [billType, setBillType] = useState<NonNullable<Bill>>(companyCode ? 'company' : 'person');
   const check = useCompanyCheck(companyCode ?? null);
-  const receipt = useReceiptPrint();
+  const printReceipt = usePrintReceipt();
   const justPaid = paidUp && Boolean(order?.totalAmount);
 
   useEffect(() => {
     if (justPaid) onOpenChange(true);
   }, [justPaid, onOpenChange]);
 
-  const settle = useSettle((id) => {
-    onOpenChange(false);
-    receipt.print(id);
+  // The next sale starts at once: the receipt prints on its own, however long that takes.
+  const settle = useSettle({
+    onSettled: (id) => {
+      onOpenChange(false);
+      printReceipt(id, 'ebarimt');
+      setInitial(config.pos.allowTypes[0]);
+    },
+    onRefused: (why) => {
+      onOpenChange(false);
+      onRefused(why);
+    },
   });
 
   if (!order) return null;
@@ -113,7 +71,7 @@ export const Ebarimt = ({
     });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
       <Dialog.Trigger disabled={!paidUp} render={<Button size="lg" className="h-11 w-full" />}>
         Баримт хэвлэх
       </Dialog.Trigger>
@@ -135,8 +93,8 @@ export const Ebarimt = ({
             Баримт хэвлэх
           </Button>
         </Dialog.Footer>
+        <DialogClose />
       </Dialog.Content>
-      {receipt.element}
     </Dialog>
   );
 };

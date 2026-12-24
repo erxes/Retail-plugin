@@ -1,0 +1,84 @@
+import groovy.json.JsonSlurper
+
+apply plugin: 'com.android.application'
+
+def versions = rootProject.ext
+
+// POS_APP_VERSION names a release's version; any other build has package.json's.
+def appVersion = System.getenv('POS_APP_VERSION') ?: new JsonSlurper().parse(file('../../package.json')).version
+def versionNumbers = appVersion ==~ /\d{1,3}(\.\d{1,3}){2}/ ? appVersion.split(/\./)*.toInteger() : null
+
+if (!versionNumbers) {
+    throw new GradleException("The app's version must be three numbers up to 999, like 1.4.12, not ${appVersion}")
+}
+
+// The key every release is signed with: Android puts an app over another only when both have the same.
+def signing = ['POS_KEYSTORE_FILE', 'POS_KEYSTORE_PASSWORD', 'POS_KEY_ALIAS', 'POS_KEY_PASSWORD']
+    .collectEntries { [it, System.getenv(it)] }
+def unsaid = signing.findAll { !it.value }.keySet()
+
+if (unsaid && unsaid.size() < signing.size()) {
+    throw new GradleException("Set ${unsaid.join(', ')} too: a release's key needs all four of ${signing.keySet().join(', ')}")
+}
+
+android {
+    namespace = 'io.erxes.pos'
+    compileSdk = versions.compileSdkVersion
+
+    defaultConfig {
+        applicationId = 'io.erxes.pos'
+        minSdk = versions.minSdkVersion
+        targetSdk = versions.targetSdkVersion
+        versionName = appVersion
+        // 1.4.12 is 1004012: a newer version always installs over an older one.
+        versionCode = versionNumbers.inject(0) { code, number -> code * 1000 + number }
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+        // What tablets and POS machines run, and emulators.
+        ndk.abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+    }
+
+    signingConfigs {
+        if (!unsaid) {
+            release {
+                storeFile = file(signing.POS_KEYSTORE_FILE)
+                storePassword = signing.POS_KEYSTORE_PASSWORD
+                keyAlias = signing.POS_KEY_ALIAS
+                keyPassword = signing.POS_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Its own app, beside a real till: trying one out never touches a shop's sales.
+            applicationIdSuffix = '.dev'
+        }
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig = unsaid ? signingConfigs.debug : signingConfigs.release
+        }
+    }
+
+    androidResources {
+        // Android's own list leaves out files whose names start with _, which a web build may have.
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+
+    // A shop downloads the APK itself, so SQLite is packed small in it.
+    packaging.jniLibs.useLegacyPackaging = true
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation "androidx.appcompat:appcompat:$versions.androidxAppCompatVersion"
+    implementation "androidx.core:core-splashscreen:$versions.coreSplashScreenVersion"
+    implementation "androidx.sqlite:sqlite-bundled:$versions.androidxSqliteVersion"
+    implementation "androidx.webkit:webkit:$versions.androidxWebkitVersion"
+    testImplementation "junit:junit:$versions.junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$versions.androidxJunitVersion"
+    androidTestImplementation "androidx.test:runner:$versions.androidxTestRunnerVersion"
+}
+
+apply from: 'capacitor.build.gradle'

@@ -15,11 +15,13 @@ export const SettingsRow = ({
 }) => (
   <div className="flex flex-col gap-3 py-3">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <label htmlFor={htmlFor} className="min-w-0 flex-1">
+      <label htmlFor={htmlFor} className="min-w-40 flex-1">
         <span className="block text-sm font-medium">{title}</span>
         {description && <span className="block text-xs text-muted-foreground">{description}</span>}
       </label>
-      {Boolean(control) && <div className="flex flex-none items-center gap-2">{control}</div>}
+      {Boolean(control) && (
+        <div className="flex max-w-full flex-wrap items-center gap-2">{control}</div>
+      )}
     </div>
     {children}
   </div>

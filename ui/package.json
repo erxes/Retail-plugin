@@ -17,6 +17,7 @@
     "erxes-ui": "npm:@erxes/ui@4.0.0-v2.52",
     "jotai": "^3.0.2",
     "nuqs": "^2.10.3",
+    "qrcode.react": "^4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "^7.92.0",

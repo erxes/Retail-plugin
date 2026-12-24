@@ -1,27 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test';
-import { db, sqlite } from '#/db/client.ts';
-import { runMigrations } from '#/db/migrate.ts';
-import { poses } from '#/db/schema.ts';
-import { pushOutbox } from '#/sync/push.ts';
-import { answer, config, PASSWORD, startRetailApi, stock, user } from './retailApi.ts';
-import { hub, till } from './till.ts';
+import { describe, expect, it } from 'vite-plus/test';
+import { deferred } from './deferred.ts';
+import { erxes, stock } from './retailApi.ts';
+import { config, user } from './retailConfig.ts';
+import { startSuite } from './suite.ts';
+import { pushAll, signIn, till } from './till.ts';
 
-const server = startRetailApi();
-
-beforeAll(async () => {
-  await runMigrations();
-});
-
-beforeEach(async () => {
-  answer.status = 200;
-  stock.clear();
-  await db.delete(poses);
-});
-
-afterAll(() => {
-  server.close();
-  sqlite.close();
-});
+startSuite();
 
 const sell = (api: Awaited<ReturnType<typeof till>>, quantity: number) =>
   api.orders.save({ type: 'take', items: [{ productId: 'p1', quantity }] });
@@ -50,6 +34,26 @@ describe('remainders', () => {
 
     expect(await api.remainders.refetch()).toMatchObject({ count: 12_000 });
     expect((await api.remainders.list()).items).toHaveLength(12_000);
+  });
+
+  it('has what retail says at each fetch: what is new, changed and gone', async () => {
+    const api = await till();
+
+    stock.set('stays', 7).set('sells', 5).set('goes', 2.5);
+    await api.remainders.refetch();
+
+    stock.set('sells', 4).set('comes', 1.25).delete('goes');
+    await api.remainders.refetch();
+
+    const { items } = await api.remainders.list();
+
+    expect(new Map(items.map((item) => [item.productId, item.remainder]))).toEqual(
+      new Map([
+        ['stays', 7],
+        ['sells', 4],
+        ['comes', 1.25],
+      ]),
+    );
   });
 
   it('takes a paid order off the kept stock', async () => {
@@ -85,12 +89,57 @@ describe('remainders', () => {
       items: [{ productId: 'p1', remainder: 3 }],
     });
 
-    await pushOutbox();
+    await pushAll();
     stock.set('p1', 3);
     await api.remainders.refetch();
     expect(await api.remainders.list()).toMatchObject({
       items: [{ productId: 'p1', remainder: 3 }],
     });
+  });
+
+  it('takes off a sale retail got while its stock was being read', async () => {
+    const { promise, resolve } = deferred();
+    const api = await till({ checkRemainder: true });
+
+    stock.set('p1', 1);
+    await api.remainders.refetch();
+    erxes.stockHeld = promise;
+
+    // The hub's minute: the stock is asked for, and the last one is sold and pushed meanwhile.
+    const fetching = api.remainders.refetch();
+    const order = await sell(api, 1);
+
+    await api.orders.addPayment({ id: order.id, cashAmount: order.totalAmount });
+    await api.orders.settle({ id: order.id });
+    await pushAll();
+    expect(await api.sync.status()).toMatchObject({ synced: 1 });
+    resolve();
+    await fetching;
+
+    expect(await api.remainders.list()).toMatchObject({
+      items: [{ productId: 'p1', remainder: 0 }],
+    });
+    await expect(sell(api, 1)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('sells the last of goods sold by weight, counted to the gram', async () => {
+    const api = await till({ checkRemainder: true });
+
+    stock.set('p1', 0.3);
+    await api.remainders.refetch();
+
+    const order = await sell(api, 0.2);
+
+    await api.orders.addPayment({ id: order.id, cashAmount: order.totalAmount });
+    await api.orders.settle({ id: order.id });
+
+    expect(await api.remainders.list()).toMatchObject({
+      items: [{ productId: 'p1', remainder: 0.1 }],
+    });
+    await expect(sell(api, 0.101)).rejects.toMatchObject({
+      message: 'Үлдэгдэл хүрэхгүй байна (Latte: үлдэгдэл 0.1)',
+    });
+    await expect(sell(api, 0.1)).resolves.toBeTruthy();
   });
 
   it('puts a returned sale back on the kept stock', async () => {
@@ -109,13 +158,9 @@ describe('remainders', () => {
     await api.orders.addPayment({ id: order.id, cashAmount: order.totalAmount });
     await api.orders.settle({ id: order.id });
 
-    const { token } = await hub().auth.login({
-      posId: 'pos-1',
-      email: 'admin@shop.test',
-      password: PASSWORD,
-    });
+    const admin = await signIn('admin@shop.test');
 
-    await hub(token).orders.return({ id: order.id, cashAmount: order.totalAmount });
+    await admin.orders.return({ id: order.id, cashAmount: order.totalAmount });
     expect(await api.remainders.list()).toMatchObject({
       items: [{ productId: 'p1', remainder: 5 }],
     });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { db } from '#/db/client.ts';
 import { tillProcedure } from '#/orders/orders.ts';
 import { refetchRemainders, stockOf } from './remainders.ts';
 
@@ -14,7 +15,9 @@ const list = tillProcedure
   .input(z.object({ orderId: z.string().min(1).optional() }).optional())
   .output(Stock)
   .handler(async ({ input, context: { till } }) => {
-    const { fetchedAt, byProduct } = await stockOf(till.posId, input?.orderId);
+    const { fetchedAt, byProduct } = await stockOf(db, till.posId, {
+      exceptOrderId: input?.orderId,
+    });
 
     return {
       fetchedAt,

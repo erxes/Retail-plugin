@@ -30,7 +30,14 @@ export const TillUser = () => {
   return (
     <DropdownMenu>
       <DropdownMenu.Trigger
-        render={<Button variant="ghost" tone="muted" aria-label="Хэрэглэгчийн цэс" />}
+        render={
+          <Button
+            variant="ghost"
+            tone="muted"
+            aria-label="Хэрэглэгчийн цэс"
+            className="max-md:px-1"
+          />
+        }
       >
         <Avatar size="lg">
           <Avatar.Fallback>{initialsOf(label)}</Avatar.Fallback>

@@ -1,0 +1,23 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:9.4.1'
+    }
+}
+
+apply from: 'variables.gradle'
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+// Capacitor's modules are built from node_modules, but nothing is written there.
+subprojects {
+    if (name != 'app') layout.buildDirectory = rootProject.layout.buildDirectory.dir(name)
+}

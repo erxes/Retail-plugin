@@ -38,7 +38,7 @@ export const ProductItem = ({
         inCart > 0 && 'ring-1 ring-primary/40',
       )}
     >
-      <div className="relative aspect-4/3 overflow-hidden rounded-md bg-muted">
+      <div className="relative aspect-4/3 overflow-hidden rounded-md bg-muted short:aspect-3/1">
         <div
           aria-hidden
           className="flex size-full items-center justify-center bg-linear-to-br from-primary/10 to-primary/5 text-2xl font-semibold tracking-tight text-primary-text"
@@ -52,7 +52,7 @@ export const ProductItem = ({
         )}
       </div>
       <div className="flex min-w-0 flex-col gap-1.5 px-2 pb-1 pt-2">
-        <div title={product.name} className="line-clamp-2 min-h-8 text-sm font-medium">
+        <div title={product.name} className="line-clamp-2 min-h-[2lh] text-sm font-medium">
           {product.name}
         </div>
         {product.code && (
@@ -62,8 +62,9 @@ export const ProductItem = ({
         )}
       </div>
       <div className="mt-auto flex items-center justify-between gap-2 px-2 pb-1 pt-1">
-        <div className="flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate text-sm font-semibold tabular-nums">
+        {/* A price is always whole: with no room beside it, the stock goes under it. */}
+        <div className="flex min-w-min flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-1">
+          <span className="text-sm font-semibold whitespace-nowrap tabular-nums">
             {formatNum(toMajor(product.price, currency))}
             <span className="ml-0.5 text-xs font-normal text-muted-foreground">
               {symbolOf(currency)}

@@ -1,5 +1,5 @@
 import { buildReceipt, type Buyer, type KeptLine } from '@retail/api/ebarimt';
-import type { ClientConfig } from '@retail/api/pos-client';
+import type { ClientConfig, TillProduct } from '@retail/api/pos-client';
 import { productsById } from '#/orders/catalog.ts';
 import type { OrderDetail } from '#/orders/queries.ts';
 
@@ -22,6 +22,35 @@ const paidOf = (config: ClientConfig, order: OrderDetail) => {
   };
 };
 
+type Goods = Pick<
+  KeptLine,
+  'code' | 'name' | 'barcode' | 'unit' | 'classificationCode' | 'cityTax'
+>;
+
+/**
+ * What a line sold, as the receipt says it: the catalog's word, or for a product gone from it since,
+ * the order's own, `p2 - Tea` (`orders/lines.ts`). The rest it no longer says, so the shop's own
+ * classification stands.
+ */
+const goodsOf = (product: TillProduct | undefined, item: OrderDetail['items'][number]): Goods => {
+  if (product) {
+    const { code, name, barcodes, unit, classificationCode, cityTax } = product;
+
+    return { code, name, barcode: barcodes[0] ?? null, unit, classificationCode, cityTax };
+  }
+
+  const [code = '', ...name] = item.name.split(' - ');
+
+  return {
+    code,
+    name: name.join(' - '),
+    barcode: null,
+    unit: 'pcs',
+    classificationCode: null,
+    cityTax: false,
+  };
+};
+
 /** The receipt for the paid order, or null when nothing on it is sold. */
 export const buildSale = (
   config: ClientConfig,
@@ -31,25 +60,12 @@ export const buildSale = (
 ) => {
   const products = productsById(config);
 
-  const lines: KeptLine[] = order.items.flatMap((item) => {
-    const product = products.get(item.productId);
-
-    if (!product) return [];
-
-    return [
-      {
-        name: product.name,
-        code: product.code,
-        barcode: product.barcodes[0] ?? null,
-        unit: product.unit,
-        classificationCode: product.classificationCode,
-        cityTax: product.cityTax,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        amount: Math.round(item.quantity * item.unitPrice) - item.discount,
-      },
-    ];
-  });
+  const lines = order.items.map((item): KeptLine => ({
+    ...goodsOf(products.get(item.productId), item),
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    amount: Math.round(item.quantity * item.unitPrice) - item.discount,
+  }));
 
   return buildReceipt({
     config: taxpayer,

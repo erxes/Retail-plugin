@@ -6,6 +6,10 @@
 @source '.';
 
 @custom-variant print (@media print);
+/* A small POS machine's screen, or a tablet's with its keyboard up: what is pressed has to fit still. */
+@custom-variant short (@media (height < 40rem));
+/* Less air around it: sooner on a touch screen, where everything is a fifth larger. */
+@custom-variant snug (@media (height < 40rem) or ((pointer: coarse) and (height < 46rem)));
 
 @theme {
   --text-3xl: 1.875rem;
@@ -22,9 +26,32 @@
   --font-sans: 'Inter Variable', 'Inter', sans-serif;
 }
 
+/*
+  A finger needs more room than a mouse. Every height, gap and button is a multiple of this one
+  length, so on a touch screen the whole till is a fifth roomier, its words as large as before.
+*/
+@media (pointer: coarse) {
+  :root {
+    --spacing: 0.3rem;
+  }
+
+  /* erxes-ui's toast shows its close button under a mouse, and a finger never hovers. */
+  [role='dialog'][aria-modal='false'] > button {
+    opacity: 1;
+  }
+}
+
 @utility h-screen {
   height: 100vh;
   height: 100dvh;
+}
+
+/*
+ * A dialog dims the page to a fifth of its light, so the blur erxes-ui adds is hardly seen, and a cheap
+ * tablet draws it anew with every change under it.
+ */
+.backdrop-blur-xs {
+  backdrop-filter: none;
 }
 
 @layer base {
@@ -38,6 +65,14 @@
     -webkit-appearance: none;
     margin: 0;
   }
+
+  /* Over a keyboard a dialog may have less height than it needs: then it scrolls. Popovers and toasts,
+     dialogs by their role too, are not meant. */
+  [role='dialog']:not([data-side], [aria-modal='false']),
+  [role='alertdialog'] {
+    max-height: 100dvh;
+    overflow-y: auto;
+  }
 }
 
 :root[style*='--till-scroll-width'] [data-id$='-scrollbar'][data-orientation='vertical'] {
@@ -46,26 +81,38 @@
   opacity: 1;
 }
 
-@layer utilities {
-  :root {
-    --thermal-paper-width: 72mm;
-    --thermal-preview-paper-width: max(72mm, var(--thermal-paper-width));
-    --thermal-content-padding-x: 2.5mm;
-    --thermal-content-padding-y: 3mm;
-  }
+/*
+  What a receipt printer draws across its paper: 72 mm of an 80 mm roll, 48 mm of a 58 mm one. The
+  device's paper is on <html> (modules/auth/configs.tsx).
+*/
+:root {
+  --thermal-paper-width: 72mm;
+  --thermal-preview-paper-width: 72mm;
+  --thermal-content-padding-x: 2.5mm;
+  --thermal-content-padding-y: 3mm;
+}
 
-  @page {
-    size: 72mm auto;
-    margin: 0;
-  }
+:root[data-paper='58'] {
+  --thermal-paper-width: 48mm;
+  --thermal-preview-paper-width: 58mm;
+  --thermal-content-padding-x: 1mm;
+}
+
+/*
+  No page size: the app gives its printer one as wide as the paper, a browser has its printer's own,
+  and the print view fills it up to the paper's width. (A width with an `auto` height is no CSS
+  page size: browsers leave it out.)
+*/
+@page {
+  margin: 0;
 }
 
 .report-print {
   box-sizing: border-box;
   color: #000;
-  width: var(--thermal-paper-width);
+  width: 100%;
   max-width: var(--thermal-paper-width);
-  margin: 0;
+  margin: 0 auto;
   padding: var(--thermal-content-padding-y) var(--thermal-content-padding-x);
   font-family: Arial, Helvetica, sans-serif;
   font-size: 10pt;
@@ -205,24 +252,10 @@
   border-bottom: 1px solid #000;
 }
 
-.report-preview {
-  display: flex;
-  min-height: calc(100vh - 1rem);
-  flex-direction: column;
-}
-
 .report-preview__paper {
   overflow: hidden;
   border-radius: calc(var(--radius) - 2px);
   background: #fff;
-}
-
-.report-preview__actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 10;
-  margin-top: auto;
-  padding-top: 1rem;
 }
 
 @media print {
@@ -252,22 +285,12 @@
 
   .report-print {
     display: block;
-    width: 100% !important;
-    max-width: none !important;
-    height: auto !important;
-    min-height: 0 !important;
-    margin: 0 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
   .report-print__muted {
     opacity: 1;
-  }
-
-  .report-preview {
-    display: block;
-    min-height: 0;
   }
 
   .report-preview__paper {
@@ -279,7 +302,6 @@
 
 @media screen {
   .report-print {
-    width: 100%;
     max-width: 100%;
     padding: 14px;
     font-size: 12.5px;
@@ -289,39 +311,21 @@
 .receipt-print {
   box-sizing: border-box;
   color: #000;
-  width: var(--thermal-paper-width);
+  width: 100%;
   max-width: var(--thermal-paper-width);
-  margin: 0;
+  margin: 0 auto;
   padding: var(--thermal-content-padding-y) var(--thermal-content-padding-x);
   font-family: Arial, Helvetica, sans-serif;
   font-size: 9.5pt;
   line-height: 1.28;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .receipt-print__title {
   font-size: 11pt;
   font-weight: 700;
   line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.receipt-print__header {
-  column-gap: 3mm;
-  padding-bottom: 2mm;
-  margin-bottom: 2mm;
-}
-
-.receipt-print__header-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.receipt-print__subtitle {
-  font-size: 9.5pt;
-  line-height: 1.25;
-  font-weight: 700;
 }
 
 .receipt-print__meta {
@@ -345,121 +349,71 @@
   line-height: 1.28;
 }
 
-.receipt-print__ddtd {
-  display: block !important;
-  width: 100%;
-}
-
-.receipt-print__ddtd-value {
-  display: block;
-  width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.receipt-print__meta-row {
-  display: grid;
-  grid-template-columns: 17mm 1fr;
-  align-items: center;
-  column-gap: 3mm;
-  padding: 0.6mm 0;
-}
-
-.receipt-print__meta-label {
-  font-weight: 700;
-}
-
-.receipt-print__meta-value {
-  text-align: right;
-}
-
-.receipt-print__meta-block {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6mm;
-  margin: 2mm 0 2.5mm;
-}
-
-.receipt-print__items {
-  display: flex;
-  flex-direction: column;
-  gap: 1mm;
-  margin-top: 2.5mm;
-}
-
-.receipt-print__item {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: start;
-  column-gap: 3mm;
-  padding: 0.45mm 0;
-  font-size: 9.5pt;
-  font-weight: 700;
-}
-
-.receipt-print__qty {
-  min-width: 8mm;
-  text-align: right;
-  font-size: 9.5pt;
-  font-weight: 700;
-}
-
 .receipt-print__value {
+  flex: none;
   min-width: 16mm;
   text-align: right;
   font-weight: 700;
 }
 
-.receipt-print__stock-head,
-.receipt-print__stock-row {
-  display: grid;
-  grid-template-columns:
-    minmax(12mm, 1fr) minmax(5mm, 0.45fr) minmax(9mm, 0.75fr)
-    minmax(13mm, 1fr);
-  column-gap: 1mm;
-  align-items: start;
-  line-height: 1.18;
-}
-
-.receipt-print__stock-head {
-  padding-bottom: 1.2mm;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.15);
-  font-size: 8.8pt;
+.receipt-print__total {
+  font-size: 11pt;
   font-weight: 700;
-  white-space: nowrap;
 }
 
-.receipt-print__stock-row {
-  padding: 0.45mm 0;
-  font-size: 8.8pt;
+/* The tax office's receipt: its QR beside what it says, or above it on a paper with no room for both. */
+.receipt-print__ebarimt {
+  display: flex;
+  align-items: center;
+  gap: 2.5mm;
 }
 
-.receipt-print__stock-row > *,
-.receipt-print__stock-head > * {
-  min-width: 0;
+.receipt-print__qr {
+  flex: none;
+  width: 28mm;
+  height: 28mm;
 }
 
-.receipt-print__stock-name {
-  display: block;
-  width: 100%;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
+:root[data-paper='58'] .receipt-print__ebarimt {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+:root[data-paper='58'] .receipt-print__qr {
+  align-self: center;
+  width: 32mm;
+  height: 32mm;
+}
+
+/* Across all the printer draws, past the receipt's own margins: whoever tests a printer looks for its ends. */
+.receipt-print__ruler {
+  display: flex;
+  align-items: center;
+  gap: 1mm;
+  margin-inline: calc(-1 * var(--thermal-content-padding-x));
+  padding-block: 1mm;
+  border-inline: 2px solid #000;
+}
+
+.receipt-print__ruler::before,
+.receipt-print__ruler::after {
+  flex: 1;
+  border-top: 2px solid #000;
+  content: '';
 }
 
 @media print {
+  /* A receipt printer has no grey: a line lighter than black is not on the paper. */
   .receipt-print,
   .receipt-print * {
     color: #000 !important;
+    border-color: #000 !important;
     text-shadow: none !important;
     -webkit-text-stroke: 0 !important;
   }
 
   .receipt-print {
     display: block;
-    width: 100% !important;
-    max-width: none !important;
-    height: auto !important;
-    min-height: 0 !important;
-    margin: 0 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -467,28 +421,18 @@
 
 @media screen {
   .receipt-print {
-    width: 100%;
     max-width: 100%;
     padding: 14px;
     font-size: 12px;
     line-height: 1.3;
-    font-weight: 500;
   }
 
   .receipt-print__title {
     font-size: 16px;
-    line-height: 1.2;
   }
 
-  .receipt-print__header {
-    column-gap: 10px;
-    padding-bottom: 7px;
-    margin-bottom: 7px;
-  }
-
-  .receipt-print__subtitle {
-    font-size: 12px;
-    line-height: 1.3;
+  .receipt-print__total {
+    font-size: 14px;
   }
 
   .receipt-print__meta,
@@ -496,53 +440,17 @@
     line-height: 1.35;
   }
 
-  .receipt-print__ddtd {
-    display: block !important;
-  }
-
   .receipt-print__section {
     margin-top: 10px;
     padding-top: 7px;
-  }
-
-  .receipt-print__meta-row {
-    grid-template-columns: 60px 1fr;
-    column-gap: 10px;
-    padding: 1px 0;
-  }
-
-  .receipt-print__meta-block {
-    gap: 1px;
-    margin: 7px 0 8px;
-  }
-
-  .receipt-print__items {
-    gap: 3px;
-    margin-top: 8px;
-  }
-
-  .receipt-print__item {
-    column-gap: 10px;
-    padding: 1px 0;
-    font-size: 12px;
-  }
-
-  .receipt-print__qty {
-    min-width: 28px;
-    font-size: 12px;
   }
 
   .receipt-print__value {
     min-width: 58px;
   }
 
-  .receipt-print__stock-head,
-  .receipt-print__stock-row {
-    grid-template-columns:
-      minmax(43px, 1fr) minmax(18px, 0.45fr) minmax(32px, 0.75fr)
-      minmax(46px, 1fr);
-    column-gap: 4px;
-    font-size: 11px;
+  .receipt-print__ruler {
+    margin-inline: -14px;
   }
 }
 
