@@ -1,10 +1,9 @@
 import { ORPCError } from '@orpc/server';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
-import { isAdmin } from '#/auth/roles.ts';
 import { db, type Tx } from '#/db/client.ts';
 import { orders } from '#/db/schema.ts';
-import { issuesReceipts, queueReceipt, queueReturns, type ReceiptBuyer } from '#/ebarimt/queue.ts';
+import { issuesReceipts, queueReceipt, type ReceiptBuyer } from '#/ebarimt/queue.ts';
 import { sendWaiting } from '#/ebarimt/send.ts';
 import { cancelWaitingInvoices } from '#/invoices/invoices.ts';
 import {
@@ -15,11 +14,11 @@ import {
   placePaid,
 } from '#/invoices/online.ts';
 import { logOrder } from '#/logs/write.ts';
-import { putBack, takeSold } from '#/remainders/remainders.ts';
+import { takeSold } from '#/remainders/remainders.ts';
 import { announce } from './events.ts';
 import { orderDetail, type OrderDetail, paidSum } from './queries.ts';
 import type { Till } from './save.ts';
-import type { AddPayment, CancelInput, ReturnInput, Settle } from './shapes.ts';
+import type { AddPayment, CancelInput, Settle } from './shapes.ts';
 import { statusAfter } from './status.ts';
 
 // Each change reads, checks and writes the order in one transaction, so nothing lands between: not
@@ -32,7 +31,7 @@ const unpaid = (order: OrderDetail) => {
 };
 
 /** The order after `change`, announced to the POS's devices. */
-const changed = async (
+export const changed = async (
   till: Till,
   id: string,
   change: (tx: Tx, order: OrderDetail) => Promise<unknown>,
@@ -194,66 +193,4 @@ export const cancel = async (till: Till, { id, password }: z.infer<typeof Cancel
   announce({ posId: till.posId, orderId: id, kind: 'order' });
 
   return { id };
-};
-
-/**
- * Returns a paid sale: what goes back to the buyer must be what they paid. An admin's to do, as
- * in the old client: a cashier who could return their own sales could hide what a cash-up counts.
- * Its issued eBarimt receipts are given back at PosAPI once the return is saved.
- */
-export const returnOrder = async (till: Till, input: z.infer<typeof ReturnInput>) => {
-  await changed(till, input.id, (tx, order) => markReturned(tx, till, order, input));
-  await sendWaiting(till, input.id);
-
-  return orderDetail(db, till.posId, input.id);
-};
-
-const markReturned = async (
-  tx: Tx,
-  till: Till,
-  order: OrderDetail,
-  { cashAmount, paidAmounts, description }: z.infer<typeof ReturnInput>,
-) => {
-  if (!isAdmin(till.config, till.userId)) {
-    throw new ORPCError('FORBIDDEN', { message: 'Захиалгыг зөвхөн админ буцаана' });
-  }
-
-  if (!order.paidAt)
-    throw new ORPCError('BAD_REQUEST', { message: 'Төлөгдөөгүй захиалгыг цуцална уу' });
-
-  if (order.status === 'return')
-    throw new ORPCError('CONFLICT', { message: 'Захиалга буцаагдсан байна' });
-
-  if (paidSum({ cashAmount, mobileAmount: 0, paidAmounts }) !== paidSum(order)) {
-    throw new ORPCError('BAD_REQUEST', { message: 'Буцаах дүн төлсөн дүнтэй тэнцэх ёстой' });
-  }
-
-  const now = new Date();
-
-  await queueReturns(tx, till, order.id);
-  await putBack(tx, till.posId, order.items);
-  await tx
-    .update(orders)
-    .set({
-      status: 'return',
-      returnInfo: {
-        cashAmount,
-        paidAmounts,
-        returnedAt: now.toISOString(),
-        returnedBy: till.userId,
-        description,
-      },
-      updatedAt: now,
-      syncState: 'pending',
-      syncError: null,
-    })
-    .where(eq(orders.id, order.id));
-
-  await logOrder(tx, {
-    posId: till.posId,
-    userId: till.userId,
-    action: 'return',
-    before: order,
-    after: await orderDetail(tx, till.posId, order.id),
-  });
 };

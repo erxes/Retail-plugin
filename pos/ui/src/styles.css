@@ -24,6 +24,8 @@
 
 :root {
   --font-sans: 'Inter Variable', 'Inter', sans-serif;
+  /* The device's own: a till offline can't fetch the one erxes-ui names. */
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
 }
 
 /*

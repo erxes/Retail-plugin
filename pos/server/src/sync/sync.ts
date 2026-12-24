@@ -6,6 +6,7 @@ import { isAdmin } from '#/auth/roles.ts';
 import { clockOff } from '#/clock.ts';
 import { connectionOf, CONNECTIONS } from '#/configs/cloud.ts';
 import { reopenSentBackQuietly } from '#/covers/reopen.ts';
+import { givenBack } from '#/covers/takings.ts';
 import { db } from '#/db/client.ts';
 import { covers, orders, poses } from '#/db/schema.ts';
 import { sendLeft } from '#/ebarimt/send.ts';
@@ -112,12 +113,18 @@ const now = tillProcedure
 const BATCH = 500;
 
 /**
- * The orders the cleanup may delete: ones in a confirmed cash-up erxes has, and ones no cashier took.
- * Any other a cash-up still has to count, though its cashier has made none at this till yet.
+ * The orders the cleanup may delete: ones in a confirmed cash-up erxes has, a returned one's return
+ * too, and ones no cashier took. Any other a cash-up still has to count, though its cashier has made
+ * none at this till yet.
  */
 const deletable = async (posId: string, before: Date) => {
   const sent = await db
-    .select({ id: orders.id, userId: orders.userId, paidAt: orders.paidAt })
+    .select({
+      id: orders.id,
+      userId: orders.userId,
+      paidAt: orders.paidAt,
+      returnInfo: orders.returnInfo,
+    })
     .from(orders)
     .where(
       and(
@@ -134,31 +141,33 @@ const deletable = async (posId: string, before: Date) => {
       userId: covers.userId,
       beginAt: covers.beginAt,
       endAt: covers.endAt,
-      status: covers.status,
-      syncState: covers.syncState,
     })
     .from(covers)
-    .where(eq(covers.posId, posId));
-
-  const counted = new Set<string>();
-
-  const ids = sent.flatMap((order) => {
-    const cover = cashUps.find(
-      (one) =>
-        one.userId === order.userId &&
-        one.status === 'confirm' &&
-        one.syncState === 'synced' &&
-        order.paidAt &&
-        one.beginAt <= order.paidAt &&
-        order.paidAt <= one.endAt,
+    .where(
+      and(eq(covers.posId, posId), eq(covers.status, 'confirm'), eq(covers.syncState, 'synced')),
     );
 
-    if (cover) counted.add(cover.id);
+  const found = sent.map((order) => {
+    const back = givenBack(order);
 
-    return cover || !order.userId ? [order.id] : [];
+    const counts = [
+      { userId: order.userId, at: order.paidAt },
+      { userId: back?.givenBy, at: back?.at },
+    ].flatMap(({ userId, at }) =>
+      userId && at
+        ? [cashUps.find((one) => one.userId === userId && one.beginAt <= at && at <= one.endAt)?.id]
+        : [],
+    );
+
+    return { id: order.id, counts };
   });
 
-  return { ids, covers: [...counted] };
+  const done = found.filter(({ counts }) => !counts.includes(undefined));
+
+  return {
+    ids: done.map(({ id }) => id),
+    covers: [...new Set(done.flatMap(({ counts }) => counts.flatMap((id) => id ?? [])))],
+  };
 };
 
 /**

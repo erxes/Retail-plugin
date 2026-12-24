@@ -1,8 +1,8 @@
 import { ORPCError } from '@orpc/client';
 import { describe, expect, it } from 'vite-plus/test';
 import { standInHub } from '@/test/hub';
-import { CASHIER, configOf, orderOf, receiptOf } from '@/test/standIns';
-import { openTill, press, typeInto, words } from '@/test/till';
+import { CASHIER, COLLEAGUE, configOf, orderOf, receiptOf } from '@/test/standIns';
+import { button, openTill, press, typeInto, words } from '@/test/till';
 
 const BY_HAND = 'Баримтыг eBarimt системээс гараар буцаана уу';
 
@@ -13,21 +13,32 @@ const asAdmin = () => {
   return { ...config, pos: { ...config.pos, adminIds: [CASHIER.id] } };
 };
 
-/** An admin returns a paid order, whose tax receipts are then `receipts`. */
-const returnOrder = async (receipts: () => unknown[]) => {
-  standInHub({
+/** An admin's return of a paid order, open; its colleague sold last. Gives what the hub is sent. */
+const openReturn = async (receipts: () => unknown[]) => {
+  const sent = standInHub({
     'configs/current': asAdmin,
     'orders/list': () => ({ orders: [orderOf('o1', '20261201_0007')], total: 1 }),
     'orders/detail': () => orderOf('o1', '20261201_0007'),
+    'orders/likelyGiver': () => ({ userId: COLLEAGUE.id }),
     'orders/return': () => ({ ...orderOf('o1', '20261201_0007'), status: 'return' }),
     'receipts/ofOrder': receipts,
   });
+
   await openTill({ path: '/history' });
   await press('Үйлдэл');
   await press('Буцаах');
   await typeInto(document.querySelector('#return-description'), 'Гэмтэлтэй бараа');
+
+  return sent;
+};
+
+/** The order returned, its tax receipts then being `receipts`. */
+const returnOrder = async (receipts: () => unknown[]) => {
+  await openReturn(receipts);
   await press('Буцаалт хадгалах');
 };
+
+const GIVER = 'Мөнгө өгсөн';
 
 describe('returning a sale', () => {
   it('warns of a tax receipt that didn’t go back, and says what to do', async () => {
@@ -47,6 +58,26 @@ describe('returning a sale', () => {
     ]);
 
     expect(words()).toContain('Буцаалт амжилттай хадгалагдлаа');
+  });
+
+  it('comes from the cash of who sold last, unless another is picked', async () => {
+    const sent = await openReturn(() => [receiptOf('o1')]);
+    const returned = () => sent.findLast(({ path }) => path === 'orders/return')?.input;
+
+    expect(button(GIVER).textContent).toContain('Ээлжийн кассчин');
+
+    await press('Буцаалт хадгалах');
+
+    expect(returned()).toMatchObject({ cashAmount: 240_000, givenBy: COLLEAGUE.id });
+
+    await press('Үйлдэл');
+    await press('Буцаах');
+    await typeInto(document.querySelector('#return-description'), 'Гэмтэлтэй бараа');
+    await press(GIVER);
+    await press('Кассчин');
+    await press('Буцаалт хадгалах');
+
+    expect(returned()).toMatchObject({ givenBy: CASHIER.id });
   });
 });
 

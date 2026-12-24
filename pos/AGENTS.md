@@ -56,9 +56,11 @@ its loyalty left out.
   halves, so one bad order holds no other back; what retail refused goes again every hour.
 - A cash-up (cover) is the control that catches missing money, so the hub owns its facts: its
   dates and what its cashier's paid orders took come from `covers.fetchAmounts`, never from the
-  till, which sends only what was counted. The cashier ends it from the form («Хаалт дуусгах»):
-  saved, confirmed and sent to the office in one press. An admin's cleanup of old orders leaves the
-  ones no confirmed cash-up has counted.
+  till, which sends only what was counted. A return comes off the cash-up its money was given back
+  in, of the cashier whose cash gave it (`returnInfo.givenBy`), whoever had sold it: the admin's form
+  starts with who sold last (`orders.likelyGiver`). The cashier ends a cash-up from its form («Хаалт
+  дуусгах»): saved, confirmed and sent to the office in one press. An admin's cleanup of old orders
+  leaves the ones whose sale or return no confirmed cash-up has counted.
 - Stock: the hub fetches the free stock of the goods the store has from `/pos-client/remainders`,
   a product left out having none, takes paid orders off it, and with `checkRemainder` sells no
   more than it, offline too. The till shows what there is first and draws cards as they are

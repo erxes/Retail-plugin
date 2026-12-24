@@ -191,6 +191,39 @@ describe('the cleanup of sent orders', () => {
     });
   });
 
+  it('keeps a returned order until a cash-up has counted its return too', async () => {
+    const { cashier, admin } = await shop();
+    const order = await sell(cashier, 'p1', { cashAmount: LATTE });
+    const sold = await countNow(cashier);
+
+    await cashier.covers.confirm({ id: sold.id });
+    await tick();
+    await admin.orders.return({ id: order.id, cashAmount: LATTE });
+    await pushAll();
+
+    expect(await admin.sync.deleteOrders({ before: tomorrow() })).toEqual({ deleted: 0 });
+
+    const back = await countNow(cashier);
+
+    expect(partsOf(back)).toEqual({ cash: [-LATTE, 0] });
+
+    await cashier.covers.confirm({ id: back.id });
+    await pushAll();
+
+    expect(await admin.sync.deleteOrders({ before: tomorrow() })).toEqual({ deleted: 1 });
+
+    // Neither can be counted again without the order.
+    sentBack.ids = [sold.id, back.id];
+    await cashier.covers.reopen();
+
+    await expect(
+      cashier.covers.fetchAmounts({ id: sold.id, endAt: sold.endAt }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(
+      cashier.covers.fetchAmounts({ id: back.id, endAt: back.endAt }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
   it('keeps the orders of a cashier who has made no cash-up at this till yet', async () => {
     const { cashier, admin } = await shop();
 

@@ -25,6 +25,8 @@ const ReturnInfo = z.object({
   paidAmounts: z.array(PaidAmount),
   returnedAt: z.string(),
   returnedBy: z.string(),
+  /** The cashier whose cash gave it back; none on one kept before the till asked. */
+  givenBy: z.string().optional(),
   description: z.string().optional(),
 });
 
@@ -123,6 +125,8 @@ export const ReturnInput = z.object({
   id: Id,
   cashAmount: Amount.default(0),
   paidAmounts: z.array(PaidAmount).max(30).default([]),
+  /** The cashier whose cash gives it back; without one, the hub's guess (`likelyGiver`). */
+  givenBy: Id.optional(),
   description: Text.optional(),
 });
 

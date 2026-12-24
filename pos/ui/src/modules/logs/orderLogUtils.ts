@@ -75,6 +75,7 @@ const FIELD_LABELS: Record<string, string> = {
   paidAmounts: 'Төлбөр',
   returnedAt: 'Огноо',
   returnedBy: 'Буцаасан',
+  givenBy: 'Мөнгө өгсөн',
   beginAt: 'Эхэлсэн',
   endAt: 'Дууссан',
   details: 'Задаргаа',
@@ -88,7 +89,7 @@ const BILL_TYPE_LABELS: Record<string, string> = {
 
 const MONEY_FIELDS = new Set(['totalAmount', 'cashAmount']);
 
-const USER_FIELDS = new Set(['userId', 'returnedBy']);
+const USER_FIELDS = new Set(['userId', 'returnedBy', 'givenBy']);
 
 export type LogFormat = {
   currency: string;

@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { signedIn } from '#/auth/sessions.ts';
 import { db } from '#/db/client.ts';
 import { changes } from './events.ts';
-import { addPayment, cancel, clearPayments, returnOrder, settle } from './payments.ts';
+import { addPayment, cancel, clearPayments, settle } from './payments.ts';
 import { listOrders, orderDetail, ordersWithItems } from './queries.ts';
+import { likelyGiver, returnOrder } from './returns.ts';
 import { previewOrder, saveOrder } from './save.ts';
 import {
   AddPayment,
@@ -105,4 +106,8 @@ export const orderProcedures = {
     .input(ReturnInput)
     .output(OrderWithItems)
     .handler(({ context: { till }, input }) => returnOrder(till, input)),
+  /** Whose cash a return comes from, most likely: who the return's form starts with. */
+  likelyGiver: tillProcedure
+    .output(z.object({ userId: z.string() }))
+    .handler(async ({ context: { till } }) => ({ userId: await likelyGiver(db, till) })),
 };

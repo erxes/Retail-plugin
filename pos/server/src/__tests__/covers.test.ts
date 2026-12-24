@@ -70,6 +70,54 @@ describe('a cash-up’s amounts', () => {
     expect(partsOf(await countNow(cashier))).toEqual({ cash: [TEA, 0] });
   });
 
+  it('takes a return off the next cash-up when the sale is counted already', async () => {
+    const { cashier, admin } = await shop();
+    const order = await sell(cashier, 'p1', { cashAmount: LATTE });
+
+    await cashier.covers.confirm({ id: (await countNow(cashier)).id });
+    await tick();
+    await sell(cashier, 'p2', { cashAmount: TEA });
+    await admin.orders.return({ id: order.id, cashAmount: LATTE });
+
+    expect(partsOf(await countNow(cashier))).toEqual({ cash: [TEA - LATTE, 0] });
+
+    // Off that one only, and off nobody else's.
+    expect(partsOf(await countNow(cashier))).toEqual({});
+    expect(partsOf(await countNow(admin))).toEqual({});
+  });
+
+  it('takes a return off the cash of who gave it back, whoever had sold it', async () => {
+    const { cashier, admin } = await shop();
+    const order = await sell(cashier, 'p1', { cashAmount: LATTE });
+    const back = { id: order.id, cashAmount: LATTE };
+
+    await expect(admin.orders.return({ ...back, givenBy: 'stranger' })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+
+    const { returnInfo } = await admin.orders.return({ ...back, givenBy: 'admin-1' });
+    const cover = await countNow(admin);
+
+    expect(cover.beginAt).toEqual(new Date(returnInfo?.returnedAt ?? 0));
+    expect(partsOf(cover)).toEqual({ cash: [-LATTE, 0] });
+    expect(partsOf(await countNow(cashier))).toEqual({ cash: [LATTE, 0] });
+  });
+
+  it('expects a return to come from the cash of who sold last', async () => {
+    const { cashier, admin } = await shop();
+
+    expect(await admin.orders.likelyGiver()).toEqual({ userId: 'admin-1' });
+
+    await sell(cashier, 'p2', { cashAmount: TEA });
+
+    expect(await admin.orders.likelyGiver()).toEqual({ userId: 'cashier-1' });
+
+    await tick();
+    await sell(admin, 'p2', { cashAmount: TEA });
+
+    expect(await admin.orders.likelyGiver()).toEqual({ userId: 'admin-1' });
+  });
+
   it('counts the cash-up’s own cashier when an admin fetches it', async () => {
     const { cashier, admin } = await shop();
 
