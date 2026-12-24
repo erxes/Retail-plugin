@@ -1,43 +1,41 @@
-import { memberQueries } from '@erxes/core-contract/client';
 import {
+  type Icon,
   IconArchive,
   IconCategory,
   IconDoorEnter,
-  IconHash,
-  IconMap2,
-  IconMapPin,
+  IconListDetails,
+  IconPackages,
   IconPlus,
-  IconUser,
-  IconUsersGroup,
 } from '@tabler/icons-react';
 import {
   Button,
-  MemberInline,
-  PanelField,
   PanelSection,
-  RecordTableInlineCell,
   Skeleton,
   Spinner,
   type TRecordDraftProps,
   type TRecordSlotProps,
   useOpenRecord,
 } from 'erxes-ui';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { PERMISSIONS } from '@retail/api/permissions';
-import { AIMAGS, useAimagName } from '@/regions/useRegions.ts';
+import { AIMAGS } from '@/regions/useRegions.ts';
 import { RecordTitle } from '~/components/RecordTitle.tsx';
 import { PanelActions } from '~/components/PanelActions.tsx';
 import { DetailScroll } from '~/components/DetailScroll.tsx';
 import { useCan } from '~/components/useCan.ts';
 import { paths } from '~/layout/paths.ts';
+import { KeeperPick } from './KeeperPick.tsx';
 import { OldGates } from './OldGates.tsx';
 import { OpenPlaceForm } from './OpenPlaceForm.tsx';
+import { PlaceFacts } from './PlaceFacts.tsx';
+import { balancesOf } from './placeLinks.ts';
+import { valuesOf } from './placeRows.tsx';
 import { PlaceSettingsForm } from './PlaceSettingsForm.tsx';
 import {
   GATE_TYPE,
   KIND_INFO,
-  type Place,
   type PlaceWithGates,
   usePlace,
   usePlaceDetail,
@@ -61,109 +59,82 @@ export const PlaceTitle = ({ contentId }: TRecordSlotProps) => {
 
   if (!place.data) return place.error ? <NotLoaded /> : <span className="truncate" />;
 
-  const { key, label } = KIND_INFO[place.data.kind];
+  const { name, kind, code } = place.data;
+  const { key, label } = KIND_INFO[kind];
 
   return (
-    <RecordTitle name={place.data.name}>
-      <span className="text-muted-foreground">{t(key, label)}</span>
+    <RecordTitle name={name}>
+      <span className="text-muted-foreground">
+        {[t(key, label), code].filter(Boolean).join(' · ')}
+      </span>
     </RecordTitle>
   );
 };
 
-/** A warehouse's gates: where each keeper picks. A product sits at one; the rest at none. */
-const Gates = ({ place }: { place: PlaceWithGates }) => {
+const PickedLine = ({
+  icon: LineIcon,
+  children,
+  keeper,
+}: {
+  icon: Icon;
+  children: ReactNode;
+  keeper: ReactNode;
+}) => (
+  <div className="flex min-h-8 items-center gap-2 px-1 text-xs">
+    <LineIcon className="size-4 shrink-0 text-muted-foreground" />
+    <span className="flex min-w-0 flex-1 font-medium">{children}</span>
+    <span className="flex max-w-1/2 shrink-0">{keeper}</span>
+  </div>
+);
+
+/** What a warehouse's keepers pick: a line per gate, and one for the goods at none. */
+const Picking = ({ place }: { place: PlaceWithGates }) => {
   const { t } = useTranslation('retail');
   const { open, openNew } = useOpenRecord();
   const manages = useCan()(PERMISSIONS.placeManage);
+  const { branchId, gates } = place;
 
   return (
-    <PanelSection title={t('gates', 'Gates')}>
-      {place.gates.length === 0 && (
-        <p className="px-2 text-xs text-muted-foreground">
-          {t('no-gates', 'No gates: one general list picks every product')}
-        </p>
-      )}
-      {place.gates.map((gate) => (
-        <PanelField
-          key={gate.id}
-          icon={gate.archivedAt ? IconArchive : IconDoorEnter}
-          label={gate.name}
-        >
-          <RecordTableInlineCell>
-            {manages && !gate.archivedAt ? (
-              <RecordTableInlineCell.Anchor
-                onClick={() => open({ contentType: GATE_TYPE, contentId: gate.id })}
-              >
-                {gate.keeperId ? (
-                  <MemberInline memberId={gate.keeperId} members={memberQueries} />
-                ) : (
-                  t('no-keeper', 'No keeper yet')
-                )}
-              </RecordTableInlineCell.Anchor>
+    <PanelSection title={t('gates-and-keepers', 'Gates and their keepers')} nested>
+      {gates.map(({ id, name, keeperId, archivedAt }) => (
+        <PickedLine
+          key={id}
+          icon={archivedAt ? IconArchive : IconDoorEnter}
+          keeper={
+            archivedAt ? (
+              <span className="px-3 text-muted-foreground">{t('archived', 'Archived')}</span>
             ) : (
-              <span className="text-xs text-muted-foreground">
-                {gate.archivedAt
-                  ? t('archived', 'Archived')
-                  : gate.keeperId && (
-                      <MemberInline memberId={gate.keeperId} members={memberQueries} />
-                    )}
-              </span>
-            )}
-          </RecordTableInlineCell>
-        </PanelField>
+              <KeeperPick branchId={branchId} gateId={id} keeperId={keeperId} />
+            )
+          }
+        >
+          <button
+            type="button"
+            className="truncate hover:underline"
+            onClick={() => open({ contentType: GATE_TYPE, contentId: id })}
+          >
+            {name}
+          </button>
+        </PickedLine>
       ))}
+      <PickedLine
+        icon={IconListDetails}
+        keeper={<KeeperPick branchId={branchId} gateId={null} keeperId={place.keeperId} />}
+      >
+        <span className="truncate">
+          {gates.length > 0 ? t('general-list', 'General list') : t('all-goods', 'All the goods')}
+        </span>
+      </PickedLine>
       {manages && (
         <Button
           variant="secondary"
           size="sm"
           className="self-start"
-          onClick={() => openNew(GATE_TYPE, { warehouseBranchId: place.branchId })}
+          onClick={() => openNew(GATE_TYPE, { warehouseBranchId: branchId })}
         >
           <IconPlus />
           {t('add-gate', 'Add a gate')}
         </Button>
-      )}
-    </PanelSection>
-  );
-};
-
-const Facts = ({ place }: { place: Place }) => {
-  const { t } = useTranslation('retail');
-  const nameOf = useAimagName();
-  const manages = useCan()(PERMISSIONS.placeManage);
-  const { key, label, icon } = KIND_INFO[place.kind];
-
-  return (
-    <PanelSection title={t('place', 'Place')}>
-      <PanelField icon={icon} label={t('kind', 'Kind')}>
-        <span className="px-2 text-xs">{t(key, label)}</span>
-      </PanelField>
-      {place.code && (
-        <PanelField icon={IconHash} label={t('code', 'Code')}>
-          <span className="px-2 text-xs">{place.code}</span>
-        </PanelField>
-      )}
-      {!manages && (
-        <PanelField icon={IconUsersGroup} label={t('department', 'Department')}>
-          <span className="px-2 text-xs">{place.departmentName ?? '—'}</span>
-        </PanelField>
-      )}
-      {!manages && place.aimag && (
-        <PanelField icon={IconMap2} label={t('aimag', 'Aimag')}>
-          <span className="px-2 text-xs">{nameOf(place.aimag)}</span>
-        </PanelField>
-      )}
-      {!manages && place.address && (
-        <PanelField icon={IconMapPin} label={t('address', 'Address')}>
-          <span className="px-2 text-xs">{place.address}</span>
-        </PanelField>
-      )}
-      {!manages && place.keeperId && (
-        <PanelField icon={IconUser} label={t('general-keeper', 'Keeper of the general list')}>
-          <span className="px-2 text-xs">
-            <MemberInline memberId={place.keeperId} members={memberQueries} />
-          </span>
-        </PanelField>
       )}
     </PanelSection>
   );
@@ -178,20 +149,30 @@ export const PlaceDetail = ({ contentId }: TRecordSlotProps) => {
 
   if (!place.data) return place.error ? <LoadError error={place.error} className="p-3" /> : null;
 
-  const warehouse = place.data.kind === 'warehouse';
+  const picking = place.data.kind === 'warehouse' && detail.data && <Picking place={detail.data} />;
 
-  const head = (
-    <>
-      <Facts place={place.data} />
-      {warehouse && detail.data && <Gates place={detail.data} />}
-      {warehouse && manages && (detail.data?.oldGates ?? 0) > 0 && <OldGates place={place.data} />}
-    </>
-  );
-
-  if (!manages) return <DetailScroll>{head}</DetailScroll>;
+  if (!manages)
+    return (
+      <DetailScroll>
+        <div className="p-3">
+          {picking}
+          <PlaceFacts place={place.data} />
+        </div>
+      </DetailScroll>
+    );
 
   return (
-    <PlaceSettingsForm key={place.data.updatedAt.toISOString()} place={place.data} before={head} />
+    <PlaceSettingsForm
+      // Not `updatedAt`: a keeper picked above the form would drop what is typed in it.
+      key={JSON.stringify(valuesOf(place.data))}
+      place={place.data}
+      before={
+        <>
+          {picking}
+          {(detail.data?.oldGates ?? 0) > 0 && <OldGates place={place.data} />}
+        </>
+      }
+    />
   );
 };
 
@@ -200,14 +181,24 @@ export const PlaceActions = ({ contentId }: TRecordSlotProps) => {
   const navigate = useNavigate();
   const place = usePlace(contentId).data;
 
+  if (!place) return null;
+
+  const { branchId, kind } = place;
+
   return (
     <PanelActions
       actions={[
-        place?.kind === 'warehouse' && {
+        kind === 'warehouse' && {
           value: 'products',
           label: t('place-products', 'Place products'),
           icon: IconCategory,
-          onSelect: () => void navigate(paths.placement(place.branchId)),
+          onSelect: () => void navigate(paths.placement(branchId)),
+        },
+        {
+          value: 'stock',
+          label: t('see-stock', 'See stock'),
+          icon: IconPackages,
+          onSelect: () => void navigate(balancesOf(branchId)),
         },
       ]}
     />

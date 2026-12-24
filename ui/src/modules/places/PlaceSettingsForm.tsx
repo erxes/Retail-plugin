@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { PanelFormLayout } from 'erxes-ui';
+import { PanelFormLayout, PanelSection } from 'erxes-ui';
 import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -7,18 +7,18 @@ import { FormError } from '~/components/FormError.tsx';
 import { orpc } from '~/orpc.ts';
 import {
   DepartmentRow,
-  KeeperRow,
   LocationRows,
   type PlaceValues,
-  SellingRows,
+  PortalRow,
+  SourceRow,
   valuesOf,
 } from './placeRows.tsx';
 import { PaymentTypesRows } from './PaymentTypesRows.tsx';
 import { type Place, usePlacesRefresh } from './usePlaces.ts';
 
 /**
- * A place's department, where it stands, its general list's keeper, its tills, portal and source,
- * and the accounts it takes transfers to on delivery.
+ * What is set of a place: where it stands, the department whose stock it keeps, how it sells and
+ * where it gets its goods, and the accounts it takes transfers to on delivery.
  */
 export const PlaceSettingsForm = ({ place, before }: { place: Place; before?: ReactNode }) => {
   const { t } = useTranslation('retail');
@@ -31,7 +31,6 @@ export const PlaceSettingsForm = ({ place, before }: { place: Place; before?: Re
   const save = form.handleSubmit((values) =>
     update.mutate({
       branchId: place.branchId,
-      keeperId: values.keeperId || null,
       portalEnabled: values.portalEnabled,
       sourceBranchId: values.sourceBranchId || null,
       address: values.address,
@@ -53,11 +52,17 @@ export const PlaceSettingsForm = ({ place, before }: { place: Place; before?: Re
         saveLabel={t('save', 'Save')}
       >
         {before}
-        <DepartmentRow control={form.control} />
-        <LocationRows control={form.control} />
-        {place.kind === 'warehouse' && <KeeperRow control={form.control} />}
-        <SellingRows control={form.control} branchId={place.branchId} />
-        <PaymentTypesRows control={form.control} />
+        <PanelSection title={t('where-it-is', 'Where it is')} nested>
+          <LocationRows control={form.control} />
+        </PanelSection>
+        <PanelSection title={t('its-stock', 'Its stock')} nested>
+          <DepartmentRow control={form.control} />
+          <SourceRow control={form.control} branchId={place.branchId} />
+        </PanelSection>
+        <PanelSection title={t('orders-and-delivery', 'Orders and delivery')} nested>
+          <PortalRow control={form.control} />
+          <PaymentTypesRows control={form.control} />
+        </PanelSection>
         <FormError error={update.error} />
       </PanelFormLayout>
     </form>

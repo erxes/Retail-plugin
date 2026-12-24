@@ -8,7 +8,8 @@ import { render, settle } from './render.ts';
 
 const serializer = new StandardRPCJsonSerializer();
 
-const Call = z.object({ json: z.record(z.string(), z.unknown()) });
+/** What a call sends; one that takes nothing has no `json`. */
+const Call = z.object({ json: z.record(z.string(), z.unknown()).default({}) });
 
 /** A call the page made: its procedure and what it sent. */
 export interface Sent {
@@ -16,7 +17,10 @@ export interface Sent {
   input: Record<string, unknown>;
 }
 
-/** Answers the page's calls in place of retail's API; what it sent is in the list this returns. */
+/**
+ * Answers the page's calls in place of retail's API, and of core's (`/core/v1/users`); what it sent is
+ * in the list this returns.
+ */
 export const standIn = (answerOf: (path: string, input: Record<string, unknown>) => unknown) => {
   const sent: Sent[] = [];
 
@@ -42,7 +46,11 @@ export const standIn = (answerOf: (path: string, input: Record<string, unknown>)
 
       sent.push({ path, input: body.json });
 
-      const [json, meta] = serializer.serialize(answerOf(path, body.json));
+      const answer = answerOf(path, body.json);
+
+      if (path.startsWith('/core/')) return Response.json(answer);
+
+      const [json, meta] = serializer.serialize(answer);
 
       return Response.json({ json, meta });
     }),
@@ -69,11 +77,16 @@ const OWNER = {
   permissions: Object.values(PERMISSIONS),
 };
 
-/** Renders a page or a panel's slot for a member who may do everything, its first reads done. */
-export const renderAsOwner = async (node: ReactNode) => {
-  await render(<HostSessionProvider session={OWNER}>{node}</HostSessionProvider>);
+/** Renders a page or a panel's slot for a member who may do only this, its first reads done. */
+export const renderAs = async (permissions: string[], node: ReactNode) => {
+  await render(
+    <HostSessionProvider session={{ ...OWNER, permissions }}>{node}</HostSessionProvider>,
+  );
   await settle();
 };
+
+/** The same for a member who may do everything. */
+export const renderAsOwner = (node: ReactNode) => renderAs(OWNER.permissions, node);
 
 export const button = (name: string) =>
   [...document.querySelectorAll('button')].find((each) => each.textContent?.trim() === name);

@@ -21,9 +21,10 @@ logic, as sales and core have theirs; branches stay core's units.
   ask any warehouse for a place the member works at. `places.convertGates` measures a warehouse
   set up with gates as branches (`places.get` counts them as `oldGates`) and, once nothing is open
   there, makes them retail's and moves their stock once to the warehouse's department, in its lots. The map page counts warehouses and
-  stores per aimag, opening on Mongolia at once. The places page draws them as a map too
-  (`places.structure`): each warehouse's gates with their products and keepers, its general
-  list, and the stores it supplies.
+  stores per aimag, opening on Mongolia at once. The places page (`places.structure`) is
+  grouped by warehouse: a line per gate and one for its general list, with who picks it, handed to
+  someone else in place, and how many products it has; then the stores, with the warehouse that
+  supplies each and its tills.
 - Products and categories are core's (core's decision 63): `api/src/modules/products` reads and
   writes core's catalog, a box as the `box` sub-unit, and keeps what only retail knows in
   `retail_product_terms`: the main supplier (a brand rep's scope), alcohol, city tax and the

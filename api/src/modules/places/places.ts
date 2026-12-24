@@ -17,8 +17,10 @@ const {
   orgId: _orgId,
   posEnabled: _posEnabled,
   parentBranchId: _parentBranchId,
-  ...columns
+  ...placeColumns
 } = getTableColumns(places);
+
+export { placeColumns };
 
 type PlaceRow = typeof places.$inferSelect;
 
@@ -39,7 +41,7 @@ const notFound = () => new ORPCError('NOT_FOUND', { message: 'No such place' });
 
 /** A place's settings by its branch. */
 export const placeOf = async (tx: Tx, branchId: string) => {
-  const [place] = await tx.select(columns).from(places).where(eq(places.branchId, branchId));
+  const [place] = await tx.select(placeColumns).from(places).where(eq(places.branchId, branchId));
 
   if (!place) throw notFound();
 
@@ -132,7 +134,7 @@ const list = reads(...Object.values(PERMISSIONS))
   .output(z.object({ items: z.array(Place) }))
   .handler(async ({ input, context: { tx, member } }) => {
     const rows = await tx
-      .select(columns)
+      .select(placeColumns)
       .from(places)
       .where(input.kind ? eq(places.kind, input.kind) : ne(places.kind, 'gate'))
       .orderBy(asc(places.position), asc(places.createdAt));

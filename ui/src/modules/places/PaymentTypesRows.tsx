@@ -66,7 +66,7 @@ export const PaymentTypesRows = ({ control }: { control: Control<PlaceValues> })
           onClick={() => append({ type: '', title: '' })}
         >
           <IconPlus />
-          {t('add-payment-type', 'Add an account')}
+          {t('add-account', 'Add an account')}
         </Button>
       </div>
     </PanelFormRow>

@@ -13,6 +13,8 @@ export type Place = InferClientOutputs<Client>['places']['list']['items'][number
 
 export type PlaceWithGates = InferClientOutputs<Client>['places']['get'];
 
+export type Structure = InferClientOutputs<Client>['places']['structure'];
+
 export type Gate = PlaceWithGates['gates'][number];
 
 export type PlaceKind = Place['kind'];
@@ -36,6 +38,13 @@ export const usePlace = (branchId: string) =>
   useQuery({
     ...allPlaces(),
     select: (data) => data.items.find((place) => place.branchId === branchId) ?? null,
+  });
+
+/** Every warehouse: a place may ask any of them for goods, not only those the member works at. */
+export const useWarehouses = () =>
+  useQuery({
+    ...allPlaces(),
+    select: (data) => data.items.filter((place) => place.kind === 'warehouse'),
   });
 
 /** A place with its gates in their order, archived ones last. */

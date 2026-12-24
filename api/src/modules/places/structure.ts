@@ -1,64 +1,54 @@
 import { asc, count, isNotNull, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import { AIMAGS, gates, places, pos, productPlaces } from '#/db/schema.ts';
+import { gates, places, pos, productPlaces } from '#/db/schema.ts';
+import { tillsOf } from '#/modules/pos/pos.ts';
 import { listProducts } from '#/modules/products/catalogCopy.ts';
 import { reads } from '#/orpc.ts';
 import { PERMISSIONS } from '#/permissions.ts';
 import { reachOf, reaches } from './access.ts';
-import { unitsOf } from './places.ts';
+import { Gate } from './gateRows.ts';
+import { named, Place, placeColumns } from './places.ts';
 
-const Gate = z.object({
-  id: z.string(),
-  name: z.string(),
-  keeperId: z.string().nullable(),
-  /** Products picked at this gate. */
-  products: z.number(),
+const Shown = Place.pick({
+  branchId: true,
+  name: true,
+  code: true,
+  aimag: true,
+  address: true,
+  sourceBranchId: true,
+  /** Who picks a warehouse's general list. */
+  keeperId: true,
+}).extend({
+  /** How many tills it has connected; none, not even 0, where it has no POS. */
+  tills: z.number().nullable(),
 });
 
-const Named = z.object({
-  branchId: z.string(),
-  name: z.string(),
-  code: z.string().nullable(),
-  aimag: z.enum(AIMAGS).nullable(),
-  /** Whether it sells at tills: it has a POS. */
-  till: z.boolean(),
-});
-
-const Warehouse = Named.extend({
-  /** Who picks the general list. */
-  keeperId: z.string().nullable(),
-  gates: z.array(Gate),
+const Warehouse = Shown.extend({
+  /** Its gates in use, with how many products are picked at each. */
+  gates: z.array(
+    Gate.pick({ id: true, name: true, keeperId: true }).extend({ products: z.number() }),
+  ),
   /** Products picked at no gate here: the general list. */
   general: z.number(),
 });
 
-const Store = Named.extend({ sourceBranchId: z.string().nullable() });
-
 /**
- * The places as one picture: each warehouse with its gates, the products and keeper of each and
- * of the general list, and the stores each one supplies. The web draws it on the places page.
+ * The places in one read: each warehouse with its gates, the products and keeper of each and of the
+ * general list, and the stores with the warehouse that supplies them. The places page is this.
  */
 const structure = reads(...Object.values(PERMISSIONS))
   .route({
     method: 'GET',
     summary:
-      'The places as a map: each warehouse with its gates, their products and keepers, and the stores each supplies',
+      'Every warehouse with its gates, their products and keepers, and every store with its tills and the warehouse that supplies it',
   })
-  .output(
-    z.object({ products: z.number(), warehouses: z.array(Warehouse), stores: z.array(Store) }),
-  )
+  .output(z.object({ warehouses: z.array(Warehouse), stores: z.array(Shown) }))
   .handler(async ({ context: { tx, member } }) => {
     const reach = await reachOf(member);
 
     const rows = (
       await tx
-        .select({
-          branchId: places.branchId,
-          kind: places.kind,
-          aimag: places.aimag,
-          keeperId: places.keeperId,
-          sourceBranchId: places.sourceBranchId,
-        })
+        .select(placeColumns)
         .from(places)
         .where(ne(places.kind, 'gate'))
         .orderBy(asc(places.position), asc(places.createdAt))
@@ -85,42 +75,36 @@ const structure = reads(...Object.values(PERMISSIONS))
       ).map((row) => [row.gateId, row.products]),
     );
 
-    const tills = new Set(
-      (await tx.select({ branchId: pos.branchId }).from(pos)).map((row) => row.branchId),
+    const tills = new Map(
+      (await tx.select({ branchId: pos.branchId, tills: tillsOf(tx) }).from(pos)).map((row) => [
+        row.branchId,
+        row.tills,
+      ]),
     );
-
-    const units = await unitsOf(member.orgId);
 
     const products = (await listProducts(member.orgId)).length;
 
-    const named = (branchId: string, aimag: (typeof AIMAGS)[number] | null) => ({
-      branchId,
-      name: units.get(branchId)?.name ?? branchId,
-      code: units.get(branchId)?.code ?? null,
-      aimag,
-      till: tills.has(branchId),
-    });
+    const shown = (await named(member.orgId, rows)).map((place) => ({
+      ...place,
+      tills: tills.get(place.branchId) ?? null,
+    }));
 
-    const warehouses = rows
-      .filter((row) => row.kind === 'warehouse')
-      .map((row) => {
-        const own = live
-          .filter((gate) => gate.warehouseBranchId === row.branchId)
-          .map(({ id, name, keeperId }) => ({ id, name, keeperId, products: placed.get(id) ?? 0 }));
+    return {
+      warehouses: shown
+        .filter((place) => place.kind === 'warehouse')
+        .map((place) => {
+          const own = live
+            .filter((gate) => gate.warehouseBranchId === place.branchId)
+            .map((gate) => ({ ...gate, products: placed.get(gate.id) ?? 0 }));
 
-        return {
-          ...named(row.branchId, row.aimag),
-          keeperId: row.keeperId,
-          gates: own,
-          general: Math.max(0, products - own.reduce((sum, gate) => sum + gate.products, 0)),
-        };
-      });
-
-    const stores = rows
-      .filter((row) => row.kind === 'store')
-      .map((row) => ({ ...named(row.branchId, row.aimag), sourceBranchId: row.sourceBranchId }));
-
-    return { products, warehouses, stores };
+          return {
+            ...place,
+            gates: own,
+            general: Math.max(0, products - own.reduce((sum, gate) => sum + gate.products, 0)),
+          };
+        }),
+      stores: shown.filter((place) => place.kind === 'store'),
+    };
   });
 
 export const structureProcedures = { structure };

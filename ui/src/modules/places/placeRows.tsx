@@ -12,7 +12,7 @@ import { Input, PanelFormRow, Select, SelectDepartments, SelectMember, Switch } 
 import { type Control, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { AIMAGS, type Aimag, useAimagName } from '@/regions/useRegions.ts';
-import { type Place, usePlaces } from './usePlaces.ts';
+import { type Place, useWarehouses } from './usePlaces.ts';
 
 const pickedId = (value: string | string[] | null | undefined) =>
   typeof value === 'string' ? value : '';
@@ -28,6 +28,7 @@ export interface PlaceValues {
   departmentId: string;
   departmentName: string;
   gates: string[];
+  /** Opening it: who picks its general list. Later its card picks them in place. */
   keeperId: string;
   /** Opening it: its POS opens with it. */
   withPos: boolean;
@@ -38,6 +39,7 @@ export interface PlaceValues {
   paymentTypes: { type: string; title: string }[];
 }
 
+/** What a form starts from: a place's settings, or, opening one, nothing yet. */
 export const valuesOf = (place?: Place): PlaceValues => ({
   kind: place?.kind === 'store' ? 'store' : 'warehouse',
   branchId: '',
@@ -46,7 +48,7 @@ export const valuesOf = (place?: Place): PlaceValues => ({
   departmentId: place?.departmentId ?? '',
   departmentName: '',
   gates: [],
-  keeperId: place?.keeperId ?? '',
+  keeperId: '',
   withPos: false,
   portalEnabled: place?.portalEnabled ?? false,
   sourceBranchId: place?.sourceBranchId ?? '',
@@ -93,16 +95,17 @@ export const LocationRows = ({ control }: { control: Control<PlaceValues> }) => 
           </PanelFormRow>
         )}
       />
-      <PanelFormRow
-        label={t('address', 'Address')}
-        icon={IconMapPin}
-        htmlFor="place-address"
-        hint={t('address-hint', 'Soum, street or landmark')}
-      >
+      <PanelFormRow label={t('address', 'Address')} icon={IconMapPin} htmlFor="place-address">
         <Controller
           control={control}
           name="address"
-          render={({ field }) => <Input id="place-address" {...field} />}
+          render={({ field }) => (
+            <Input
+              id="place-address"
+              placeholder={t('address-hint', 'Soum, street or landmark')}
+              {...field}
+            />
+          )}
         />
       </PanelFormRow>
     </>
@@ -178,74 +181,72 @@ const SwitchRow = ({
   />
 );
 
-/**
- * What a store or warehouse runs: the shop portal and the warehouse it asks goods from first, and,
- * as it opens, its tills; later its Tills tab sets them up.
- */
-export const SellingRows = ({
+/** Opening a place: whether it sells at tills. Later its Tills tab sets them up. */
+export const TillsRow = ({ control }: { control: Control<PlaceValues> }) => {
+  const { t } = useTranslation('retail');
+
+  return (
+    <SwitchRow
+      control={control}
+      name="withPos"
+      label={t('with-tills', 'With tills')}
+      icon={IconCashRegister}
+    />
+  );
+};
+
+/** Whether shops order from it themselves. */
+export const PortalRow = ({ control }: { control: Control<PlaceValues> }) => {
+  const { t } = useTranslation('retail');
+
+  return (
+    <SwitchRow
+      control={control}
+      name="portalEnabled"
+      label={t('shop-portal', 'Shop portal')}
+      icon={IconWorld}
+    />
+  );
+};
+
+/** The warehouse it asks for goods first; a request may name another. */
+export const SourceRow = ({
   control,
   branchId,
-  opening = false,
 }: {
   control: Control<PlaceValues>;
   branchId?: string;
-  opening?: boolean;
 }) => {
   const { t } = useTranslation('retail');
 
-  const warehouses = (usePlaces().data?.items ?? []).filter(
-    (place) => place.kind === 'warehouse' && place.branchId !== branchId,
-  );
+  const warehouses = (useWarehouses().data ?? []).filter((place) => place.branchId !== branchId);
 
   return (
-    <>
-      {opening && (
-        <SwitchRow
-          control={control}
-          name="withPos"
-          label={t('with-tills', 'With tills')}
-          icon={IconCashRegister}
-        />
-      )}
-      <SwitchRow
-        control={control}
-        name="portalEnabled"
-        label={t('shop-portal', 'Shop portal')}
-        icon={IconWorld}
-      />
-      <Controller
-        control={control}
-        name="sourceBranchId"
-        render={({ field }) => (
-          <PanelFormRow
-            label={t('gets-goods-from', 'Gets goods from')}
-            icon={IconTruck}
-            hint={t(
-              'gets-goods-from-hint',
-              'The warehouse it asks first; a request may name another',
-            )}
+    <Controller
+      control={control}
+      name="sourceBranchId"
+      render={({ field }) => (
+        <PanelFormRow label={t('gets-goods-from', 'Gets goods from')} icon={IconTruck}>
+          <Select
+            value={field.value}
+            onValueChange={(next) => field.onChange(typeof next === 'string' ? next : '')}
           >
-            <Select
-              value={field.value}
-              onValueChange={(next) => field.onChange(typeof next === 'string' ? next : '')}
-            >
-              <Select.Trigger aria-label={t('gets-goods-from', 'Gets goods from')}>
-                <Select.Value placeholder={t('pick-warehouse', 'Pick a warehouse')}>
-                  {warehouses.find((place) => place.branchId === field.value)?.name}
-                </Select.Value>
-              </Select.Trigger>
-              <Select.Content>
-                {warehouses.map((place) => (
-                  <Select.Item key={place.branchId} value={place.branchId}>
-                    {place.name}
-                  </Select.Item>
-                ))}
-              </Select.Content>
-            </Select>
-          </PanelFormRow>
-        )}
-      />
-    </>
+            <Select.Trigger aria-label={t('gets-goods-from', 'Gets goods from')}>
+              <Select.Value placeholder={t('pick-warehouse', 'Pick a warehouse')}>
+                {warehouses.find((place) => place.branchId === field.value)?.name}
+              </Select.Value>
+            </Select.Trigger>
+            <Select.Content>
+              {warehouses.map((place) => (
+                <Select.Item key={place.branchId} value={place.branchId}>
+                  {place.name}
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select>
+        </PanelFormRow>
+      )}
+    />
   );
 };
 
@@ -259,7 +260,7 @@ export const KeeperRow = ({ control }: { control: Control<PlaceValues> }) => {
       name="keeperId"
       render={({ field }) => (
         <PanelFormRow
-          label={t('general-keeper', 'Keeper of the general list')}
+          label={t('keeper', 'Keeper')}
           icon={IconUser}
           hint={t('general-keeper-hint', 'Picks the goods at no gate')}
         >

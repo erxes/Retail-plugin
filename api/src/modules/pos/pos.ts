@@ -19,7 +19,7 @@ const { orgId: _orgId, ...columns } = getTableColumns(pos);
 const Pos = createSelectSchema(pos, { paymentTypes: z.array(PaymentType) })
   .omit({ orgId: true })
   .extend({
-    /** Its tills: the devices set up for it and not disconnected. */
+    /** Its tills now (`tillsOf`). */
     deviceCount: z.int().min(0),
   });
 
@@ -66,13 +66,11 @@ const posErrors = {
 
 export const notFound = () => new ORPCError('NOT_FOUND', { message: 'No such POS' });
 
-const shown = (tx: Tx) => ({
-  ...columns,
-  deviceCount: tx.$count(
-    posDevices,
-    and(eq(posDevices.posId, pos.id), isNull(posDevices.disconnectedAt)),
-  ),
-});
+/** A POS's tills: the devices set up for it and not disconnected. */
+export const tillsOf = (tx: Tx) =>
+  tx.$count(posDevices, and(eq(posDevices.posId, pos.id), isNull(posDevices.disconnectedAt)));
+
+const shown = (tx: Tx) => ({ ...columns, deviceCount: tillsOf(tx) });
 
 const posFor = async (tx: Tx, id: string) => {
   const [found] = await tx.select(shown(tx)).from(pos).where(eq(pos.id, id));

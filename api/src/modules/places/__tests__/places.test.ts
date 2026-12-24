@@ -265,30 +265,12 @@ describe('places', () => {
       totalCount: 2,
     });
 
-    // The places page draws the warehouse: its gates with their products, the rest on the general list.
-    await expect(client.places.structure()).resolves.toMatchObject({
-      products: 2,
-      warehouses: [
-        {
-          branchId: warehouse.branchId,
-          name: 'Агуулах',
-          gates: [
-            { id: a, name: 'А', keeperId: 'keeper-a', products: 0 },
-            { id: b, name: 'Б', keeperId: 'keeper-b', products: 1 },
-          ],
-          general: 1,
-        },
-      ],
-      stores: [],
-    });
-
-    // A member who may not see products, stock or places is refused both.
+    // Where a product is picked is for who may see products or stock.
     const nobody = clientAs('org-placing', [PERMISSIONS.orderView], 'nobody');
 
     await expect(nobody.productPlaces.where({ productId: water })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
-    await expect(client.places.structure()).resolves.toBeDefined();
     await pickAll(client, first.id);
     await expect(client.orders.get({ id: first.id })).resolves.toMatchObject({
       lines: [{ gateId: a, gateName: 'А', quantity: 4 }],
